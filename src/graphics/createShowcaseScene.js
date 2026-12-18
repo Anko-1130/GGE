@@ -1,0 +1,81 @@
+import {
+  Color,
+  IcosahedronGeometry,
+  Mesh,
+  MeshPhysicalMaterial,
+  MeshStandardMaterial,
+  PerspectiveCamera,
+  PlaneGeometry,
+  Scene,
+  SphereGeometry,
+  TorusKnotGeometry
+} from "three/webgpu";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { createLighting } from "./Lighting/createLighting.js";
+
+export function createShowcaseScene() {
+  const scene = new Scene();
+  scene.background = new Color("#080b11");
+  scene.fog = null;
+
+  const camera = new PerspectiveCamera(48, 1, 0.05, 500);
+  camera.position.set(8.4, 5.8, 10.8);
+  camera.lookAt(0, 1, 0);
+
+  createLighting(scene);
+
+  const floor = new Mesh(
+    new PlaneGeometry(200, 200),
+    new MeshStandardMaterial({ color: 0x111722, roughness: 0.82, metalness: 0.12 })
+  );
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = -0.9;
+  floor.receiveShadow = true;
+  scene.add(floor);
+
+  const heroMaterial = new MeshPhysicalMaterial({
+    color: new Color("#93aee8"),
+    metalness: 0.72,
+    roughness: 0.2,
+    clearcoat: 0.8,
+    clearcoatRoughness: 0.12
+  });
+  const animatedObject = new Mesh(new TorusKnotGeometry(1.12, 0.34, 240, 32, 2, 3), heroMaterial);
+  animatedObject.name = "Aether Hero Knot";
+  animatedObject.position.set(0, 1.15, 0);
+  animatedObject.castShadow = true;
+  animatedObject.receiveShadow = true;
+  scene.add(animatedObject);
+
+  const left = new Mesh(
+    new SphereGeometry(0.82, 64, 48),
+    new MeshStandardMaterial({ color: 0xc18b68, metalness: 0.25, roughness: 0.34 })
+  );
+  left.position.set(-3.0, 0.0, -0.5);
+  left.castShadow = true;
+  left.receiveShadow = true;
+  scene.add(left);
+
+  const right = new Mesh(
+    new IcosahedronGeometry(0.92, 5),
+    new MeshPhysicalMaterial({ color: 0x789b9c, metalness: 0.42, roughness: 0.28, transmission: 0.08, thickness: 0.7 })
+  );
+  right.position.set(3.1, 0.12, -0.35);
+  right.castShadow = true;
+  right.receiveShadow = true;
+  scene.add(right);
+
+  const controlsFactory = (element) => {
+    const controls = new OrbitControls(camera, element);
+    controls.target.set(0, 0.7, 0);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.minDistance = 3.2;
+    controls.maxDistance = 32;
+    controls.maxPolarAngle = Math.PI * 0.49;
+    controls.update();
+    return controls;
+  };
+
+  return { scene, camera, animatedObject, controlsFactory };
+}

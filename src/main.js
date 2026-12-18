@@ -1,0 +1,47 @@
+import "./styles.css";
+import { Engine } from "./core/Engine.js";
+import { createEditor } from "./editor/createEditor.js";
+import { createShowcaseScene } from "./graphics/createShowcaseScene.js";
+import { AnimationSystem } from "./core/ECS/AnimationSystem.js";
+
+const root = document.querySelector("#root");
+if (!root) throw new Error("GGE bootstrap failed: #root was not found.");
+
+const editor = createEditor(root);
+const engine = new Engine({
+  viewport: editor.viewport,
+  onStatus: editor.setStatus,
+  onError: editor.showError,
+  onFrame: editor.updateMetrics
+});
+
+async function boot() {
+  try {
+    editor.setStatus("REQUESTING WEBGPU");
+    await engine.initialize();
+
+    const showcase = createShowcaseScene();
+    engine.setScene(showcase.scene, showcase.camera);
+    engine.setControls(showcase.controlsFactory(engine.renderer.domElement));
+
+    const entity = engine.world.createEntity("showcase-rotor");
+    engine.world.addComponent(entity, { type: "Renderable", object: showcase.animatedObject });
+    engine.world.addComponent(entity, { type: "Spin", radiansPerSecond: 0.22 });
+    engine.systems.add({
+      name: "showcase-animation",
+      phase: "animation",
+      update: (world, deltaTime) => AnimationSystem.update(world, deltaTime)
+    });
+
+    editor.setCapabilities(engine.capabilities);
+    editor.setStatus("WEBGPU READY");
+    engine.start();
+  } catch (error) {
+    console.error("[GGE] Startup failed:", error);
+    editor.setStatus("INITIALIZATION FAILED", "error");
+    editor.showError(error);
+  }
+}
+
+window.addEventListener("pagehide", () => void engine.dispose(), { once: true });
+void boot();

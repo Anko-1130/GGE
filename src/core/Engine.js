@@ -1,0 +1,159 @@
+import { Color, PerspectiveCamera, Scene } from "three/webgpu";
+import { createStrictWebGPURenderer } from "./Renderer/StrictWebGPURenderer.js";
+import { World } from "./ECS/World.js";
+import { SystemScheduler } from "./ECS/SystemScheduler.js";
+import { GPUResourceRegistry } from "./Resources/GPUResourceRegistry.js";
+import { RenderGraph } from "../graphics/RenderGraph/RenderGraph.js";
+
+const MAX_DELTA_SECONDS = 0.1;
+
+export class Engine {
+  constructor({ viewport, onStatus = () => {}, onError = () => {}, onFrame = () => {} } = {}) {
+    if (!viewport) throw new TypeError("Engine requires a viewport element.");
+    this.viewport = viewport;
+    this.onStatus = onStatus;
+    this.onError = onError;
+    this.onFrame = onFrame;
+    this.world = new World();
+    this.systems = new SystemScheduler();
+    this.resources = new GPUResourceRegistry();
+    this.scene = new Scene();
+    this.scene.background = new Color("#080b11");
+    this.camera = new PerspectiveCamera(55, 1, 0.05, 1200);
+    this.camera.position.set(7.2, 5.4, 9.2);
+    this.renderer = null;
+    this.device = null;
+    this.adapter = null;
+    this.capabilities = null;
+    this.controls = null;
+    this.renderGraph = null;
+    this.resizeObserver = null;
+    this.frameHandle = 0;
+    this.lastFrameTime = 0;
+    this.frameNumber = 0;
+    this.initialized = false;
+    this.running = false;
+    this.disposed = false;
+    this._frame = this._frame.bind(this);
+    this._handleResize = this._handleResize.bind(this);
+  }
+
+  async initialize() {
+    if (this.initialized) return this;
+    if (this.disposed) throw new Error("A disposed GGE Engine cannot be initialized.");
+    this.onStatus("ACQUIRING GPU DEVICE");
+    const gpu = await createStrictWebGPURenderer({
+      powerPreference: "high-performance",
+      antialias: true,
+      onDeviceLost: (details) => {
+        this.running = false;
+        this.onStatus("GPU DEVICE LOST", "error");
+        this.onError(new Error(`WebGPU device lost: ${details.message || details.reason || "unknown reason"}`));
+      },
+      onGpuError: (error) => this.onError(error)
+    });
+    this.adapter = gpu.adapter;
+    this.device = gpu.device;
+    this.renderer = gpu.renderer;
+    this.capabilities = gpu.capabilities;
+    this.resources.attachDevice(this.device);
+    this.renderer.domElement.className = "viewport__canvas";
+    this.renderer.domElement.setAttribute("aria-label", "Aether Engine WebGPU canvas");
+    this.viewport.append(this.renderer.domElement);
+    this.renderGraph = new RenderGraph({ label: "GGE Main Frame" });
+    this.renderGraph.importResource("canvas", { kind: "texture", format: this.capabilities.canvasFormat, external: true });
+    this.renderGraph.addPass("scene-main", {
+      writes: ["canvas"],
+      execute: () => this.renderer.render(this.scene, this.camera)
+    });
+    this.renderGraph.compile();
+    this.resizeObserver = new ResizeObserver(this._handleResize);
+    this.resizeObserver.observe(this.viewport);
+    this._handleResize();
+    this.initialized = true;
+    this.onStatus("WEBGPU INITIALIZED");
+    return this;
+  }
+
+  setScene(scene, camera) {
+    if (!scene?.isScene || !camera?.isCamera) throw new TypeError("setScene expects a Three.js Scene and Camera.");
+    this.scene = scene;
+    this.camera = camera;
+  }
+
+  setControls(controls) {
+    this.controls?.dispose?.();
+    this.controls = controls;
+    return controls;
+  }
+
+  _handleResize() {
+    if (!this.renderer || !this.viewport) return;
+    const rect = this.viewport.getBoundingClientRect();
+    const width = Math.max(1, Math.floor(rect.width));
+    const height = Math.max(1, Math.floor(rect.height));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setSize(width, height, false);
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+  }
+
+  start() {
+    if (!this.initialized) throw new Error("Initialize GGE before starting its frame loop.");
+    if (this.disposed) throw new Error("Cannot start a disposed GGE Engine.");
+    if (this.running) return;
+    this.running = true;
+    this.lastFrameTime = performance.now();
+    this.frameHandle = requestAnimationFrame(this._frame);
+    this.onStatus("REAL-TIME RENDERING");
+  }
+
+  _frame(now) {
+    if (!this.running || this.disposed) return;
+    const rawDelta = Math.max(0, (now - this.lastFrameTime) / 1000);
+    const deltaTime = Math.min(rawDelta, MAX_DELTA_SECONDS);
+    this.lastFrameTime = now;
+    this.frameNumber += 1;
+    try {
+      this.systems.update(this.world, deltaTime, now / 1000);
+      this.controls?.update?.(deltaTime);
+      this.renderGraph.execute({
+        engine: this, world: this.world, scene: this.scene, camera: this.camera,
+        renderer: this.renderer, deltaTime, time: now / 1000, frame: this.frameNumber
+      });
+      this.onFrame({
+        frame: this.frameNumber, deltaTime,
+        fps: rawDelta > 0 ? 1 / rawDelta : 0,
+        drawCalls: this.renderer.info.render.calls,
+        triangles: this.renderer.info.render.triangles
+      });
+    } catch (error) {
+      this.running = false;
+      this.onStatus("FRAME EXECUTION ERROR", "error");
+      this.onError(error);
+      return;
+    }
+    this.frameHandle = requestAnimationFrame(this._frame);
+  }
+
+  stop() {
+    this.running = false;
+    if (this.frameHandle) cancelAnimationFrame(this.frameHandle);
+    this.frameHandle = 0;
+  }
+
+  async dispose() {
+    if (this.disposed) return;
+    this.stop();
+    this.disposed = true;
+    this.resizeObserver?.disconnect();
+    this.controls?.dispose?.();
+    this.renderGraph?.dispose();
+    this.world.dispose();
+    this.resources.disposeAll();
+    this.renderer?.dispose();
+    this.device?.destroy();
+    this.renderer?.domElement?.remove();
+    this.initialized = false;
+  }
+}
