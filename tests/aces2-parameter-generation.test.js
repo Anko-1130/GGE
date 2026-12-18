@@ -35,7 +35,8 @@ for (const key of Object.keys(ACES2_TARGETS)) {
       entry.cusp.length === 4 && entry.reach.length === 4 &&
       [...entry.cusp, ...entry.reach].every(Number.isFinite)
     ));
-    assert.equal(packed.uniforms.transfer, key === "rec709" ? 0 : 1);\n    assert.equal(packed.uniforms.scaleWhite, 0);
+    assert.equal(packed.uniforms.transfer, key === "rec709" ? 0 : 1);
+    assert.equal(packed.uniforms.scaleWhite, 0);
     assert.equal(packed.uniforms.inputCam.rgbToCam.length, 9);
     assert.equal(packed.uniforms.limitCam.coneToAab.length, 9);
   });
