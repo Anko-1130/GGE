@@ -58,3 +58,38 @@ test("engine prepares DDGI ray misses from the active atmosphere SH9 sampler", a
   assert.throws(() => engine.prepareDDGIObservations(observations, [1]), /unavailable/);
   engine.ddgiMaterialBridge.dispose();
 });
+
+
+test("engine runs DDGI observations through GPU update and publishes the final material volume", async () => {
+  const engine = new Engine({ viewport: {} });
+  engine.sampleAtmosphereRadiance = () => [0.2, 0.3, 0.4];
+  const grid = new ProbeGrid({ dimensions: [1, 1, 1] });
+  const observations = new Float32Array([0, 1, 0, 0.5, 1, 2, 3, 1]);
+  const irradiance = new Float32Array(36);
+  irradiance.set([1, 2, 3, 0]);
+  const distanceMoments = new Float32Array(18);
+  distanceMoments[0] = 1;
+  distanceMoments[1] = 2;
+  const probeStates = new Uint32Array(8);
+  probeStates[4] = 1;
+  const calls = [];
+  const updatePass = {
+    async uploadObservations(data) { calls.push(["upload", [...data]]); },
+    async update() { calls.push(["update"]); },
+    async readback() {
+      calls.push(["readback"]);
+      return {
+        irradiance: irradiance.buffer,
+        distanceMoments: distanceMoments.buffer,
+        probeStates: probeStates.buffer
+      };
+    }
+  };
+  const volume = await engine.updateDDGI(updatePass, grid, observations, { intensity: 0.8 });
+  assert.equal(volume.grid, grid);
+  assert.equal(engine.ddgiMaterialBridge.hasVolume, true);
+  assert.equal(engine.ddgiMaterialBridge.visibilityEnabledUniform.value, 1);
+  assert.deepEqual(calls.map(([name]) => name), ["upload", "update", "readback"]);
+  assert.equal(engine.ddgiMaterialBridge.intensity, 0.8);
+  engine.ddgiMaterialBridge.dispose();
+});
