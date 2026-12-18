@@ -303,13 +303,15 @@ test("Hi-Z mip selection bounds the per-candidate depth samples", () => {
 
 test("Hi-Z occlusion is conservative across every tile covered by candidate bounds", () => {
   const levels = [
-    { width: 8, height: 8, data: new Float32Array(64).fill(0.2) },
-    { width: 4, height: 4, data: new Float32Array(16).fill(0.2) },
-    { width: 2, height: 2, data: new Float32Array(4).fill(0.2) },
-    { width: 1, height: 1, data: new Float32Array(1).fill(0.2) }
+    { width: 128, height: 128, data: new Float32Array(128 * 128).fill(0.2) },
+    { width: 64, height: 64, data: new Float32Array(64 * 64).fill(0.2) },
+    { width: 32, height: 32, data: new Float32Array(32 * 32).fill(0.2) },
+    { width: 16, height: 16, data: new Float32Array(16 * 16).fill(0.2) },
+    { width: 8, height: 8, data: new Float32Array(8 * 8).fill(0.2) }
   ];
-  assert.equal(isOccludedByHiZ({ minX: 1, minY: 1, maxX: 5, maxY: 5, closestDepth: 0.7, bias: 0.01 }, levels), true);
-  levels[1].data[5] = 0.9;
-  assert.equal(isOccludedByHiZ({ minX: 1, minY: 1, maxX: 5, maxY: 5, closestDepth: 0.7, bias: 0.01 }, levels), false);
-  assert.equal(isOccludedByHiZ({ minX: 0, minY: 0, maxX: 7, maxY: 7, closestDepth: 1, bias: 0 }, levels), true);
+  const candidate = { minX: 1, minY: 1, maxX: 40, maxY: 40, closestDepth: 0.7, bias: 0.01 };
+  assert.equal(isOccludedByHiZ(candidate, levels), true);
+  levels[3].data[5 * 16 + 5] = 0.9;
+  assert.equal(isOccludedByHiZ(candidate, levels), false);
+  assert.equal(isOccludedByHiZ({ minX: 0, minY: 0, maxX: 127, maxY: 127, closestDepth: 1, bias: 0 }, levels), true);
 });
