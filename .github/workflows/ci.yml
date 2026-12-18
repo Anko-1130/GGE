@@ -16,6 +16,24 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install --no-audit --no-fund
+      - name: Install official CTL dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake libopenexr-dev libtiff-dev
+      - name: Build official CTL reference renderer
+        run: |
+          git clone --depth 1 https://github.com/aces-aswf/CTL.git /tmp/aces-ctl
+          git clone --depth 1 https://github.com/aces-aswf/aces-core.git "$GITHUB_WORKSPACE/aces-core"
+          cmake -S /tmp/aces-ctl -B /tmp/aces-ctl/build \
+            -DCTL_BUILD_TESTS=OFF -DCTL_BUILD_TOOLS=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build /tmp/aces-ctl/build --target ctlrender --parallel 2
+          echo "ACES_CTLRENDER=/tmp/aces-ctl/build/ctlrender/ctlrender" >> "$GITHUB_ENV"
+          echo "CTL_MODULE_PATH=$GITHUB_WORKSPACE/aces-core/lib" >> "$GITHUB_ENV"
+      - name: Install JavaScript and probe dependencies
+        run: |
+          npm install --no-audit --no-fund
+          python3 -m pip install --user numpy tifffile
       - run: npm test
+      - name: Compare CPU ACES 2 initialization with Academy CTL
+        run: python3 tools/aces2/compare-academy-ctl.py
       - run: npm run build
