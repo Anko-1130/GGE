@@ -9,17 +9,24 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
   }
 
   let sourceSize = textureDimensions(sourceLevel);
-  let base = vec2<i32>(global_id.xy * 2u);
-  let maximum = vec2<i32>(sourceSize) - vec2<i32>(1, 1);
-  let p00 = min(base, maximum);
-  let p10 = min(base + vec2<i32>(1, 0), maximum);
-  let p01 = min(base + vec2<i32>(0, 1), maximum);
-  let p11 = min(base + vec2<i32>(1, 1), maximum);
+  let base = global_id.xy * 2u;
+  var farthestOccluderDepth = 0.0;
 
-  let d0 = textureLoad(sourceLevel, p00, 0).x;
-  let d1 = textureLoad(sourceLevel, p10, 0).x;
-  let d2 = textureLoad(sourceLevel, p01, 0).x;
-  let d3 = textureLoad(sourceLevel, p11, 0).x;
-  let farthestOccluderDepth = max(max(d0, d1), max(d2, d3));
+  for (var y = 0u; y < 3u; y += 1u) {
+    for (var x = 0u; x < 3u; x += 1u) {
+      let lastX = global_id.x == destinationSize.x - 1u;
+      let lastY = global_id.y == destinationSize.y - 1u;
+      let includeExtraX = x == 2u && lastX && (sourceSize.x % 2u) == 1u;
+      let includeExtraY = y == 2u && lastY && (sourceSize.y % 2u) == 1u;
+      let includeX = x < 2u || includeExtraX;
+      let includeY = y < 2u || includeExtraY;
+      let coordinate = base + vec2<u32>(x, y);
+      if (includeX && includeY && all(coordinate < sourceSize)) {
+        let depth = textureLoad(sourceLevel, vec2<i32>(coordinate), 0).x;
+        farthestOccluderDepth = max(farthestOccluderDepth, depth);
+      }
+    }
+  }
+
   textureStore(destination, vec2<i32>(global_id.xy), vec4<f32>(farthestOccluderDepth, 0.0, 0.0, 1.0));
 }

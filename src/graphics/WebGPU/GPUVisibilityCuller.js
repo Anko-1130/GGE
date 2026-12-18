@@ -13,6 +13,7 @@ export class GPUVisibilityCuller {
     this.frustumBuffer = null;
     this.bindGroup = null;
     this.capacity = 0;
+    this.activeCount = 0;
     this.disposed = false;
   }
 
@@ -38,7 +39,19 @@ export class GPUVisibilityCuller {
       throw new TypeError("Frustum planes must contain six vec4 values.");
     }
     const count = spheres.length / 4;
-    if (count === 0) return { count: 0, visibilityBuffer: null };
+    if (count === 0) {
+      this.activeCount = 0;
+      return { count: 0, visibilityBuffer: null };
+    }
+    if (!spheres.every(Number.isFinite) || !planes.every(Number.isFinite)) {
+      throw new TypeError("Culling input contains non-finite values.");
+    }
+    for (let index = 3; index < spheres.length; index += 4) {
+      if (spheres[index] < 0) throw new RangeError("Bounding sphere radius cannot be negative.");
+    }
+    if (Math.ceil(count / WORKGROUP_SIZE) > this.device.limits.maxComputeWorkgroupsPerDimension) {
+      throw new RangeError("Culling dispatch exceeds maxComputeWorkgroupsPerDimension.");
+    }
     this.#ensureCapacity(count);
 
     this.device.queue.writeBuffer(this.sphereBuffer, 0, spheres);
@@ -54,13 +67,14 @@ export class GPUVisibilityCuller {
     pass.dispatchWorkgroups(Math.ceil(count / WORKGROUP_SIZE));
     pass.end();
     this.device.queue.submit([encoder.finish()]);
+    this.activeCount = count;
     return { count, visibilityBuffer: this.visibilityBuffer };
   }
 
   async readVisibility(count) {
     this.#assertActive();
-    if (!Number.isInteger(count) || count < 0 || count > this.capacity) {
-      throw new RangeError("Visibility readback count exceeds the active buffer.");
+    if (!Number.isInteger(count) || count < 0 || count > this.activeCount) {
+      throw new RangeError("Visibility readback count exceeds the most recent culling result.");
     }
     if (count === 0) return new Uint32Array();
     if (!this.visibilityBuffer) throw new Error("Run cull() before requesting visibility readback.");
@@ -86,6 +100,11 @@ export class GPUVisibilityCuller {
     if (count <= this.capacity) return;
     this.#destroyBuffers();
     this.capacity = 2 ** Math.ceil(Math.log2(count));
+    const storageLimit = Math.min(this.device.limits.maxStorageBufferBindingSize, this.device.limits.maxBufferSize);
+    if (this.capacity * 16 > storageLimit || this.capacity * 4 > storageLimit) {
+      this.capacity = 0;
+      throw new RangeError("Culling buffers exceed the active GPU storage limit.");
+    }
     this.sphereBuffer = this.device.createBuffer({
       label: "GGE Bounding Spheres",
       size: this.capacity * 16,
@@ -120,6 +139,7 @@ export class GPUVisibilityCuller {
     this.visibilityBuffer = null;
     this.frustumBuffer = null;
     this.bindGroup = null;
+    this.activeCount = 0;
   }
 
   #assertActive() {

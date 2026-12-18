@@ -82,3 +82,17 @@ test("depth pyramid mip count reaches the final 1x1 level", () => {
   assert.equal(getDepthPyramidMipCount(1, 1), 1);
   assert.throws(() => getDepthPyramidMipCount(0, 100), /positive integers/);
 });
+
+import { ClusteredLightGrid } from "../src/graphics/Lighting/ClusteredLightGrid.js";
+
+test("clustered light grid maps screen/depth coordinates to stable indices", () => {
+  const grid = new ClusteredLightGrid({ width: 1920, height: 1080, tileSize: 16, depthSlices: 24, near: 0.1, far: 1000 });
+  const index = grid.getClusterIndex(1919, 1079, 100);
+  const [x, y, z] = grid.getClusterCoordinate(index);
+  assert.equal(x, grid.columns - 1);
+  assert.equal(y, grid.rows - 1);
+  assert.ok(z >= 0 && z < grid.depthSlices);
+  const [nearDepth, farDepth] = grid.getDepthBounds(z);
+  assert.ok(nearDepth <= 100 && farDepth >= 100);
+  assert.deepEqual(grid.getScreenBounds(x, y), [x * 16, y * 16, 1920, 1080]);
+});
