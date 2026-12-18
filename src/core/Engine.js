@@ -6,16 +6,18 @@ import { GraphicsPluginRegistry } from "./GraphicsPluginRegistry.js";
 import { GPUResourceRegistry } from "./Resources/GPUResourceRegistry.js";
 import { RenderGraph } from "../graphics/RenderGraph/RenderGraph.js";
 import { HDRPipeline } from "../graphics/PostProcessing/HDRPipeline.js";
+import { createHDRPipelineConfig } from "../graphics/PostProcessing/HDRPipelineConfig.js";
 
 const MAX_DELTA_SECONDS = 0.1;
 
 export class Engine {
-  constructor({ viewport, onStatus = () => {}, onError = () => {}, onFrame = () => {} } = {}) {
+  constructor({ viewport, onStatus = () => {}, onError = () => {}, onFrame = () => {}, hdrOptions = {} } = {}) {
     if (!viewport) throw new TypeError("Engine requires a viewport element.");
     this.viewport = viewport;
     this.onStatus = onStatus;
     this.onError = onError;
     this.onFrame = onFrame;
+    this.hdrOptions = createHDRPipelineConfig(hdrOptions);
     this.world = new World();
     this.systems = new SystemScheduler();
     this.plugins = new GraphicsPluginRegistry();
@@ -88,10 +90,33 @@ export class Engine {
 
   #rebuildHDRPipeline() {
     if (!this.renderer) return;
-    const nextPipeline = new HDRPipeline(this.renderer, this.scene, this.camera);
-    const previousPipeline = this.hdrPipeline;
-    this.hdrPipeline = nextPipeline;
-    previousPipeline?.dispose();
+    // Dispose first: HDRPipeline restores the renderer state it captured.
+    // Creating the replacement before disposal lets the old pipeline restore
+    // stale tone-mapping settings over the newly activated ACES 2 pipeline.
+    this.hdrPipeline?.dispose();
+    this.hdrPipeline = null;
+    this.hdrPipeline = new HDRPipeline(this.renderer, this.scene, this.camera, this.hdrOptions);
+  }
+
+  setHDRPipelineOptions(options = {}) {
+    if (!options || typeof options !== "object" || Array.isArray(options)) {
+      throw new TypeError("HDR pipeline options must be an object.");
+    }
+    const merged = { ...this.hdrOptions, ...options };
+    if (options.bloom && typeof options.bloom === "object" && !Array.isArray(options.bloom)) {
+      merged.bloom = { ...this.hdrOptions.bloom, ...options.bloom };
+    }
+    const validated = createHDRPipelineConfig(merged);
+    this.hdrOptions = validated;
+    if (this.renderer) this.#rebuildHDRPipeline();
+    return validated;
+  }
+
+  setHDRExposure(exposure) {
+    const validated = createHDRPipelineConfig({ ...this.hdrOptions, exposure });
+    this.hdrOptions = validated;
+    this.hdrPipeline?.setExposure(validated.exposure);
+    return validated.exposure;
   }
 
   setScene(scene, camera) {
