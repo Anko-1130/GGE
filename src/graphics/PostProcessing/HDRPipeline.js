@@ -38,7 +38,11 @@ export class HDRPipeline {
   }
 
   #build() {
-    // ACES 2 is the only final rendering transform. Three.js must leave the\n    // scene-linear signal untouched before the custom output node.\n    this.renderer.toneMapping = NoToneMapping;\n    this.renderer.toneMappingExposure = 1;\n    this.renderer.outputColorSpace = LinearSRGBColorSpace;
+    // ACES 2 is the only final rendering transform. Three.js must leave the
+    // scene-linear signal untouched before the custom output node.
+    this.renderer.toneMapping = NoToneMapping;
+    this.renderer.toneMappingExposure = 1;
+    this.renderer.outputColorSpace = LinearSRGBColorSpace;
 
     this.scenePass = pass(this.scene, this.camera);
     this.scenePass.setMRT(mrt({
@@ -66,7 +70,18 @@ export class HDRPipeline {
       outputNode = sceneColor.add(this.bloomPass);
     }
 
-    const aces2 = createACES2OutputNode(outputNode, {\n      target: this.config.target,\n      exposure: this.config.exposure\n    });\n    this.exposureUniform = aces2.exposureUniform;\n    this.aces2Parameters = aces2.parameters;\n\n    this.renderPipeline = new RenderPipeline(this.renderer);\n    // The node performs both ACES 2 and the selected display encoding.\n    // Disabling RenderOutput prevents a second tone map or transfer function.\n    this.renderPipeline.outputColorTransform = false;\n    this.renderPipeline.outputNode = aces2.outputNode;
+    const aces2 = createACES2OutputNode(outputNode, {
+      target: this.config.target,
+      exposure: this.config.exposure
+    });
+    this.exposureUniform = aces2.exposureUniform;
+    this.aces2Parameters = aces2.parameters;
+
+    this.renderPipeline = new RenderPipeline(this.renderer);
+    // The node performs ACES 2 and the selected display encoding. Disabling
+    // RenderOutput prevents a second tone map or transfer function.
+    this.renderPipeline.outputColorTransform = false;
+    this.renderPipeline.outputNode = aces2.outputNode;
     this.renderPipeline.needsUpdate = true;
   }
 
@@ -75,7 +90,8 @@ export class HDRPipeline {
     if (!Number.isFinite(exposure) || exposure < 0.01 || exposure > 32) {
       throw new RangeError("HDR exposure must be finite and in [0.01, 32].");
     }
-    if (!this.exposureUniform) throw new Error("ACES 2 exposure uniform is unavailable.");\n    this.exposureUniform.value = exposure;
+    if (!this.exposureUniform) throw new Error("ACES 2 exposure uniform is unavailable.");
+    this.exposureUniform.value = exposure;
   }
 
   render() {
