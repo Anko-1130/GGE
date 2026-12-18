@@ -35,3 +35,17 @@ export function createSkyViewParameters({
     cameraAltitude
   });
 }
+
+export function getSkyViewDirectionFromEquirectangularUV(u, v) {
+  if (![u, v].every(Number.isFinite) || u < 0 || u > 1 || v < 0 || v > 1) {
+    throw new RangeError("Equirectangular UV coordinates must be finite values in [0, 1].");
+  }
+  const azimuth = (u - 0.5) * Math.PI * 2;
+  const mu = Math.cos(v * Math.PI);
+  const horizontal = Math.sqrt(Math.max(0, 1 - mu * mu));
+  return [
+    horizontal * Math.cos(azimuth),
+    mu,
+    horizontal * Math.sin(azimuth)
+  ];
+}
