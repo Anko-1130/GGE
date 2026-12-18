@@ -50,10 +50,15 @@ test("engine prepares DDGI ray misses from the active atmosphere SH9 sampler", a
     }
   };
   const prepared = await engine.uploadDDGIObservations(updatePass, observations, {
-    missMask: new Uint8Array([1])
+    missMask: new Uint8Array([1]),
+    environmentMissMode: "sample"
   });
   assert.deepEqual([...prepared], [0, 1, 0, 1, 1, 2, 1, 1]);
   assert.deepEqual([...uploaded[0]], [...prepared]);
+  const zeroed = await engine.uploadDDGIObservations(updatePass, observations, {
+    missMask: new Uint8Array([1])
+  });
+  assert.deepEqual([...zeroed], [0, 1, 0, 1, 0, 0, 0, 1]);
   assert.deepEqual([...observations], [0, 1, 0, 0, 0, 0, 0, 0]);
   engine.sampleAtmosphereRadiance = null;
   assert.throws(() => engine.prepareDDGIObservations(observations, [1]), /unavailable/);
