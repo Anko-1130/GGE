@@ -85,10 +85,13 @@ export function integrateGGXBRDFLUT(noV, roughness, sampleCount = 1024) {
     const NoL = Math.max(L[2], 0);
     const NoH = Math.max(H[2], 0);
     if (NoL <= 0 || NoH <= 0 || VoH <= 0) continue;
-    const k = (roughness * roughness) * 0.5;
-    const Gv = noV / (noV * (1 - k) + k);
-    const Gl = NoL / (NoL * (1 - k) + k);
-    const GVis = (Gv * Gl * VoH) / Math.max(NoH * noV, 1e-6);
+    // VNDF sampling cancels D and G1(V) in the estimator. The remaining
+    // visibility term is the exact Smith-GGX G1 for the reflected direction.
+    const alpha = Math.max(roughness * roughness, 1e-4);
+    const alpha2 = alpha * alpha;
+    const G1L = (2 * NoL) /
+      Math.max(NoL + Math.sqrt(alpha2 + (1 - alpha2) * NoL * NoL), 1e-6);
+    const GVis = G1L;
     const Fc = (1 - VoH) ** 5;
     A += (1 - Fc) * GVis;
     B += Fc * GVis;
