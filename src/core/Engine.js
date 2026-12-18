@@ -8,6 +8,7 @@ import { RenderGraph } from "../graphics/RenderGraph/RenderGraph.js";
 import { HDRPipeline } from "../graphics/PostProcessing/HDRPipeline.js";
 import { createHDRPipelineConfig } from "../graphics/PostProcessing/HDRPipelineConfig.js";
 import { DDGIMaterialBridge } from "../graphics/GI/DDGIMaterialBridge.js";
+import { fillDDGIEnvironmentMisses } from "../graphics/GI/DDGIUpdate.js";
 
 const MAX_DELTA_SECONDS = 0.1;
 
@@ -134,6 +135,28 @@ export class Engine {
 
   updateDDGIFromGPUReadback(grid, readback, options = {}) {
     return this.ddgiMaterialBridge.updateFromGPUReadback(grid, readback, options);
+  }
+
+  prepareDDGIObservations(observations, missMask) {
+    if (typeof this.sampleAtmosphereRadiance !== "function") {
+      throw new Error("Atmosphere SH9 radiance is unavailable; initialize the atmosphere plugin first.");
+    }
+    return fillDDGIEnvironmentMisses(
+      observations,
+      missMask,
+      (direction) => this.sampleAtmosphereRadiance(direction)
+    );
+  }
+
+  async uploadDDGIObservations(updatePass, observations, { missMask = null } = {}) {
+    if (!updatePass || typeof updatePass.uploadObservations !== "function") {
+      throw new TypeError("uploadDDGIObservations requires a DDGIUpdatePass.");
+    }
+    const prepared = missMask === null
+      ? observations
+      : this.prepareDDGIObservations(observations, missMask);
+    await updatePass.uploadObservations(prepared);
+    return prepared;
   }
 
   clearDDGIProbeVolume() {
