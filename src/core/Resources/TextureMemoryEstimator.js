@@ -1,7 +1,7 @@
 const FORMAT_BYTES_PER_TEXEL = Object.freeze({
   r8unorm: 1, r8snorm: 1, r8uint: 1, r8sint: 1, stencil8: 1,
   rg8unorm: 2, rg8snorm: 2, rg8uint: 2, rg8sint: 2,
-  rgba8unorm: 4, rgba8unorm_srgb: 4, bgra8unorm: 4, bgra8unorm_srgb: 4,
+  rgba8unorm: 4, "rgba8unorm-srgb": 4, bgra8unorm: 4, "bgra8unorm-srgb": 4,
   rgba8snorm: 4, rgba8uint: 4, rgba8sint: 4,
   r16uint: 2, r16sint: 2, r16float: 2,
   rg16uint: 4, rg16sint: 4, rg16float: 4,
@@ -53,6 +53,16 @@ export function estimateTextureBytes(descriptor) {
   }
   if (dimension === "3d" && sampleCount !== 1) {
     throw new RangeError("3D textures cannot be multisampled.");
+  }
+  if (sampleCount > 1 && mipLevelCount !== 1) {
+    throw new RangeError("Multisampled textures must have exactly one mip level.");
+  }
+  const largestDimension = dimension === "1d"
+    ? extent[0]
+    : dimension === "3d" ? Math.max(...extent) : Math.max(extent[0], extent[1]);
+  const maximumMipLevels = Math.floor(Math.log2(largestDimension)) + 1;
+  if (mipLevelCount > maximumMipLevels) {
+    throw new RangeError("Texture mip level count exceeds its dimensions.");
   }
 
   let totalBytes = 0;
