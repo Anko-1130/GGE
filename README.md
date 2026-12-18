@@ -1,6 +1,6 @@
 # GGE
 
-**Graphics Game Engine** — AETHER ENGINE editor/runtime.
+**Graphics Game Engine** —  editor/runtime.
 
 Fixed stack: ECS, Three.js r187, strict WebGPU, WGSL/TSL. WebGL fallback is disabled.
 
