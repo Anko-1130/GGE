@@ -23,6 +23,7 @@ export class Engine {
     this.scene = new Scene();
     this.scene.background = new Color("#080b11");
     this.camera = new PerspectiveCamera(55, 1, 0.05, 1200);
+    this.camera.position.set(7.2, 5.4, 9.2);
     this.renderer = null;
     this.device = null;
     this.adapter = null;
