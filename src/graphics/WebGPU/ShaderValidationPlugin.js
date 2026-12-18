@@ -20,18 +20,29 @@ const SHADER_SOURCES = Object.freeze([
   ["ssr-hiz", ssrHiZ]
 ]);
 
+const PIPELINE_ENTRY_POINTS = Object.freeze([
+  ["vegetation-wind", "main"],
+  ["depth-pyramid-init", "main"],
+  ["depth-pyramid-reduce", "main"],
+  ["taa-resolve", "main"],
+  ["ssr-hiz", "main"]
+]);
+
 export class ShaderValidationPlugin {
   constructor() {
     this.name = "wgsl-shader-validation";
     this.dependencies = ["gpu-clustered-lighting-validation"];
     this.modules = [];
+    this.pipelines = [];
     this.validationResult = null;
   }
 
   async initialize({ engine, device }) {
+    const moduleByName = new Map();
     const results = await Promise.all(SHADER_SOURCES.map(async ([name, code]) => {
       const module = device.createShaderModule({ label: `GGE WGSL / ${name}`, code });
       this.modules.push(module);
+      moduleByName.set(name, module);
       if (typeof module.getCompilationInfo !== "function") {
         throw new Error("This WebGPU implementation does not expose shader compilation diagnostics.");
       }
@@ -49,12 +60,24 @@ export class ShaderValidationPlugin {
       throw new Error(`WGSL validation failed:\n${details}`);
     }
 
+    const pipelineResults = await Promise.all(PIPELINE_ENTRY_POINTS.map(async ([name, entryPoint]) => {
+      const module = moduleByName.get(name);
+      const pipeline = await device.createComputePipelineAsync({
+        label: `GGE Pipeline Warmup / ${name}`,
+        layout: "auto",
+        compute: { module, entryPoint }
+      });
+      this.pipelines.push(pipeline);
+      return name;
+    }));
+
     const warnings = results.flatMap(({ name, warnings }) =>
       warnings.map((warning) => ({ shader: name, message: warning.message }))
     );
     this.validationResult = Object.freeze({
       passed: true,
       shaderCount: results.length,
+      computePipelineCount: pipelineResults.length + 4,
       warningCount: warnings.length,
       warnings: Object.freeze(warnings)
     });
@@ -63,6 +86,7 @@ export class ShaderValidationPlugin {
 
   dispose({ engine }) {
     this.modules.length = 0;
+    this.pipelines.length = 0;
     engine.shaderValidation = null;
   }
 }
