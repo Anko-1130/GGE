@@ -1,0 +1,78 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createHDRPipelineConfig, DEFAULT_HDR_PIPELINE_CONFIG } from "../src/graphics/PostProcessing/HDRPipelineConfig.js";
+import { halfFloatToFloat, projectEquirectangularToSH9 } from "../src/graphics/GI/EquirectangularSH9.js";
+
+test("HDR pipeline defaults to a restrained ACES-oriented exposure and HDR bloom", () => {
+  const config = createHDRPipelineConfig();
+  assert.equal(config.exposure, 1);
+  assert.deepEqual(config.bloom, {
+    enabled: true,
+    strength: 0.22,
+    radius: 0.42,
+    threshold: 1.05
+  });
+  assert.equal(DEFAULT_HDR_PIPELINE_CONFIG.bloom.enabled, true);
+  assert.ok(Object.isFrozen(config));
+  assert.ok(Object.isFrozen(config.bloom));
+});
+
+test("HDR pipeline config validates exposure and bloom controls", () => {
+  assert.equal(createHDRPipelineConfig({ exposure: 1.4 }).exposure, 1.4);
+  assert.equal(createHDRPipelineConfig({ bloom: { enabled: false } }).bloom.enabled, false);
+  assert.throws(() => createHDRPipelineConfig({ exposure: 0 }), /HDR exposure/);
+  assert.throws(() => createHDRPipelineConfig({ bloom: { strength: 9 } }), /Bloom strength/);
+  assert.throws(() => createHDRPipelineConfig({ bloom: { radius: 1.1 } }), /Bloom radius/);
+  assert.throws(() => createHDRPipelineConfig({ bloom: { threshold: -1 } }), /Bloom threshold/);
+});
+
+test("half-float decoding handles normal, subnormal and special values", () => {
+  assert.equal(halfFloatToFloat(0x3c00), 1);
+  assert.equal(halfFloatToFloat(0x3800), 0.5);
+  assert.equal(halfFloatToFloat(0x0001), 2 ** -24);
+  assert.equal(halfFloatToFloat(0xfc00), -Infinity);
+  assert.ok(Number.isNaN(halfFloatToFloat(0x7e00)));
+});
+
+test("equirectangular SH9 projection preserves constant-environment irradiance", () => {
+  const width = 128;
+  const height = 64;
+  const radiance = [0.8, 0.4, 0.2];
+  const pixels = new Float32Array(width * height * 4);
+  for (let index = 0; index < width * height; index += 1) {
+    pixels.set([...radiance, 1], index * 4);
+  }
+
+  const sh = projectEquirectangularToSH9(pixels, width, height);
+  const expectedL0 = Math.sqrt(4 * Math.PI);
+  assert.ok(Math.abs(sh.coefficients[0] - radiance[0] * expectedL0) < 1e-3);
+  assert.ok(Math.abs(sh.coefficients[1] - radiance[1] * expectedL0) < 1e-3);
+  assert.ok(Math.abs(sh.coefficients[2] - radiance[2] * expectedL0) < 1e-3);
+
+  for (let coefficient = 3; coefficient < 27; coefficient += 1) {
+    assert.ok(Math.abs(sh.coefficients[coefficient]) < 2e-3);
+  }
+
+  const irradiance = sh.evaluateIrradiance([0, 1, 0]);
+  radiance.forEach((value, channel) => {
+    assert.ok(Math.abs(irradiance[channel] - value * Math.PI) < 2e-3);
+  });
+});
+
+test("equirectangular SH9 projection decodes linear half-float HDR radiance", () => {
+  const pixels = new Uint16Array(4 * 2 * 4);
+  for (let index = 0; index < 8; index += 1) {
+    pixels.set([0x3c00, 0x3800, 0x3400, 0x3c00], index * 4);
+  }
+  const sh = projectEquirectangularToSH9(pixels, 4, 2, { encoding: "float16" });
+  assert.ok(sh.coefficients.every(Number.isFinite));
+  assert.ok(sh.coefficients[0] > 0);
+});
+
+test("equirectangular SH9 projection rejects malformed dimensions and radiance", () => {
+  assert.throws(() => projectEquirectangularToSH9(new Float32Array(12), 2, 2), /at least 4x2/);
+  assert.throws(() => projectEquirectangularToSH9(new Float32Array(4), 4, 2), /data length/);
+  const invalid = new Float32Array(4 * 2 * 4);
+  invalid[0] = -1;
+  assert.throws(() => projectEquirectangularToSH9(invalid, 4, 2), /Invalid linear radiance/);
+});
