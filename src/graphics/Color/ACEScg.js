@@ -16,10 +16,10 @@ export const XYZ_D60_TO_ACESCG = Object.freeze([
   0.0117218943, -0.0082844420, 0.9883948585
 ]);
 
-export const ACESCG_TO_XYZ_D65 = Object.freeze([
-  0.678, 0.143, 0.153,
-  0.285, 0.673, 0.042,
-  -0.011, 0.002, 1.009
+export const XYZ_D60_TO_XYZ_D65_BRADFORD = Object.freeze([
+  0.98722401, -0.00611323, 0.01595329,
+  -0.00759837, 1.00186148, 0.00533004,
+  0.00307258, -0.00509596, 1.08168060
 ]);
 
 export const XYZ_D65_TO_LINEAR_SRGB = Object.freeze([
@@ -57,6 +57,19 @@ export function acescgToXYZD60(rgb) {
 export function xyzD60ToAcescg(xyz) {
   assertRGB(xyz);
   return multiply3(XYZ_D60_TO_ACESCG, xyz);
+}
+
+export function xyzD60ToXYZD65(xyz) {
+  assertRGB(xyz);
+  return multiply3(XYZ_D60_TO_XYZ_D65_BRADFORD, xyz);
+}
+
+export function acescgToLinearSRGB(rgb) {
+  return xyzD65ToLinearSRGB(xyzD60ToXYZD65(acescgToXYZD60(rgb)));
+}
+
+export function acescgToLinearRec2020(rgb) {
+  return xyzD65ToLinearRec2020(xyzD60ToXYZD65(acescgToXYZD60(rgb)));
 }
 
 export function xyzD65ToLinearSRGB(xyz) {
