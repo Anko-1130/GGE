@@ -22,7 +22,9 @@ export function createTerrainClipmap({
 
     for (let z = -radius; z < radius; z += 1) {
       for (let x = -radius; x < radius; x += 1) {
-        if (lod > 0 && Math.abs(x) < radius / 2 && Math.abs(z) < radius / 2) continue;
+        const holeStart = -Math.floor(resolution / 4);
+        const holeEnd = holeStart + resolution / 2;
+        if (lod > 0 && x >= holeStart && x < holeEnd && z >= holeStart && z < holeEnd) continue;
         tiles.push(Object.freeze({
           lod, tileSize,
           x: centerX + x * tileSize,

@@ -14,8 +14,6 @@ export class GPUVisibilityCuller {
     this.bindGroup = null;
     this.capacity = 0;
     this.disposed = false;
-    this.frustum = new Frustum();
-    this.viewProjection = new Matrix4();
   }
 
   async initialize() {
@@ -44,7 +42,10 @@ export class GPUVisibilityCuller {
     this.#ensureCapacity(count);
 
     this.device.queue.writeBuffer(this.sphereBuffer, 0, spheres);
-    this.device.queue.writeBuffer(this.frustumBuffer, 0, planes);
+    const uniformData = new ArrayBuffer(112);
+    new Uint32Array(uniformData, 0, 4).set([count, 0, 0, 0]);
+    new Float32Array(uniformData, 16, 24).set(planes);
+    this.device.queue.writeBuffer(this.frustumBuffer, 0, uniformData);
 
     const encoder = this.device.createCommandEncoder({ label: "GGE Visibility Culling" });
     const pass = encoder.beginComputePass({ label: "Sphere Frustum Test" });
@@ -58,10 +59,11 @@ export class GPUVisibilityCuller {
 
   async readVisibility(count) {
     this.#assertActive();
-    if (!this.visibilityBuffer || count < 0 || count > this.capacity) {
+    if (!Number.isInteger(count) || count < 0 || count > this.capacity) {
       throw new RangeError("Visibility readback count exceeds the active buffer.");
     }
     if (count === 0) return new Uint32Array();
+    if (!this.visibilityBuffer) throw new Error("Run cull() before requesting visibility readback.");
     const byteLength = count * Uint32Array.BYTES_PER_ELEMENT;
     const staging = this.device.createBuffer({
       label: "GGE Visibility Readback",
@@ -96,7 +98,7 @@ export class GPUVisibilityCuller {
     });
     this.frustumBuffer = this.device.createBuffer({
       label: "GGE Camera Frustum Planes",
-      size: 96,
+      size: 112,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
     });
     this.bindGroup = this.device.createBindGroup({
@@ -134,7 +136,7 @@ export class GPUVisibilityCuller {
 
 export function extractFrustumPlanes(camera) {
   if (!camera?.isCamera) throw new TypeError("Frustum extraction requires a Three.js Camera.");
-  camera.updateMatrixWorld();
+  camera.updateMatrixWorld(true);
   const viewProjection = new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
   const frustum = new Frustum().setFromProjectionMatrix(viewProjection, camera.coordinateSystem);
   const data = new Float32Array(24);

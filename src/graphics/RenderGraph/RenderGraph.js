@@ -36,7 +36,6 @@ export class RenderGraph {
     this.#assertActive();
     if (!name || this.passes.some((pass) => pass.name === name)) throw new Error(`Render pass "${name}" is empty or duplicated.`);
     if (typeof execute !== "function") throw new TypeError(`Render pass "${name}" requires an execute callback.`);
-
     const readSet = new Set(reads);
     const writeSet = new Set(writes);
     for (const resource of [...readSet, ...writeSet]) {
@@ -45,7 +44,6 @@ export class RenderGraph {
     for (const resource of readSet) {
       if (writeSet.has(resource)) throw new Error(`Pass "${name}" reads and writes "${resource}" in one pass; feedback must be modeled explicitly.`);
     }
-
     this.passes.push({ name, reads: [...readSet], writes: [...writeSet], after: [...after], execute });
     this.compiled = null;
     return this;
@@ -57,9 +55,6 @@ export class RenderGraph {
     const edges = Array.from({ length: count }, () => new Set());
     const indegree = new Array(count).fill(0);
     const passIndex = new Map(this.passes.map((pass, index) => [pass.name, index]));
-    const lastWriter = new Map();
-    const readersSinceWrite = new Map();
-
     const addEdge = (from, to) => {
       if (from === to || edges[from].has(to)) return;
       edges[from].add(to);
@@ -67,33 +62,33 @@ export class RenderGraph {
     };
 
     for (let index = 0; index < count; index += 1) {
-      const pass = this.passes[index];
-      for (const dependency of pass.after) {
+      for (const dependency of this.passes[index].after) {
         const dependencyIndex = passIndex.get(dependency);
-        if (dependencyIndex === undefined) throw new Error(`Pass "${pass.name}" depends on unknown pass "${dependency}".`);
+        if (dependencyIndex === undefined) throw new Error(`Pass "${this.passes[index].name}" depends on unknown pass "${dependency}".`);
         addEdge(dependencyIndex, index);
       }
+    }
 
-      for (const resourceName of pass.reads) {
-        const previousWriter = lastWriter.get(resourceName);
-        const resource = this.resources.get(resourceName);
-        if (previousWriter === undefined && !resource.imported) {
-          throw new Error(`Read-before-write: "${pass.name}" reads transient resource "${resourceName}" before it is produced.`);
-        }
-        if (previousWriter !== undefined) addEdge(previousWriter, index);
-        if (!readersSinceWrite.has(resourceName)) readersSinceWrite.set(resourceName, new Set());
-        readersSinceWrite.get(resourceName).add(index);
+    for (const resource of this.resources.values()) {
+      const writers = [];
+      const readers = [];
+      this.passes.forEach((pass, index) => {
+        if (pass.writes.includes(resource.name)) writers.push(index);
+        if (pass.reads.includes(resource.name)) readers.push(index);
+      });
+
+      if (!resource.imported && readers.length > 0 && writers.length === 0) {
+        throw new Error(`Read-before-write: transient resource "${resource.name}" has readers but no producer.`);
       }
 
-      for (const resourceName of pass.writes) {
-        const previousWriter = lastWriter.get(resourceName);
-        if (previousWriter !== undefined) addEdge(previousWriter, index);
-        const readers = readersSinceWrite.get(resourceName);
-        if (readers) {
-          for (const reader of readers) addEdge(reader, index);
-          readers.clear();
-        }
-        lastWriter.set(resourceName, index);
+      for (let index = 1; index < writers.length; index += 1) addEdge(writers[index - 1], writers[index]);
+
+      for (const reader of readers) {
+        const previousWriter = writers.filter((writer) => writer < reader).at(-1);
+        const nextWriter = writers.find((writer) => writer > reader);
+        const producer = previousWriter ?? writers[0];
+        if (producer !== undefined) addEdge(producer, reader);
+        if (previousWriter !== undefined && nextWriter !== undefined) addEdge(reader, nextWriter);
       }
     }
 
@@ -118,7 +113,6 @@ export class RenderGraph {
     const position = new Map(passes.map((pass, index) => [pass.name, index]));
     const resources = [];
     const slots = [];
-
     for (const resource of this.resources.values()) {
       let firstUse = Infinity;
       let lastUse = -1;
@@ -142,7 +136,6 @@ export class RenderGraph {
         }
         aliasSlot = slot.id;
       }
-
       resources.push({
         name: resource.name, descriptor: resource.descriptor,
         firstUse, lastUse, aliasSlot, imported: resource.imported
@@ -162,9 +155,7 @@ export class RenderGraph {
     this.#assertActive();
     const plan = this.compiled || this.compile();
     this.frame += 1;
-    for (const pass of plan.passes) {
-      pass.execute(context, { frame: this.frame, pass: pass.name, resources: plan.resources });
-    }
+    for (const pass of plan.passes) pass.execute(context, { frame: this.frame, pass: pass.name, resources: plan.resources });
   }
 
   dispose() {

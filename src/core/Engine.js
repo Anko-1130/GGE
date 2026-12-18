@@ -2,6 +2,7 @@ import { Color, PerspectiveCamera, Scene } from "three/webgpu";
 import { createStrictWebGPURenderer } from "./Renderer/StrictWebGPURenderer.js";
 import { World } from "./ECS/World.js";
 import { SystemScheduler } from "./ECS/SystemScheduler.js";
+import { GraphicsPluginRegistry } from "./GraphicsPluginRegistry.js";
 import { GPUResourceRegistry } from "./Resources/GPUResourceRegistry.js";
 import { RenderGraph } from "../graphics/RenderGraph/RenderGraph.js";
 
@@ -16,6 +17,7 @@ export class Engine {
     this.onFrame = onFrame;
     this.world = new World();
     this.systems = new SystemScheduler();
+    this.plugins = new GraphicsPluginRegistry();
     this.resources = new GPUResourceRegistry();
     this.scene = new Scene();
     this.scene.background = new Color("#080b11");
@@ -60,13 +62,17 @@ export class Engine {
     this.renderer.domElement.className = "viewport__canvas";
     this.renderer.domElement.setAttribute("aria-label", "Aether Engine WebGPU canvas");
     this.viewport.append(this.renderer.domElement);
+
     this.renderGraph = new RenderGraph({ label: "GGE Main Frame" });
     this.renderGraph.importResource("canvas", { kind: "texture", format: this.capabilities.canvasFormat, external: true });
+    const pluginContext = { engine: this, device: this.device, renderer: this.renderer, resources: this.resources, graph: this.renderGraph };
+    await this.plugins.initialize(pluginContext);
     this.renderGraph.addPass("scene-main", {
       writes: ["canvas"],
       execute: () => this.renderer.render(this.scene, this.camera)
     });
     this.renderGraph.compile();
+
     this.resizeObserver = new ResizeObserver(this._handleResize);
     this.resizeObserver.observe(this.viewport);
     this._handleResize();
@@ -114,13 +120,15 @@ export class Engine {
     const deltaTime = Math.min(rawDelta, MAX_DELTA_SECONDS);
     this.lastFrameTime = now;
     this.frameNumber += 1;
+    const context = {
+      engine: this, world: this.world, scene: this.scene, camera: this.camera,
+      renderer: this.renderer, device: this.device, deltaTime, time: now / 1000, frame: this.frameNumber
+    };
     try {
       this.systems.update(this.world, deltaTime, now / 1000);
+      this.plugins.update(context, deltaTime, now / 1000);
       this.controls?.update?.(deltaTime);
-      this.renderGraph.execute({
-        engine: this, world: this.world, scene: this.scene, camera: this.camera,
-        renderer: this.renderer, deltaTime, time: now / 1000, frame: this.frameNumber
-      });
+      this.renderGraph.execute(context);
       this.onFrame({
         frame: this.frameNumber, deltaTime,
         fps: rawDelta > 0 ? 1 / rawDelta : 0,
@@ -148,6 +156,11 @@ export class Engine {
     this.disposed = true;
     this.resizeObserver?.disconnect();
     this.controls?.dispose?.();
+    try {
+      await this.plugins.dispose({ engine: this, device: this.device, renderer: this.renderer, resources: this.resources, graph: this.renderGraph });
+    } catch (error) {
+      this.onError(error);
+    }
     this.renderGraph?.dispose();
     this.world.dispose();
     this.resources.disposeAll();
