@@ -38,3 +38,23 @@ The following CPU-side reference algorithms are implemented and tested, but are 
 3. **DDGI:** create/update directional distance observations on GPU; allocate irradiance and distance-moment atlases; run classification, relocation, SH irradiance integration, distance moment integration and temporal hysteresis; expose the resulting probe data to the runtime material shader; test leak suppression and temporal stability in a deterministic scene.
 
 A successful unit test or production build is not a substitute for GPU shader compilation, browser WebGPU execution, image-based regression, or target-GPU profiling.
+
+## GPU kernel implementation layer (in progress)
+
+The following WGSL kernels are now present on the feature branch:
+
+- `src/graphics/IBL/GGXPrefilter.wgsl`: compute prefilter for the six cube faces using GGX importance sampling and cosine-weighted radiance accumulation. Dispatch once per roughness level and write each level to its own atlas/mip allocation.
+- `src/graphics/IBL/BRDFLUT.wgsl`: split-sum A/B integration kernel using Hammersley sampling and Smith-GGX visibility.
+- `src/graphics/GI/DDGIDistanceCapture.wgsl`: fragment stage that writes normalized probe-to-surface distance for a cubemap face capture.
+- `src/graphics/GI/DDGIUpdate.wgsl`: compute stage that integrates directional radiance into SH9, accumulates first/second distance moments, classifies probes, applies bounded relocation, and blends temporal history.
+
+These are shader kernels, not yet a connected runtime pipeline. The host-side WebGPU work still must allocate compatible cube-face/mip and probe atlas resources, create bind groups and pipelines, dispatch in dependency order, handle barriers/resource transitions, and publish the resulting textures/buffers to PBR materials. The DDGI radiance observation buffer must be populated by a matching radiance capture pass; the distance-only fragment stage does not generate radiance. The SH integration currently assumes approximately uniform-sphere ray directions; cubemap capture requires solid-angle weighting or an equivalent sampling correction before production use.
+
+The ACES 2 WGSL port is still gated on the full Academy parameter initialization path: per-target JMh matrices, tonescale constants, reach-M hue table, and limiting-gamut cusp/hull tables. The official transform is not approximated with a fitted curve. Reference implementation source: Apache-2.0 ACES Core. Until those target tables and all stages are ported and checked against Academy outputs, the existing renderer remains explicitly non-ACES-2.
+
+### GPU validation gates
+
+- Compile every WGSL module with the target WebGPU implementation and validate bind-group/resource formats.
+- Compare the ACES 2 shader output against Academy reference output for Rec.709 SDR, P3 HDR, and Rec.2020 HDR across neutral ramps, hue sweeps, negative/AP1-out-of-gamut samples, and highlight ramps.
+- Run white-furnace tests over roughness, NdotV, metallic and dielectric Fresnel; check energy conservation and multiple-scattering compensation.
+- Run DDGI leak tests with walls/corners and occluded probes; check relocation bounds and temporal stability over repeated captures.
