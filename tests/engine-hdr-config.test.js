@@ -54,6 +54,7 @@ test("engine prepares DDGI ray misses from the active atmosphere SH9 sampler", a
   assert.deepEqual([...prepared], [0, 1, 0, 1, 1, 2, 1, 1]);
   assert.deepEqual([...uploaded[0]], [...prepared]);
   assert.deepEqual([...observations], [0, 1, 0, 0, 0, 0, 0, 0]);
+  engine.sampleAtmosphereRadiance = null;
   assert.throws(() => engine.prepareDDGIObservations(observations, [1]), /unavailable/);
   engine.ddgiMaterialBridge.dispose();
 });
