@@ -260,6 +260,7 @@ export class AtmosphereValidationPlugin {
           this.engine.atmosphereDiffuseSH9 = previousPublishedSH9;
           this.engine.sampleAtmosphereRadiance = (direction) => this.diffuseSH9.evaluateRadiance(direction);
           this.engine.sampleAtmosphereIrradiance = (normal) => this.diffuseSH9.evaluateIrradiance(normal);
+          this.#updateLighting();
         }
         throw error;
       }
