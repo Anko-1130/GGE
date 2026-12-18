@@ -24,6 +24,11 @@ export class HDRPipeline {
     }
 
     this.renderer = renderer;
+    this.previousRendererSettings = {
+      toneMapping: renderer.toneMapping,
+      toneMappingExposure: renderer.toneMappingExposure,
+      outputColorSpace: renderer.outputColorSpace
+    };
     this.scene = scene;
     this.camera = camera;
     this.config = createHDRPipelineConfig(options);
@@ -108,6 +113,12 @@ export class HDRPipeline {
     this.bloomPass = null;
     this.exposureUniform = null;
     this.aces2Parameters = null;
+    if (this.renderer && this.previousRendererSettings) {
+      this.renderer.toneMapping = this.previousRendererSettings.toneMapping;
+      this.renderer.toneMappingExposure = this.previousRendererSettings.toneMappingExposure;
+      this.renderer.outputColorSpace = this.previousRendererSettings.outputColorSpace;
+    }
+    this.previousRendererSettings = null;
     this.renderer = null;
     this.scene = null;
     this.camera = null;
