@@ -6,16 +6,20 @@ import { GraphicsPluginRegistry } from "./GraphicsPluginRegistry.js";
 import { GPUResourceRegistry } from "./Resources/GPUResourceRegistry.js";
 import { RenderGraph } from "../graphics/RenderGraph/RenderGraph.js";
 import { HDRPipeline } from "../graphics/PostProcessing/HDRPipeline.js";
+import { createHDRPipelineConfig } from "../graphics/PostProcessing/HDRPipelineConfig.js";
+import { DDGIMaterialBridge } from "../graphics/GI/DDGIMaterialBridge.js";
+import { fillDDGIEnvironmentMisses } from "../graphics/GI/DDGIUpdate.js";
 
 const MAX_DELTA_SECONDS = 0.1;
 
 export class Engine {
-  constructor({ viewport, onStatus = () => {}, onError = () => {}, onFrame = () => {} } = {}) {
+  constructor({ viewport, onStatus = () => {}, onError = () => {}, onFrame = () => {}, hdrOptions = {} } = {}) {
     if (!viewport) throw new TypeError("Engine requires a viewport element.");
     this.viewport = viewport;
     this.onStatus = onStatus;
     this.onError = onError;
     this.onFrame = onFrame;
+    this.hdrOptions = createHDRPipelineConfig(hdrOptions);
     this.world = new World();
     this.systems = new SystemScheduler();
     this.plugins = new GraphicsPluginRegistry();
@@ -31,6 +35,19 @@ export class Engine {
     this.controls = null;
     this.renderGraph = null;
     this.hdrPipeline = null;
+    this.ddgiMaterialBridge = new DDGIMaterialBridge();
+    this.ddgiMaterialBridge.onActivationChanged = () => {
+      const materials = new Set();
+      this.scene?.traverse((object) => {
+        if (Array.isArray(object.material)) {
+          object.material.forEach((material) => materials.add(material));
+        } else if (object.material) {
+          materials.add(object.material);
+        }
+      });
+      for (const material of materials) material.needsUpdate = true;
+    };
+    this.ddgiUpdatePasses = new Set();
     this.resizeObserver = null;
     this.frameHandle = 0;
     this.lastFrameTime = 0;
@@ -88,10 +105,108 @@ export class Engine {
 
   #rebuildHDRPipeline() {
     if (!this.renderer) return;
-    const nextPipeline = new HDRPipeline(this.renderer, this.scene, this.camera);
-    const previousPipeline = this.hdrPipeline;
-    this.hdrPipeline = nextPipeline;
-    previousPipeline?.dispose();
+    // Dispose first: HDRPipeline restores the renderer state it captured.
+    // Creating the replacement before disposal lets the old pipeline restore
+    // stale tone-mapping settings over the newly activated ACES 2 pipeline.
+    this.hdrPipeline?.dispose();
+    this.hdrPipeline = null;
+    this.hdrPipeline = new HDRPipeline(
+      this.renderer, this.scene, this.camera, this.hdrOptions, this.ddgiMaterialBridge
+    );
+  }
+
+  setHDRPipelineOptions(options = {}) {
+    if (!options || typeof options !== "object" || Array.isArray(options)) {
+      throw new TypeError("HDR pipeline options must be an object.");
+    }
+    const merged = { ...this.hdrOptions, ...options };
+    if (options.bloom && typeof options.bloom === "object" && !Array.isArray(options.bloom)) {
+      merged.bloom = { ...this.hdrOptions.bloom, ...options.bloom };
+    }
+    const validated = createHDRPipelineConfig(merged);
+    this.hdrOptions = validated;
+    if (this.renderer) this.#rebuildHDRPipeline();
+    return validated;
+  }
+
+  setDDGIProbeVolume(volume, options = {}) {
+    return this.ddgiMaterialBridge.setProbeVolume(volume, options);
+  }
+
+  updateDDGIFromGPUReadback(grid, readback, options = {}) {
+    return this.ddgiMaterialBridge.updateFromGPUReadback(grid, readback, options);
+  }
+
+  prepareDDGIObservations(observations, missMask) {
+    if (typeof this.sampleAtmosphereRadiance !== "function") {
+      throw new Error("Atmosphere SH9 radiance is unavailable; initialize the atmosphere plugin first.");
+    }
+    return fillDDGIEnvironmentMisses(
+      observations,
+      missMask,
+      (direction) => this.sampleAtmosphereRadiance(direction)
+    );
+  }
+
+  async uploadDDGIObservations(updatePass, observations, {
+    missMask = null,
+    environmentMissMode = "zero"
+  } = {}) {
+    if (!updatePass || typeof updatePass.uploadObservations !== "function") {
+      throw new TypeError("uploadDDGIObservations requires a DDGIUpdatePass.");
+    }
+    if (!["zero", "sample"].includes(environmentMissMode)) {
+      throw new RangeError("DDGI environmentMissMode must be 'zero' or 'sample'.");
+    }
+    let prepared = observations;
+    if (missMask !== null) {
+      prepared = environmentMissMode === "sample"
+        ? this.prepareDDGIObservations(observations, missMask)
+        : fillDDGIEnvironmentMisses(observations, missMask, () => [0, 0, 0]);
+    }
+    await updatePass.uploadObservations(prepared);
+    return prepared;
+  }
+
+  async updateDDGI(updatePass, grid, observations, {
+    missMask = null,
+    environmentMissMode = "zero",
+    intensity = 1
+  } = {}) {
+    if (!updatePass || typeof updatePass.update !== "function" ||
+        typeof updatePass.readback !== "function") {
+      throw new TypeError("updateDDGI requires an initialized DDGIUpdatePass.");
+    }
+    if (!grid || !Number.isInteger(grid.count) || grid.count < 1 ||
+        updatePass.options?.probeCount !== grid.count) {
+      throw new RangeError("DDGI update pass probeCount must match the target ProbeGrid.");
+    }
+    if (!Number.isFinite(intensity) || intensity < 0 || intensity > 16) {
+      throw new RangeError("DDGI material intensity must be finite and in [0, 16].");
+    }
+    await this.uploadDDGIObservations(updatePass, observations, { missMask, environmentMissMode });
+    await updatePass.update();
+    const readback = await updatePass.readback();
+    return this.updateDDGIFromGPUReadback(grid, readback, { intensity });
+  }
+
+  clearDDGIProbeVolume() {
+    return this.ddgiMaterialBridge.clearProbeVolume();
+  }
+
+  async createDDGIUpdatePass(options = {}) {
+    if (!this.device) throw new Error("Initialize GGE before creating a DDGI update pass.");
+    const { DDGIUpdatePass } = await import("../graphics/GI/DDGIUpdatePass.js");
+    const updatePass = new DDGIUpdatePass(this.device, options);
+    this.ddgiUpdatePasses.add(updatePass);
+    return updatePass;
+  }
+
+  setHDRExposure(exposure) {
+    const validated = createHDRPipelineConfig({ ...this.hdrOptions, exposure });
+    this.hdrOptions = validated;
+    this.hdrPipeline?.setExposure(validated.exposure);
+    return validated.exposure;
   }
 
   setScene(scene, camera) {
@@ -178,6 +293,9 @@ export class Engine {
     }
     this.hdrPipeline?.dispose();
     this.hdrPipeline = null;
+    for (const updatePass of this.ddgiUpdatePasses) updatePass.dispose();
+    this.ddgiUpdatePasses.clear();
+    this.ddgiMaterialBridge?.dispose();
     this.renderGraph?.dispose();
     this.world.dispose();
     this.resources.disposeAll();

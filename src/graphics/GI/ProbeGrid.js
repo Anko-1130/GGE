@@ -1,12 +1,13 @@
 export class ProbeGrid {
   constructor({ origin = [0, 0, 0], spacing = 2, dimensions = [8, 4, 8] } = {}) {
-    if (origin.length !== 3 || dimensions.length !== 3) throw new TypeError("ProbeGrid origin and dimensions must be vec3 values.");
+    if (!Array.isArray(origin) || origin.length !== 3 || !origin.every(Number.isFinite) || !Array.isArray(dimensions) || dimensions.length !== 3) throw new TypeError("ProbeGrid origin and dimensions must be finite vec3 values.");
     if (dimensions.some((value) => !Number.isInteger(value) || value < 1)) throw new RangeError("ProbeGrid dimensions must be positive integers.");
     if (!(spacing > 0) || !Number.isFinite(spacing)) throw new RangeError("ProbeGrid spacing must be finite and positive.");
     this.origin = Object.freeze([...origin]);
     this.spacing = spacing;
     this.dimensions = Object.freeze([...dimensions]);
     this.count = dimensions[0] * dimensions[1] * dimensions[2];
+    if (!Number.isSafeInteger(this.count)) throw new RangeError("ProbeGrid dimensions exceed safe integer capacity.");
   }
 
   getPosition(x, y, z) {
