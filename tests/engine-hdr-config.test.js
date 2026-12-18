@@ -30,3 +30,30 @@ test("engine rejects unsupported HDR targets without changing its active configu
   assert.throws(() => engine.setHDRPipelineOptions({ target: "unknown" }), /Unsupported ACES 2 display target/);
   assert.equal(engine.hdrOptions.target, "rec709");
 });
+
+
+test("engine prepares DDGI ray misses from the active atmosphere SH9 sampler", async () => {
+  const engine = new Engine({ viewport: {} });
+  engine.sampleAtmosphereRadiance = (direction) => [
+    Math.max(0, direction[0] + 1),
+    Math.max(0, direction[1] + 1),
+    Math.max(0, direction[2] + 1)
+  ];
+  const observations = new Float32Array([
+    0, 1, 0, 0, 0, 0, 0, 0
+  ]);
+  const uploaded = [];
+  const updatePass = {
+    async uploadObservations(data) {
+      uploaded.push(new Float32Array(data));
+    }
+  };
+  const prepared = await engine.uploadDDGIObservations(updatePass, observations, {
+    missMask: new Uint8Array([1])
+  });
+  assert.deepEqual([...prepared], [0, 1, 0, 1, 1, 2, 1, 1]);
+  assert.deepEqual([...uploaded[0]], [...prepared]);
+  assert.deepEqual([...observations], [0, 1, 0, 0, 0, 0, 0, 0]);
+  assert.throws(() => engine.prepareDDGIObservations(observations, [1]), /unavailable/);
+  engine.ddgiMaterialBridge.dispose();
+});
