@@ -142,23 +142,48 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
   let solarCosine = dot(viewDirection, sunDirection);
   let solarEdge = smoothstep(cos(solarAngularRadius + 0.0015), cos(solarAngularRadius - 0.0015), solarCosine);
   let solarDisc = min(solarIrradiance / (PI * solarAngularRadius * solarAngularRadius), 60000.0);
-  radiance += vec3<f32>(solarDisc * solarEdge);
+  let solarVisible = select(0.0, 1.0, sunDirection.y > 0.0 && mu > 0.0 && groundDistance > topDistance);
+  radiance += vec3<f32>(solarDisc * solarEdge * solarVisible);
 
-  // Deterministic sub-pixel star field. Twinkling is intentionally excluded from
-  // the static LUT so exposure and temporal filtering cannot create shimmer.
-  let starGrid = vec2<u32>(floor(vec2<f32>(global_id.xy) * 1.0));
-  let hashInput = starGrid.x * 1973u + starGrid.y * 9277u + 0x68bc21ebu;
+  let nightFactor = 1.0 - smoothstep(-0.18, 0.02, sunDirection.y);
+  let aboveHorizon = smoothstep(-0.025, 0.025, mu);
+
+  // A stable jittered 4x4-cell star field gives sub-pixel star shapes without
+  // frame noise. Brightness and chroma are deterministic for temporal stability.
+  let pixelPosition = vec2<f32>(global_id.xy) + vec2<f32>(0.5);
+  let starCell = vec2<u32>(floor(pixelPosition / 4.0));
+  let hashInput = starCell.x * 1973u + starCell.y * 9277u + 0x68bc21ebu;
   var hash = hashInput;
   hash = (hash ^ (hash >> 16u)) * 0x7feb352du;
   hash = (hash ^ (hash >> 15u)) * 0x846ca68bu;
   hash = hash ^ (hash >> 16u);
-  let starRandom = f32(hash & 0x00ffffffu) / 16777216.0;
-  let nightFactor = 1.0 - smoothstep(-0.18, 0.02, sunDirection.y);
-  let aboveHorizon = smoothstep(-0.025, 0.025, mu);
-  let starCore = pow(max(1.0 - starRandom, 0.0), 18.0);
-  let starPresence = select(0.0, 1.0, starRandom > 0.9975);
-  let starColour = mix(vec3<f32>(0.58, 0.72, 1.0), vec3<f32>(1.0, 0.91, 0.78), fract(starRandom * 71.3));
-  radiance += starColour * (2.0 + starCore * 90.0) * starPresence * nightFactor * aboveHorizon;
+  let randomA = f32(hash & 0x00ffffffu) / 16777216.0;
+  let randomB = f32((hash >> 8u) & 0x00ffffffu) / 16777216.0;
+  let randomC = f32((hash >> 16u) & 0x0000ffffu) / 65536.0;
+  let starPosition = vec2<f32>(starCell) * 4.0 + vec2<f32>(randomA, randomB) * 4.0;
+  let starDelta = pixelPosition - starPosition;
+  let starProfile = exp(-dot(starDelta, starDelta) * 1.8);
+  let starPresence = select(0.0, 1.0, randomC > 0.965);
+  let starBrightness = 2.0 + pow(clamp((randomC - 0.965) / 0.035, 0.0, 1.0), 2.0) * 140.0;
+  let starColour = mix(vec3<f32>(0.58, 0.72, 1.0), vec3<f32>(1.0, 0.91, 0.78), fract(randomA * 71.3));
+  radiance += starColour * starBrightness * starPresence * starProfile * nightFactor * aboveHorizon;
+
+  // A quiet galactic band adds large-scale structure behind individual stars.
+  let galacticPole = normalize(vec3<f32>(-0.867, 0.198, 0.456));
+  let galacticLatitude = asin(clamp(dot(viewDirection, galacticPole), -1.0, 1.0));
+  let galacticBand = exp(-pow(galacticLatitude / 0.19, 2.0));
+  let galacticVariation = 0.45 + 0.25 * sin(azimuth * 17.0 + sin(mu * 13.0)) +
+    0.18 * cos(azimuth * 31.0 - mu * 23.0);
+  let galacticRadiance = vec3<f32>(0.035, 0.045, 0.12) *
+    max(galacticVariation, 0.0) * galacticBand * nightFactor * aboveHorizon;
+  radiance += galacticRadiance;
+
+  // Full-moon approximation opposite the sun; its low radiance remains separate
+  // from direct sunlight and is complemented by the lunar directional fill.
+  let moonCosine = dot(viewDirection, -sunDirection);
+  let moonRadius = 0.0045;
+  let moonEdge = smoothstep(cos(moonRadius + 0.0015), cos(moonRadius - 0.0015), moonCosine);
+  radiance += vec3<f32>(0.22, 0.25, 0.32) * moonEdge * nightFactor * aboveHorizon;
 
   textureStore(skyViewOutput, vec2<i32>(global_id.xy), vec4<f32>(clamp(radiance, vec3<f32>(0.0), vec3<f32>(65000.0)), 1.0));
 }
