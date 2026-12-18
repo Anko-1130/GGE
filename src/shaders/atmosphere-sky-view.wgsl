@@ -67,8 +67,8 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
   let stepCount = max(parameters.integration.x, 1u);
 
   let uv = (vec2<f32>(global_id.xy) + vec2<f32>(0.5)) / vec2<f32>(outputSize);
-  let azimuth = uv.x * (2.0 * PI);
-  let mu = clamp(uv.y * 2.0 - 1.0, -1.0, 1.0);
+  let azimuth = (uv.x - 0.5) * (2.0 * PI);
+  let mu = clamp(cos(uv.y * PI), -1.0, 1.0);
   let horizontal = sqrt(max(0.0, 1.0 - mu * mu));
   let viewDirection = normalize(vec3<f32>(horizontal * cos(azimuth), mu, horizontal * sin(azimuth)));
   let sunDirection = normalize(parameters.sunDirection.xyz);
