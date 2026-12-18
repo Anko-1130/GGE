@@ -165,7 +165,7 @@ fn chromaNorm(h: f32) -> f32 {
   let c3 = 4.0*a*a*a - 3.0*a; let s3 = 3.0*b - 4.0*b*b*b;
   return (11.34072*a + 16.46899*c2 + 7.88380*c3 + 14.66441*b - 6.37224*s2 + 9.19364*s3 + 77.12896) * CHROMA_SCALE;
 }
-fn sampleGamutCusp(h: f32) -> vec2<f32> {
+fn cuspUpperIndex(h: f32) -> u32 {
   let wrapped = wrapHue(h);
   var lo = 0u; var hi = 361u;
   for (var iteration = 0u; iteration < 10u; iteration += 1u) {
@@ -173,6 +173,11 @@ fn sampleGamutCusp(h: f32) -> vec2<f32> {
     let mid = (lo + hi) / 2u;
     if (wrapped > CUSP_TABLE[mid].x) { lo = mid; } else { hi = mid; }
   }
+  return hi;
+}
+fn sampleGamutCusp(h: f32) -> vec2<f32> {
+  let wrapped = wrapHue(h);
+  let hi = cuspUpperIndex(h);
   let a = CUSP_TABLE[hi - 1u];
   let b = CUSP_TABLE[hi];
   let t = (wrapped - a.x) / max(b.x - a.x, 1e-12);
@@ -184,13 +189,15 @@ fn sampleReachM(h: f32) -> f32 {
   let t = wrapped - f32(index);
   return mix(REACH_M_TABLE[index + 1u], REACH_M_TABLE[index + 2u], t);
 }
-// Academy indexes Upper Hull Gamma on the uniform 1-degree hue table;
-// Cusp J/M are instead interpolated on the non-uniform corner-aware hue table.
+// Upper Hull Gamma is generated at the same non-uniform Cusp hue samples.
+// Academy init_HueDependentGamutParams locates both values with TABLE_hues.
 fn sampleUpperHullGamma(h: f32) -> f32 {
   let wrapped = wrapHue(h);
-  let index = u32(floor(wrapped));
-  let t = wrapped - f32(index);
-  return mix(UPPER_HULL_GAMMA_TABLE[index + 1u], UPPER_HULL_GAMMA_TABLE[index + 2u], t);
+  let hi = cuspUpperIndex(h);
+  let a = CUSP_TABLE[hi - 1u];
+  let b = CUSP_TABLE[hi];
+  let t = (wrapped - a.x) / max(b.x - a.x, 1e-12);
+  return mix(UPPER_HULL_GAMMA_TABLE[hi - 1u], UPPER_HULL_GAMMA_TABLE[hi], t);
 }
 fn remapReinhard(scale: f32, nd: f32) -> f32 { return scale * nd / max(1.0 + nd, 1e-12); }
 fn smoothMinScaled(a: f32, b: f32, reference: f32) -> f32 {
