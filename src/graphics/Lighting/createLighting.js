@@ -1,4 +1,4 @@
-import { DirectionalLight } from "three/webgpu";
+import { Color, DirectionalLight } from "three/webgpu";
 import { CSMShadowNode } from "three/addons/csm/CSMShadowNode.js";
 
 const DEFAULT_SUN_DIRECTION = Object.freeze([0, 0.92, 0.392]);
@@ -76,21 +76,37 @@ export function createLighting(scene, {
   csm.camera = camera;
   csm.fade = cascadeFade;
   key.shadow.shadowNode = csm;
-  scene.add(key, key.target);
+  const moon = new DirectionalLight(0x9dbbff, 0);
+  moon.name = "GGE Lunar Fill";
+  moon.castShadow = false;
+  moon.position.set(...direction).multiplyScalar(-80);
+  moon.target.position.set(0, 0, 0);
+  scene.add(key, key.target, moon, moon.target);
 
-  function setSunDirection(nextDirection, nextIntensity = key.intensity) {
+  function setSunDirection(nextDirection, nextIntensity = key.intensity, nextColor = null, moonIntensity = moon.intensity) {
     const normalized = normalizeDirection(nextDirection);
     if (!Number.isFinite(nextIntensity) || nextIntensity < 0 || nextIntensity > 100) {
       throw new RangeError("Directional light intensity must be in [0, 100].");
     }
+    if (!Number.isFinite(moonIntensity) || moonIntensity < 0 || moonIntensity > 1) {
+      throw new RangeError("Moon fill intensity must be in [0, 1].");
+    }
+    if (nextColor !== null && typeof nextColor !== "string" && !nextColor?.isColor &&
+        !(typeof nextColor === "number" && Number.isFinite(nextColor))) {
+      throw new TypeError("Sun color must be a Three.js color, finite hex value or CSS color string.");
+    }
     key.position.set(...normalized).multiplyScalar(100);
     key.intensity = nextIntensity;
+    if (nextColor !== null) key.color.set(nextColor);
+    moon.position.set(...normalized).multiplyScalar(-80);
+    moon.intensity = moonIntensity;
     csm.updateFrustums();
     return Object.freeze([...normalized]);
   }
 
   return Object.freeze({
     key,
+    moon,
     csm,
     setSunDirection,
     sunDirection: Object.freeze(direction),
