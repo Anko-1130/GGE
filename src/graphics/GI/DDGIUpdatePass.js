@@ -6,6 +6,7 @@ const RAY_RECORD_FLOATS = 8;
 const RAY_RECORD_BYTES = RAY_RECORD_FLOATS * 4;
 const SH_COEFFICIENTS_PER_PROBE = 9;
 const SH_RECORD_BYTES = 16;
+const DISTANCE_MOMENTS_PER_PROBE = 9;
 const DISTANCE_MOMENT_BYTES = 8;
 const PROBE_STATE_BYTES = 32;
 const PARAMETER_BYTES = 48;
@@ -19,7 +20,7 @@ export function calculateDDGIUpdateBufferLayout(probeCount, raysPerProbe) {
   const layout = Object.freeze({
     rayCount,
     observationBytes: rayCount * RAY_RECORD_BYTES,
-    distanceMomentBytes: rayCount * DISTANCE_MOMENT_BYTES,
+    distanceMomentBytes: probeCount * DISTANCE_MOMENTS_PER_PROBE * DISTANCE_MOMENT_BYTES,
     irradianceBytes: probeCount * SH_COEFFICIENTS_PER_PROBE * SH_RECORD_BYTES,
     probeStateBytes: probeCount * PROBE_STATE_BYTES,
     parameterBytes: PARAMETER_BYTES,
