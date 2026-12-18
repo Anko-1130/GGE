@@ -358,7 +358,7 @@ export function generateACES2TargetParameters(target) {
   const serialJMh=p=>({
     rgbToCam:toWGSLMatrix(p.rgbToCam),camToRgb:toWGSLMatrix(p.camToRgb),
     coneToAab:toWGSLMatrix(p.coneToAab),aabToCone:toWGSLMatrix(p.aabToCone),
-    FLn:p.FLn,cz:p.cz,invCz:p.invCz,awJ:p.AwJ,invAwJ:p.invAwJ
+    fln:p.FLn,cz:p.cz,invCz:p.invCz,awJ:p.AwJ,invAwJ:p.invAwJ
   });
   return {
     schema:"gge.aces2.target.v1",source:"aces-aswf/aces-core Lib.Academy.OutputTransform.ctl",
