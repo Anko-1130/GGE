@@ -159,8 +159,13 @@ test("DDGI GPU readback converts vec4 SH records and filters non-active probes",
 test("DDGI material bridge exposes a scene-lighting context and updates without rebuilding it", () => {
   const bridge = new DDGIMaterialBridge();
   const contextNode = bridge.contextNode;
+  const transitions = [];
+  bridge.onActivationChanged = (active) => transitions.push(active);
+  assert.equal(bridge.getGI(null), null, "no DDGI shader contribution is added before a volume is published");
   const volume = new ProbeVolume(new ProbeGrid({ dimensions: [2, 2, 2], spacing: 3, origin: [4, 5, 6] }));
   bridge.setProbeVolume(volume, { intensity: 0.75 });
+  assert.equal(bridge.hasVolume, true);
+  assert.deepEqual(transitions, [true]);
   assert.equal(bridge.contextNode, contextNode);
   assert.equal(bridge.intensity, 0.75);
   assert.deepEqual(bridge.texture.image.data.length, 2 * 2 * 28 * 4);
@@ -169,6 +174,10 @@ test("DDGI material bridge exposes a scene-lighting context and updates without 
     [bridge.originUniform.value.x, bridge.originUniform.value.y, bridge.originUniform.value.z],
     [4, 5, 6]
   );
+  assert.equal(bridge.clearProbeVolume(), true);
+  assert.equal(bridge.getGI(null), null);
+  assert.deepEqual(transitions, [true, false]);
+  assert.equal(bridge.clearProbeVolume(), false);
   bridge.dispose();
   assert.throws(() => bridge.setProbeVolume(volume), /disposed/);
 });
