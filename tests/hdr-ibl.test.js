@@ -3,27 +3,33 @@ import assert from "node:assert/strict";
 import { createHDRPipelineConfig, DEFAULT_HDR_PIPELINE_CONFIG } from "../src/graphics/PostProcessing/HDRPipelineConfig.js";
 import { halfFloatToFloat, projectEquirectangularToSH9 } from "../src/graphics/GI/EquirectangularSH9.js";
 
-test("HDR pipeline defaults to a restrained ACES-oriented exposure and HDR bloom", () => {
+test("HDR pipeline defaults to ACES-oriented exposure and selective HDR bloom", () => {
   const config = createHDRPipelineConfig();
   assert.equal(config.exposure, 1);
   assert.deepEqual(config.bloom, {
     enabled: true,
-    strength: 0.22,
-    radius: 0.42,
-    threshold: 1.05
+    strength: 0.42,
+    radius: 0.48,
+    threshold: 1.05,
+    smoothWidth: 0.08,
+    resolutionScale: 0.5
   });
   assert.equal(DEFAULT_HDR_PIPELINE_CONFIG.bloom.enabled, true);
   assert.ok(Object.isFrozen(config));
   assert.ok(Object.isFrozen(config.bloom));
 });
 
-test("HDR pipeline config validates exposure and bloom controls", () => {
+test("HDR pipeline config validates exposure and every bloom control", () => {
   assert.equal(createHDRPipelineConfig({ exposure: 1.4 }).exposure, 1.4);
   assert.equal(createHDRPipelineConfig({ bloom: { enabled: false } }).bloom.enabled, false);
+  assert.equal(createHDRPipelineConfig({ bloom: { smoothWidth: 0.2 } }).bloom.smoothWidth, 0.2);
+  assert.equal(createHDRPipelineConfig({ bloom: { resolutionScale: 0.25 } }).bloom.resolutionScale, 0.25);
   assert.throws(() => createHDRPipelineConfig({ exposure: 0 }), /HDR exposure/);
   assert.throws(() => createHDRPipelineConfig({ bloom: { strength: 9 } }), /Bloom strength/);
   assert.throws(() => createHDRPipelineConfig({ bloom: { radius: 1.1 } }), /Bloom radius/);
   assert.throws(() => createHDRPipelineConfig({ bloom: { threshold: -1 } }), /Bloom threshold/);
+  assert.throws(() => createHDRPipelineConfig({ bloom: { smoothWidth: 0 } }), /Bloom smoothWidth/);
+  assert.throws(() => createHDRPipelineConfig({ bloom: { resolutionScale: 0.05 } }), /Bloom resolutionScale/);
 });
 
 test("half-float decoding handles normal, subnormal and special values", () => {
@@ -57,6 +63,18 @@ test("equirectangular SH9 projection preserves constant-environment irradiance",
   radiance.forEach((value, channel) => {
     assert.ok(Math.abs(irradiance[channel] - value * Math.PI) < 2e-3);
   });
+});
+
+test("equirectangular SH9 projection preserves north-pole orientation", () => {
+  const width = 128;
+  const height = 64;
+  const pixels = new Float32Array(width * height * 4);
+  const x = Math.floor(width / 2);
+  const y = 0;
+  pixels.set([16, 16, 16, 1], (y * width + x) * 4);
+
+  const sh = projectEquirectangularToSH9(pixels, width, height);
+  assert.ok(sh.coefficients[3] > 0, "north-pole radiance must produce a positive Y first-order coefficient");
 });
 
 test("equirectangular SH9 projection decodes linear half-float HDR radiance", () => {

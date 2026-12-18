@@ -1,7 +1,17 @@
 import { ACESFilmicToneMapping, RenderPipeline, SRGBColorSpace } from "three/webgpu";
-import { pass } from "three/tsl";
+import { Fn, float, luminance, mrt, output, pass, smoothstep } from "three/tsl";
 import { bloom } from "three/addons/tsl/display/BloomNode.js";
 import { createHDRPipelineConfig } from "./HDRPipelineConfig.js";
+
+const smoothHDRHighPass = Fn(({ input, threshold, smoothWidth }) => {
+  const sceneLuminance = luminance(input.rgb);
+  const contribution = smoothstep(
+    threshold,
+    threshold.add(smoothWidth),
+    sceneLuminance
+  );
+  return input.mul(contribution);
+});
 
 export class HDRPipeline {
   constructor(renderer, scene, camera, options = {}) {
@@ -30,19 +40,28 @@ export class HDRPipeline {
     this.renderer.outputColorSpace = SRGBColorSpace;
 
     this.scenePass = pass(this.scene, this.camera);
-    const sceneColor = this.scenePass.getTextureNode("output");
+    this.scenePass.setMRT(mrt({
+      output,
+      bloomIntensity: float(0)
+    }));
 
-    // Extract and blur highlights while values are still linear HDR. The
-    // RenderPipeline applies the renderer's ACES and sRGB transforms once,
-    // after the scene and bloom signals have been composited.
+    const sceneColor = this.scenePass.getTextureNode("output");
+    const bloomIntensity = this.scenePass.getTextureNode("bloomIntensity");
+
+    // Per-material MRT masks keep ordinary bright surfaces from blooming.
+    // Only materials that explicitly write bloomIntensity contribute.
     let outputNode = sceneColor;
     if (this.config.bloom.enabled) {
+      const bloomSource = sceneColor.mul(bloomIntensity);
       this.bloomPass = bloom(
-        sceneColor,
+        bloomSource,
         this.config.bloom.strength,
         this.config.bloom.radius,
         this.config.bloom.threshold
       );
+      this.bloomPass.highPassFn = smoothHDRHighPass;
+      this.bloomPass.smoothWidth.value = this.config.bloom.smoothWidth;
+      this.bloomPass.setResolutionScale(this.config.bloom.resolutionScale);
       outputNode = sceneColor.add(this.bloomPass);
     }
 
@@ -50,6 +69,14 @@ export class HDRPipeline {
     this.renderPipeline.outputColorTransform = true;
     this.renderPipeline.outputNode = outputNode;
     this.renderPipeline.needsUpdate = true;
+  }
+
+  setExposure(exposure) {
+    if (this.disposed) throw new Error("Cannot update a disposed HDRPipeline.");
+    if (!Number.isFinite(exposure) || exposure < 0.01 || exposure > 32) {
+      throw new RangeError("HDR exposure must be finite and in [0.01, 32].");
+    }
+    this.renderer.toneMappingExposure = exposure;
   }
 
   render() {

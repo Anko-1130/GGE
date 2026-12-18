@@ -3,24 +3,41 @@ import { DirectionalLight } from "three/webgpu";
 const DEFAULT_SUN_DIRECTION = Object.freeze([0, 0.92, 0.392]);
 
 function normalizeDirection(direction) {
-  if (!Array.isArray(direction) || direction.length !== 3 || direction.some((value) => !Number.isFinite(value))) {
+  if ((!Array.isArray(direction) && !ArrayBuffer.isView(direction)) ||
+      direction.length !== 3 || Array.from(direction).some((value) => !Number.isFinite(value))) {
     throw new TypeError("Sun direction must be a finite vec3.");
   }
-  const length = Math.hypot(...direction);
+  const length = Math.hypot(direction[0], direction[1], direction[2]);
   if (length <= 1e-12) throw new RangeError("Sun direction cannot be zero.");
-  return direction.map((value) => value / length);
+  return [direction[0] / length, direction[1] / length, direction[2] / length];
 }
 
 export function createLighting(scene, {
   sunDirection = DEFAULT_SUN_DIRECTION,
   intensity = 3.6,
-  shadowResolution = 2048
+  shadowResolution = 4096,
+  shadowExtent = 24,
+  shadowNear = 0.1,
+  shadowFar = 140,
+  normalBias = 0.008,
+  depthBias = -0.00005,
+  shadowRadius = 3
 } = {}) {
   if (!scene?.isScene) throw new TypeError("createLighting requires a Three.js Scene.");
   if (!Number.isFinite(intensity) || intensity < 0) throw new RangeError("Directional light intensity must be non-negative.");
   if (!Number.isInteger(shadowResolution) || shadowResolution < 256 ||
       (shadowResolution & (shadowResolution - 1)) !== 0) {
     throw new RangeError("Shadow resolution must be a power of two of at least 256.");
+  }
+  if (!Number.isFinite(shadowExtent) || shadowExtent <= 0) throw new RangeError("Shadow extent must be positive.");
+  if (!Number.isFinite(shadowNear) || !Number.isFinite(shadowFar) || shadowNear <= 0 || shadowFar <= shadowNear) {
+    throw new RangeError("Shadow camera requires finite 0 < near < far.");
+  }
+  if (!Number.isFinite(normalBias) || normalBias < 0 || !Number.isFinite(depthBias)) {
+    throw new RangeError("Shadow biases must be finite and normalBias must be non-negative.");
+  }
+  if (!Number.isFinite(shadowRadius) || shadowRadius < 0 || shadowRadius > 8) {
+    throw new RangeError("Shadow radius must be in [0, 8].");
   }
 
   const direction = normalizeDirection(sunDirection);
@@ -30,15 +47,31 @@ export function createLighting(scene, {
   key.target.position.set(0, 0, 0);
   key.castShadow = true;
   key.shadow.mapSize.set(shadowResolution, shadowResolution);
-  key.shadow.camera.near = 0.5;
-  key.shadow.camera.far = 140;
-  key.shadow.camera.left = -28;
-  key.shadow.camera.right = 28;
-  key.shadow.camera.top = 28;
-  key.shadow.camera.bottom = -28;
-  key.shadow.normalBias = 0.02;
-  key.shadow.bias = -0.0001;
+  key.shadow.camera.near = shadowNear;
+  key.shadow.camera.far = shadowFar;
+  key.shadow.camera.left = -shadowExtent;
+  key.shadow.camera.right = shadowExtent;
+  key.shadow.camera.top = shadowExtent;
+  key.shadow.camera.bottom = -shadowExtent;
+  key.shadow.camera.updateProjectionMatrix();
+  key.shadow.normalBias = normalBias;
+  key.shadow.bias = depthBias;
+  key.shadow.radius = shadowRadius;
+  key.shadow.autoUpdate = true;
+  key.shadow.needsUpdate = true;
   scene.add(key, key.target);
 
-  return Object.freeze({ key, sunDirection: Object.freeze(direction) });
+  return Object.freeze({
+    key,
+    sunDirection: Object.freeze(direction),
+    shadow: Object.freeze({
+      resolution: shadowResolution,
+      extent: shadowExtent,
+      near: shadowNear,
+      far: shadowFar,
+      normalBias,
+      depthBias,
+      radius: shadowRadius
+    })
+  });
 }
