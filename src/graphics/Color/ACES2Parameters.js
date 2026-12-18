@@ -65,9 +65,9 @@ function postInv(x) {
 function makeJMhParams(primaries) {
   const rgbXYZ=rgbToXYZ(primaries);
   const camXYZtoRGB=inverse(rgbToXYZ(CAM16_PRI));
-  const whiteXYZ=[primaries.white[0]/primaries.white[1],1,
-    (1-primaries.white[0]-primaries.white[1])/primaries.white[1]];
-  const yWhite=1;
+  const whiteXYZ=[100*primaries.white[0]/primaries.white[1],100,
+    100*(1-primaries.white[0]-primaries.white[1])/primaries.white[1]];
+  const yWhite=100;
   const rgbWhite=mulV(whiteXYZ,camXYZtoRGB);
   const k=1/(5*100+1),k4=k*k*k*k;
   const FL=0.2*k4*(5*100)+0.1*Math.pow(1-k4,2)*Math.pow(5*100,1/3);
