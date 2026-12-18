@@ -91,3 +91,24 @@ test("DDGI update plan describes the required ordered update stages", () => {
   assert.equal(plan.updateStages[0], "capture-directional-distance");
   assert.equal(plan.updateStages.at(-1), "publish-atlases");
 });
+
+test("GGX single-scatter white-furnace response stays energy bounded", () => {
+  for (const noV of [0.1, 0.25, 0.5, 0.75, 1.0]) {
+    for (const roughness of [0.05, 0.2, 0.5, 0.8, 1.0]) {
+      const { A, B, singleScatterEnergy } = integrateGGXBRDFLUT(noV, roughness, 512);
+      assert.ok(A + B <= 1.01, `single-scatter energy exceeded one at NdotV=${noV}, roughness=${roughness}`);
+      assert.ok(singleScatterEnergy <= 1.01);
+    }
+  }
+});
+
+test("DDGI temporal hysteresis converges to a stable stationary observation", () => {
+  let history = new Float32Array([0, 0, 0]);
+  const current = new Float32Array([1, 0.5, 4]);
+  for (let frame = 0; frame < 96; frame += 1) {
+    history = blendDDGIProbeHistory(history, current, 0.9);
+  }
+  for (let channel = 0; channel < current.length; channel += 1) {
+    assert.ok(Math.abs(history[channel] - current[channel]) < 1e-4);
+  }
+});
