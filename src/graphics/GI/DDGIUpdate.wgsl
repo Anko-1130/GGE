@@ -100,8 +100,14 @@ fn updateProbe(@builtin(global_invocation_id) gid: vec3<u32>) {
   }
   if (state.classification == 2u && validCount > 0u) {
     let penetration = max(params.relocationThreshold - minDistance * params.maxDistance, 0.0);
-    let correction = min(penetration, params.maxRelocation);
-    state.offset = vec4<f32>(state.offset.xyz - closestDirection * correction, state.offset.w);
+    let candidateOffset = state.offset.xyz - closestDirection * penetration;
+    let candidateLength = length(candidateOffset);
+    let boundedOffset = select(
+      candidateOffset,
+      candidateOffset * (params.maxRelocation / max(candidateLength, 1e-6)),
+      candidateLength > params.maxRelocation
+    );
+    state.offset = vec4<f32>(boundedOffset, state.offset.w);
   }
   currentProbeStates[probe] = state;
 
@@ -109,7 +115,11 @@ fn updateProbe(@builtin(global_invocation_id) gid: vec3<u32>) {
   let irradianceHysteresis = clamp(params.irradianceHysteresis, 0.0, 0.9999);
   for (var coefficient = 0u; coefficient < 9u; coefficient += 1u) {
     let index = probe * 9u + coefficient;
-    let sample = vec4<f32>(sh[coefficient].rgb * (4.0 * PI * invCount), 0.0);
-    currentSH[index] = mix(sample, previousSH[index], irradianceHysteresis);
+    if (validCount == 0u) {
+      currentSH[index] = previousSH[index];
+    } else {
+      let sample = vec4<f32>(sh[coefficient].rgb * (4.0 * PI * invCount), 0.0);
+      currentSH[index] = mix(sample, previousSH[index], irradianceHysteresis);
+    }
   }
 }
