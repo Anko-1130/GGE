@@ -105,29 +105,31 @@ export class ProbeVolume {
             probePosition[1] += this.relocations[index * 3 + 1];
             probePosition[2] += this.relocations[index * 3 + 2];
             const ray = probeToPointVector(probePosition, position);
-            let moments = visibilitySampler?.(index, ray.direction) ?? null;
-            if (!visibilitySampler && this.visibilityMoments && ray.distance > 1e-8) {
-              const offset = index * 18;
-              const basis = evaluateSH9Basis(ray.direction);
-              let meanDistance = 0;
-              let meanSquaredDistance = 0;
-              for (let coefficient = 0; coefficient < 9; coefficient += 1) {
-                meanDistance += this.visibilityMoments[offset + coefficient * 2] * basis[coefficient];
-                meanSquaredDistance += this.visibilityMoments[offset + coefficient * 2 + 1] * basis[coefficient];
+            if (ray.distance > 1e-8) {
+              let moments = visibilitySampler?.(index, ray.direction) ?? null;
+              if (!visibilitySampler && this.visibilityMoments) {
+                const offset = index * 18;
+                const basis = evaluateSH9Basis(ray.direction);
+                let meanDistance = 0;
+                let meanSquaredDistance = 0;
+                for (let coefficient = 0; coefficient < 9; coefficient += 1) {
+                  meanDistance += this.visibilityMoments[offset + coefficient * 2] * basis[coefficient];
+                  meanSquaredDistance += this.visibilityMoments[offset + coefficient * 2 + 1] * basis[coefficient];
+                }
+                meanDistance = Math.max(0, meanDistance);
+                meanSquaredDistance = Math.max(meanDistance * meanDistance, meanSquaredDistance);
+                moments = { meanDistance, meanSquaredDistance };
               }
-              meanDistance = Math.max(0, meanDistance);
-              meanSquaredDistance = Math.max(meanDistance * meanDistance, meanSquaredDistance);
-              moments = { meanDistance, meanSquaredDistance };
+              if (!moments) continue;
+              visibility = evaluateProbeVisibility({
+                distance: ray.distance,
+                meanDistance: moments.meanDistance,
+                meanSquaredDistance: moments.meanSquaredDistance,
+                bias: visibilityBias,
+                minimumVariance,
+                lightLeakReduction
+              });
             }
-            if (!moments) continue;
-            visibility = evaluateProbeVisibility({
-              distance: ray.distance,
-              meanDistance: moments.meanDistance,
-              meanSquaredDistance: moments.meanSquaredDistance,
-              bias: visibilityBias,
-              minimumVariance,
-              lightLeakReduction
-            });
           }
           const weight = trilinear * this.validity[index] * visibility;
           if (weight <= 0) continue;
