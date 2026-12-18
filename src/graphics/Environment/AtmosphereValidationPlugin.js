@@ -1,6 +1,16 @@
 import { AtmosphereTransmittanceLUT } from "./AtmosphereTransmittanceLUT.js";
 import { AtmosphereSkyViewLUT } from "./AtmosphereSkyViewLUT.js";
-import { DataTexture, EquirectangularReflectionMapping, HalfFloatType, LinearFilter, RepeatWrapping, ClampToEdgeWrapping, RGBAFormat } from "three/webgpu";
+import { projectEquirectangularToSH9 } from "../GI/EquirectangularSH9.js";
+import {
+  ClampToEdgeWrapping,
+  DataTexture,
+  EquirectangularReflectionMapping,
+  HalfFloatType,
+  LinearFilter,
+  NoColorSpace,
+  RepeatWrapping,
+  RGBAFormat
+} from "three/webgpu";
 
 function halfToFloat(value) {
   const sign = (value & 0x8000) ? -1 : 1;
@@ -10,6 +20,10 @@ function halfToFloat(value) {
   if (exponent === 0x1f) return mantissa === 0 ? sign * Infinity : NaN;
   return sign * (1 + mantissa / 1024) * 2 ** (exponent - 15);
 }
+
+const SKY_VIEW_WIDTH = 1024;
+const SKY_VIEW_HEIGHT = 512;
+const SKY_VIEW_INTEGRATION_STEPS = 64;
 
 export class AtmosphereValidationPlugin {
   constructor() {
@@ -22,14 +36,14 @@ export class AtmosphereValidationPlugin {
 
   async initialize({ engine, device }) {
     this.lut = new AtmosphereTransmittanceLUT(device);
-    const texture = await this.lut.generate(64, 16);
+    const texture = await this.lut.generate(256, 64);
     const samples = await this.lut.readback();
-    if (samples.length !== 64 * 16 * 4) {
+    if (samples.length !== 256 * 64 * 4) {
       throw new Error("Atmosphere LUT readback returned an invalid pixel count.");
     }
 
     let nonZeroTransmission = 0;
-    for (let pixel = 0; pixel < 64 * 16; pixel += 1) {
+    for (let pixel = 0; pixel < 256 * 64; pixel += 1) {
       const offset = pixel * 4;
       if (samples[offset + 3] !== 0x3c00) {
         throw new Error("Atmosphere LUT alpha channel did not preserve its opaque sentinel.");
@@ -46,11 +60,13 @@ export class AtmosphereValidationPlugin {
       throw new Error("Atmosphere LUT produced no transmitted light.");
     }
 
-    this.skyView = new AtmosphereSkyViewLUT(device);
-    const skyTexture = await this.skyView.generate(texture, 256, 128);
+    this.skyView = new AtmosphereSkyViewLUT(device, {}, {
+      integrationSteps: SKY_VIEW_INTEGRATION_STEPS
+    });
+    const skyTexture = await this.skyView.generate(texture, SKY_VIEW_WIDTH, SKY_VIEW_HEIGHT);
     const skySamples = await this.skyView.readback();
     let positiveSkyPixels = 0;
-    for (let pixel = 0; pixel < 256 * 128; pixel += 1) {
+    for (let pixel = 0; pixel < SKY_VIEW_WIDTH * SKY_VIEW_HEIGHT; pixel += 1) {
       const offset = pixel * 4;
       if (skySamples[offset + 3] !== 0x3c00) {
         throw new Error("Sky view LUT alpha channel did not preserve its opaque sentinel.");
@@ -67,8 +83,24 @@ export class AtmosphereValidationPlugin {
     }
     if (positiveSkyPixels === 0) throw new Error("Sky view LUT produced no sky radiance.");
 
-    this.backgroundTexture = new DataTexture(skySamples, 256, 128, RGBAFormat, HalfFloatType);
+    const diffuseSH9 = projectEquirectangularToSH9(
+      skySamples,
+      SKY_VIEW_WIDTH,
+      SKY_VIEW_HEIGHT,
+      { channels: 4, encoding: "float16" }
+    );
+
+    this.backgroundTexture = new DataTexture(
+      skySamples,
+      SKY_VIEW_WIDTH,
+      SKY_VIEW_HEIGHT,
+      RGBAFormat,
+      HalfFloatType
+    );
     this.backgroundTexture.mapping = EquirectangularReflectionMapping;
+    this.backgroundTexture.colorSpace = NoColorSpace;
+    // The compute LUT stores zenith at row 0; equirectangular sampling uses v=1 for +Y.
+    this.backgroundTexture.flipY = true;
     this.backgroundTexture.minFilter = LinearFilter;
     this.backgroundTexture.magFilter = LinearFilter;
     this.backgroundTexture.wrapS = RepeatWrapping;
@@ -79,12 +111,15 @@ export class AtmosphereValidationPlugin {
     engine.atmosphereTransmittanceLUT = texture;
     engine.atmosphereSkyViewLUT = skyTexture;
     engine.atmosphereBackgroundTexture = this.backgroundTexture;
+    engine.atmosphereDiffuseSH9 = diffuseSH9.toFloat32Array();
     engine.atmosphereValidation = Object.freeze({
       passed: true,
-      transmittanceWidth: 64,
-      transmittanceHeight: 16,
-      skyWidth: 256,
-      skyHeight: 128,
+      transmittanceWidth: 256,
+      transmittanceHeight: 64,
+      skyWidth: SKY_VIEW_WIDTH,
+      skyHeight: SKY_VIEW_HEIGHT,
+      integrationSteps: SKY_VIEW_INTEGRATION_STEPS,
+      diffuseSH9CoefficientCount: 27,
       transmittedChannels: nonZeroTransmission,
       positiveSkyPixels
     });
@@ -100,6 +135,7 @@ export class AtmosphereValidationPlugin {
     engine.atmosphereSkyViewLUT = null;
     engine.atmosphereBackgroundTexture = null;
     engine.atmosphereTransmittanceLUT = null;
+    engine.atmosphereDiffuseSH9 = null;
     engine.atmosphereValidation = null;
   }
 }

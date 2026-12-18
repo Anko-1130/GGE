@@ -5,6 +5,7 @@ import { SystemScheduler } from "./ECS/SystemScheduler.js";
 import { GraphicsPluginRegistry } from "./GraphicsPluginRegistry.js";
 import { GPUResourceRegistry } from "./Resources/GPUResourceRegistry.js";
 import { RenderGraph } from "../graphics/RenderGraph/RenderGraph.js";
+import { HDRPipeline } from "../graphics/PostProcessing/HDRPipeline.js";
 
 const MAX_DELTA_SECONDS = 0.1;
 
@@ -29,6 +30,7 @@ export class Engine {
     this.capabilities = null;
     this.controls = null;
     this.renderGraph = null;
+    this.hdrPipeline = null;
     this.resizeObserver = null;
     this.frameHandle = 0;
     this.lastFrameTime = 0;
@@ -67,9 +69,11 @@ export class Engine {
     this.renderGraph.importResource("canvas", { kind: "texture", format: this.capabilities.canvasFormat, external: true });
     const pluginContext = { engine: this, device: this.device, renderer: this.renderer, resources: this.resources, graph: this.renderGraph };
     await this.plugins.initialize(pluginContext);
+
+    this.#rebuildHDRPipeline();
     this.renderGraph.addPass("scene-main", {
       writes: ["canvas"],
-      execute: () => this.renderer.render(this.scene, this.camera)
+      execute: () => this.hdrPipeline.render()
     });
     this.renderGraph.compile();
     this.renderGraph.allocate(this.device);
@@ -82,10 +86,19 @@ export class Engine {
     return this;
   }
 
+  #rebuildHDRPipeline() {
+    if (!this.renderer) return;
+    const nextPipeline = new HDRPipeline(this.renderer, this.scene, this.camera);
+    const previousPipeline = this.hdrPipeline;
+    this.hdrPipeline = nextPipeline;
+    previousPipeline?.dispose();
+  }
+
   setScene(scene, camera) {
     if (!scene?.isScene || !camera?.isCamera) throw new TypeError("setScene expects a Three.js Scene and Camera.");
     this.scene = scene;
     this.camera = camera;
+    this.#rebuildHDRPipeline();
   }
 
   setControls(controls) {
@@ -123,7 +136,8 @@ export class Engine {
     this.frameNumber += 1;
     const context = {
       engine: this, world: this.world, scene: this.scene, camera: this.camera,
-      renderer: this.renderer, device: this.device, deltaTime, time: now / 1000, frame: this.frameNumber
+      renderer: this.renderer, hdrPipeline: this.hdrPipeline,
+      device: this.device, deltaTime, time: now / 1000, frame: this.frameNumber
     };
     try {
       this.systems.update(this.world, deltaTime, now / 1000);
@@ -162,6 +176,8 @@ export class Engine {
     } catch (error) {
       this.onError(error);
     }
+    this.hdrPipeline?.dispose();
+    this.hdrPipeline = null;
     this.renderGraph?.dispose();
     this.world.dispose();
     this.resources.disposeAll();

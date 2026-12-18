@@ -1,8 +1,5 @@
 import {
-  AmbientLight,
   Color,
-  DirectionalLight,
-  HemisphereLight,
   IcosahedronGeometry,
   Mesh,
   MeshPhysicalMaterial,
@@ -16,31 +13,7 @@ import {
 } from "three/webgpu";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-
-function createLighting(scene) {
-  const hemisphere = new HemisphereLight(0xc4d9ff, 0x171b27, 0.8);
-  hemisphere.name = "GGE Hemisphere";
-  scene.add(hemisphere);
-
-  const ambient = new AmbientLight(0xffffff, 0.12);
-  ambient.name = "GGE Ambient Fill";
-  scene.add(ambient);
-
-  const key = new DirectionalLight(0xffe5c2, 3.1);
-  key.name = "GGE Key Light";
-  key.position.set(-5, 9, 6);
-  key.castShadow = true;
-  key.shadow.mapSize.set(2048, 2048);
-  key.shadow.camera.near = 0.5;
-  key.shadow.camera.far = 45;
-  key.shadow.camera.left = -14;
-  key.shadow.camera.right = 14;
-  key.shadow.camera.top = 14;
-  key.shadow.camera.bottom = -14;
-  key.shadow.normalBias = 0.035;
-  scene.add(key);
-  return { hemisphere, ambient, key };
-}
+import { createLighting } from "./Lighting/createLighting.js";
 
 function disposeSceneResources(scene) {
   const geometries = new Set();
@@ -61,11 +34,12 @@ export function createShowcaseScene(renderer, skyBackgroundTexture = null) {
   let roomEnvironment = null;
   let environmentTarget;
   try {
+    pmremGenerator.compileEquirectangularShader();
     if (skyBackgroundTexture) {
       environmentTarget = pmremGenerator.fromEquirectangular(skyBackgroundTexture);
     } else {
       roomEnvironment = new RoomEnvironment();
-      environmentTarget = pmremGenerator.fromScene(roomEnvironment, 0.04, 0.1, 100, { size: 256 });
+      environmentTarget = pmremGenerator.fromScene(roomEnvironment, 0.04, 0.1, 100, { size: 512 });
     }
   } finally {
     pmremGenerator.dispose();
@@ -74,15 +48,22 @@ export function createShowcaseScene(renderer, skyBackgroundTexture = null) {
   const scene = new Scene();
   scene.background = skyBackgroundTexture || new Color("#080b11");
   scene.environment = environmentTarget.texture;
-  scene.environmentIntensity = 0.9;
+  scene.environmentIntensity = 1.15;
+  scene.userData.ggeLighting = Object.freeze({
+    model: "metallic-roughness PBR",
+    environment: "PMREM-prefiltered linear radiance",
+    diffuseProbe: "atmosphere SH9",
+    specularPrefilter: "PMREM"
+  });
+
   const camera = new PerspectiveCamera(48, 1, 0.05, 500);
   camera.position.set(8.4, 5.8, 10.8);
   camera.lookAt(0, 1, 0);
-  createLighting(scene);
+  createLighting(scene, { intensity: 3.6, shadowResolution: 2048 });
 
   const floor = new Mesh(
     new PlaneGeometry(200, 200),
-    new MeshStandardMaterial({ color: 0x111722, roughness: 0.82, metalness: 0.12 })
+    new MeshStandardMaterial({ color: 0x111722, roughness: 0.82, metalness: 0.02 })
   );
   floor.rotation.x = -Math.PI / 2;
   floor.position.y = -0.9;
@@ -106,7 +87,7 @@ export function createShowcaseScene(renderer, skyBackgroundTexture = null) {
 
   const left = new Mesh(
     new SphereGeometry(0.82, 72, 56),
-    new MeshStandardMaterial({ color: 0xc18b68, metalness: 0.25, roughness: 0.34 })
+    new MeshStandardMaterial({ color: 0xc18b68, metalness: 0.25, roughness: 0.34, envMapIntensity: 1.1 })
   );
   left.position.set(-3, 0, -0.5);
   left.castShadow = true;
@@ -117,7 +98,7 @@ export function createShowcaseScene(renderer, skyBackgroundTexture = null) {
     new IcosahedronGeometry(0.92, 5),
     new MeshPhysicalMaterial({
       color: 0x789b9c, metalness: 0.42, roughness: 0.28,
-      transmission: 0.08, thickness: 0.7, envMapIntensity: 1.25
+      transmission: 0.08, thickness: 0.7, envMapIntensity: 1.2
     })
   );
   right.position.set(3.1, 0.12, -0.35);
