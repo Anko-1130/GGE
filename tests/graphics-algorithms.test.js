@@ -223,3 +223,40 @@ test("hierarchical SSR parameters enforce stable GPU work bounds", () => {
   assert.throws(() => createSSRParameters({ roughnessCutoff: 0 }), /roughnessCutoff/);
   assert.throws(() => createSSRParameters({ stride: 0 }), /thickness and stride/);
 });
+
+import { fitDirectionalCascade, getFrustumSliceCorners } from "../src/graphics/Shadows/CascadeFitter.js";
+
+test("cascade fitter encloses camera split corners and builds finite light matrices", () => {
+  const camera = new PerspectiveCamera(60, 16 / 9, 0.1, 1000);
+  camera.position.set(2, 3, 4);
+  camera.lookAt(0, 0, 0);
+  camera.updateWorldMatrix(true, false);
+  const corners = getFrustumSliceCorners(camera, 1, 35);
+  assert.equal(corners.length, 8);
+  const cascade = fitDirectionalCascade(camera, [0.3, -1, 0.2], 1, 35, { resolution: 1024 });
+  assert.ok(cascade.radius > 0);
+  assert.ok(cascade.far > cascade.near);
+  assert.ok(cascade.lightViewProjectionMatrix.elements.every(Number.isFinite));
+  for (const corner of cascade.corners) {
+    const light = corner.clone().applyMatrix4(cascade.lightViewProjectionMatrix);
+    assert.ok(Math.abs(light.x) <= 1.001);
+    assert.ok(Math.abs(light.y) <= 1.001);
+    assert.ok(light.z >= -0.001 && light.z <= 1.001);
+  }
+});
+
+test("cascade fitter stabilizes sub-texel camera translations", () => {
+  const camera = new PerspectiveCamera(60, 1, 0.1, 100);
+  camera.updateWorldMatrix(true, false);
+  const first = fitDirectionalCascade(camera, [0.2, -1, 0.1], 0.5, 20, { resolution: 512 });
+  camera.position.x += first.worldUnitsPerTexel * 0.1;
+  camera.updateWorldMatrix(true, false);
+  const second = fitDirectionalCascade(camera, [0.2, -1, 0.1], 0.5, 20, { resolution: 512 });
+  assert.deepEqual([...second.snappedCenter], [...first.snappedCenter]);
+});
+
+test("cascade fitter rejects invalid light and resolution settings", () => {
+  const camera = new PerspectiveCamera(60, 1, 0.1, 100);
+  assert.throws(() => fitDirectionalCascade(camera, [0, 0, 0], 1, 10), /cannot be zero/);
+  assert.throws(() => fitDirectionalCascade(camera, [0, -1, 0], 1, 10, { resolution: 500 }), /power of two/);
+});
