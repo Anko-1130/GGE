@@ -22,3 +22,19 @@
 - The current PMREM environment path is already a GGX-prefiltered specular environment path provided by Three.js. It is not yet a GGE-owned importance-sampling pipeline with a separately inspectable BRDF integration LUT, controlled sample budgets, or validated energy-conservation tests. Do not add a second BRDF response on top of Three.js PBR.
 - DDGI now has a CPU reference for directional Chebyshev probe visibility and visibility-weighted trilinear SH9 interpolation. The caller must provide mean and mean-square distance moments sampled from the matching probe's directional distance atlas. This is a reference/integration seam, not a GPU DDGI implementation: ray tracing, irradiance/distance atlas updates, probe relocation/classification, temporal blending, and material shader integration remain outstanding.
 - Visibility-aware probe sampling combines spatial trilinear weights, probe validity, and directional visibility before normalizing the irradiance coefficients. A missing or fully occluded probe contributes no weight; if every probe is rejected, sampling returns null and irradiance evaluates to black.
+
+## Color, IBL and DDGI reference layer
+
+The following CPU-side reference algorithms are implemented and tested, but are not yet wired as a complete frame-rendering path:
+
+- **Color:** ACEScg/AP1 D60 linear working-space conversions, Bradford D60-to-D65 adaptation, linear sRGB / Rec.2020 conversion, sRGB transfer encoding, PQ encoding, and SDR/HDR display-target configuration. The actual ACES 2 Rendering Transform is still missing. The existing renderer must not claim ACES 2 until the official JMh-based tone scale, chroma compression, gamut compression, white limiting, and display encoding stages are implemented and validated against Academy reference output.
+- **IBL:** Heitz-style GGX visible-normal sampling, a CPU split-sum BRDF integration reference, and a multiple-scattering compensation reference. These functions are not yet a GPU LUT baker or material shader integration. The production PMREM path remains Three.js-managed; do not double-apply the BRDF response.
+- **DDGI:** Probe classification, bounded relocation, temporal hysteresis blending, ordered update-stage planning, and the previously added visibility-weighted SH9 interpolation. These provide deterministic CPU references. Directional distance capture, GPU irradiance/distance atlas updates, compute classification/relocation, GPU temporal blending, and runtime material integration are not yet complete.
+
+### Required completion gates
+
+1. **ACES 2:** implement the Academy Output Transform algorithm in the rendering path, not a fitted filmic curve; validate ACEScg -> JMh -> tone scale/chroma compression/gamut compression -> limiting RGB and SDR/HDR display encoding against reference vectors for Rec.709, P3 and Rec.2020 targets.
+2. **IBL:** bake GPU GGX VNDF-prefiltered environment mips and the split-sum BRDF LUT; integrate the LUT exactly once in the PBR specular path; add white-furnace energy tests across roughness, view angle, metallic and dielectric Fresnel, including multiple-scattering compensation.
+3. **DDGI:** create/update directional distance observations on GPU; allocate irradiance and distance-moment atlases; run classification, relocation, SH irradiance integration, distance moment integration and temporal hysteresis; expose the resulting probe data to the runtime material shader; test leak suppression and temporal stability in a deterministic scene.
+
+A successful unit test or production build is not a substitute for GPU shader compilation, browser WebGPU execution, image-based regression, or target-GPU profiling.
