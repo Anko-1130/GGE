@@ -3,8 +3,9 @@ export class WindField {
     if (direction.length !== 2 || direction.some((value) => !Number.isFinite(value))) {
       throw new TypeError("Wind direction must be a finite [x,z] pair.");
     }
-    if (!(speed >= 0) || !(strength >= 0) || !(spatialFrequency > 0)) throw new RangeError("Invalid wind field parameters.");
-    const length = Math.hypot(direction[0], direction[1]) || 1;
+    if (![speed, strength, spatialFrequency].every(Number.isFinite) || !(speed >= 0) || !(strength >= 0) || !(spatialFrequency > 0)) throw new RangeError("Invalid wind field parameters.");
+    const length = Math.hypot(direction[0], direction[1]);
+    if (length <= 1e-12) throw new RangeError("Wind direction cannot be zero.");
     this.direction = Object.freeze([direction[0] / length, direction[1] / length]);
     this.speed = speed;
     this.strength = strength;

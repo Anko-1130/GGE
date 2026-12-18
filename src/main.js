@@ -9,6 +9,7 @@ const root = document.querySelector("#root");
 if (!root) throw new Error("GGE bootstrap failed: #root was not found.");
 
 const editor = createEditor(root);
+let showcase = null;
 const engine = new Engine({
   viewport: editor.viewport,
   onStatus: editor.setStatus,
@@ -22,7 +23,7 @@ async function boot() {
     editor.setStatus("REQUESTING WEBGPU");
     await engine.initialize();
 
-    const showcase = createShowcaseScene();
+    showcase = createShowcaseScene(engine.renderer);
     engine.setScene(showcase.scene, showcase.camera);
     engine.setControls(showcase.controlsFactory(engine.renderer.domElement));
 
@@ -45,5 +46,8 @@ async function boot() {
   }
 }
 
-window.addEventListener("pagehide", () => void engine.dispose(), { once: true });
+window.addEventListener("pagehide", () => {
+  showcase?.dispose();
+  void engine.dispose();
+}, { once: true });
 void boot();

@@ -46,3 +46,31 @@ test("reflection step schedule increases monotonically", () => {
   const steps = createHierarchicalStepSchedule(16, 0.5);
   assert.ok(steps.every((value, index) => index === 0 || value > steps[index - 1]));
 });
+import { evaluateSH9Basis, SphericalHarmonics9 } from "../src/graphics/GI/SphericalHarmonics9.js";
+import { ProbeAtlasLayout } from "../src/graphics/GI/ProbeAtlasLayout.js";
+import { stabilizeCascadeCenter } from "../src/graphics/Shadows/CascadeShadowConfig.js";
+
+test("SH9 basis is normalized and diffuse evaluation is finite", () => {
+  const basis = evaluateSH9Basis([0, 0, 1]);
+  assert.equal(basis.length, 9);
+  assert.ok(Math.abs(basis[0] - 0.28209479177387814) < 1e-12);
+  const sh = new SphericalHarmonics9();
+  sh.addSample([0, 0, 1], [1, 0.5, 0.25], 1);
+  assert.ok(sh.evaluateRadiance([0, 0, 1]).every(Number.isFinite));
+  assert.equal(sh.toFloat32Array().length, 27);
+});
+
+test("probe atlas tiles include a border and stay within declared dimensions", () => {
+  const atlas = new ProbeAtlasLayout(100, { resolution: 8, border: 2, maxTextureDimension: 1024 });
+  const rect = atlas.getRect(99);
+  assert.equal(rect.width, 12);
+  assert.equal(rect.innerX, rect.x + 2);
+  assert.ok(atlas.width <= 1024 && atlas.height <= 1024);
+});
+
+test("cascade center snaps to shadow texel increments", () => {
+  const snapped = stabilizeCascadeCenter([0.123, -0.456], 10, 1024);
+  const texel = 20 / 1024;
+  assert.ok(Math.abs(snapped[0] / texel - Math.round(snapped[0] / texel)) < 1e-9);
+  assert.ok(Math.abs(snapped[1] / texel - Math.round(snapped[1] / texel)) < 1e-9);
+});
