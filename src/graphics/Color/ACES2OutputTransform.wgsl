@@ -20,8 +20,9 @@ struct OutputParams {
   limitCam: JMhParams,
   displayRgbFromLimitRgb: mat3x3<f32>,
   peakNits: f32,
-  paperWhiteNits: f32,
+  paperWhiteNits: f32, // reserved for UI/reference-white policy; ACES display encoding is 100-nit referenced
   transfer: u32, // 0=sRGB, 1=ST2084 PQ
+  scaleWhite: u32, // Academy scale_white preset flag
   width: u32,
   height: u32,
   _pad0: u32,
@@ -216,14 +217,16 @@ fn aces2RenderingTransform(acesAP0: vec3<f32>) -> vec3<f32> {
   let mapped = gamutCompress(vec3<f32>(toneJ,M,jmh.z));
   return jmhToRgb(mapped,p.limitCam);
 }
-fn whiteLimit(displayLinearRgb: vec3<f32>) -> vec3<f32> {
-  // ACES 2 white limiting is applied after conversion to the calibrated
-  // display primaries. Scale RGB together so one channel cannot clip first
-  // and shift the creative-white chromaticity.
-  let peak = max(max(displayLinearRgb.x,displayLinearRgb.y),displayLinearRgb.z);
-  let limit = p.peakNits/REF_LUMINANCE;
-  let scale = min(1.0,limit/max(peak,1e-8));
-  return max(displayLinearRgb,vec3<f32>(0.0))*scale;
+fn clampToPeak(linearLimitRgb: vec3<f32>) -> vec3<f32> {
+  return clamp(linearLimitRgb, vec3<f32>(0.0), vec3<f32>(p.peakNits/REF_LUMINANCE));
+}
+fn applyWhiteScale(linearLimitRgb: vec3<f32>) -> vec3<f32> {
+  if (p.scaleWhite == 0u) { return linearLimitRgb; }
+  // Academy apply_white_scale(): scale is derived from the calibrated display
+  // response to the limiting-gamut neutral, then applied uniformly to RGB.
+  let displayWhite = p.displayRgbFromLimitRgb * vec3<f32>(1.0);
+  let scale = 1.0 / max(max(displayWhite.x,displayWhite.y),displayWhite.z);
+  return linearLimitRgb * scale;
 }
 fn srgbEncode(x: f32) -> f32 {
   let v=max(x,0.0);
@@ -236,9 +239,7 @@ fn pqEncodeNits(nits: f32) -> f32 {
   return pow((c1+c2*y)/(1.0+c3*y),m2);
 }
 fn displayEncode(linearLimitRgb: vec3<f32>) -> vec3<f32> {
-  let displayLinear = whiteLimit(p.displayRgbFromLimitRgb*linearLimitRgb);
-  // The Academy rendering transform is referenced to 100 cd/m2. PQ encodes
-  // absolute display luminance, so convert this normalized value back to nits.
+  let displayLinear = max(p.displayRgbFromLimitRgb*linearLimitRgb,vec3<f32>(0.0));
   if (p.transfer==1u) {
     return vec3<f32>(pqEncodeNits(displayLinear.x*REF_LUMINANCE),
                      pqEncodeNits(displayLinear.y*REF_LUMINANCE),
@@ -251,6 +252,8 @@ fn aces2Output(@builtin(global_invocation_id) gid: vec3<u32>) {
   if (gid.x>=p.width || gid.y>=p.height) { return; }
   let aces = textureLoad(inputACES,vec2<i32>(gid.xy),0).rgb;
   let rendered = aces2RenderingTransform(aces);
-  let encoded = displayEncode(rendered);
+  let peakClamped = clampToPeak(rendered);
+  let whiteScaled = applyWhiteScale(peakClamped);
+  let encoded = displayEncode(whiteScaled);
   textureStore(outputEncoded,vec2<i32>(gid.xy),vec4<f32>(encoded,1.0));
 }
