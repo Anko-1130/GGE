@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Numeric probes for the official Academy ACES 2 target initialization.
-// Each input pixel encodes {target: 0=Rec709, 1=P3, 2=Rec2020; index: 0..361; selector: 0..6}.
+// Input channels encode target (0/0.5/1), table index (0..361)/361,
+// and selector (0..6)/6. Loops decode the values without unsupported casts.
 import "Lib.Academy.Utilities";
 import "Lib.Academy.Tonescale";
 import "Lib.Academy.OutputTransform";
@@ -28,43 +29,51 @@ void main(
   output varying float aOut,
   input varying float aIn = 1.0
 ) {
-  int target = int(rIn * 2.0 + 0.5);
-  int index = int(gIn * 361.0 + 0.5);
-  int selector = int(bIn * 6.0 + 0.5);
-
   ODTParams p = ODT_REC709;
-  if (target == 1) p = ODT_P3;
-  if (target == 2) p = ODT_REC2020;
+  if (rIn > 0.25 && rIn < 0.75) p = ODT_P3;
+  if (rIn >= 0.75) p = ODT_REC2020;
+
+  int selector = 0;
+  for (int candidate = 0; candidate <= 6; candidate = candidate + 1) {
+    float candidateValue = candidate;
+    if (abs(bIn - candidateValue / 6.0) < 0.0001) selector = candidate;
+  }
 
   rOut = 0.0; gOut = 0.0; bOut = 0.0;
-  if (selector >= 0 && selector <= 3 && index < 9) {
-    int row = index / 3;
-    int col = index - row * 3;
-    if (selector == 0) {
-      rOut = p.input_params.MATRIX_RGB_to_CAM16_c[row][col];
-      gOut = p.reach_params.MATRIX_RGB_to_CAM16_c[row][col];
-      bOut = p.limit_params.MATRIX_RGB_to_CAM16_c[row][col];
-    } else if (selector == 1) {
-      rOut = p.input_params.MATRIX_CAM16_c_to_RGB[row][col];
-      gOut = p.reach_params.MATRIX_CAM16_c_to_RGB[row][col];
-      bOut = p.limit_params.MATRIX_CAM16_c_to_RGB[row][col];
-    } else if (selector == 2) {
-      rOut = p.input_params.MATRIX_cone_response_to_Aab[row][col];
-      gOut = p.reach_params.MATRIX_cone_response_to_Aab[row][col];
-      bOut = p.limit_params.MATRIX_cone_response_to_Aab[row][col];
-    } else {
-      rOut = p.input_params.MATRIX_Aab_to_cone_response[row][col];
-      gOut = p.reach_params.MATRIX_Aab_to_cone_response[row][col];
-      bOut = p.limit_params.MATRIX_Aab_to_cone_response[row][col];
+  for (int index = 0; index < 362; index = index + 1) {
+    float indexValue = index;
+    if (abs(gIn - indexValue / 361.0) < 0.0001) {
+      if (selector >= 0 && selector <= 3 && index < 9) {
+        int row = index / 3;
+        int col = index - row * 3;
+        if (selector == 0) {
+          rOut = p.input_params.MATRIX_RGB_to_CAM16_c[row][col];
+          gOut = p.reach_params.MATRIX_RGB_to_CAM16_c[row][col];
+          bOut = p.limit_params.MATRIX_RGB_to_CAM16_c[row][col];
+        } else if (selector == 1) {
+          rOut = p.input_params.MATRIX_CAM16_c_to_RGB[row][col];
+          gOut = p.reach_params.MATRIX_CAM16_c_to_RGB[row][col];
+          bOut = p.limit_params.MATRIX_CAM16_c_to_RGB[row][col];
+        } else if (selector == 2) {
+          rOut = p.input_params.MATRIX_cone_response_to_Aab[row][col];
+          gOut = p.reach_params.MATRIX_cone_response_to_Aab[row][col];
+          bOut = p.limit_params.MATRIX_cone_response_to_Aab[row][col];
+        } else {
+          rOut = p.input_params.MATRIX_Aab_to_cone_response[row][col];
+          gOut = p.reach_params.MATRIX_Aab_to_cone_response[row][col];
+          bOut = p.limit_params.MATRIX_Aab_to_cone_response[row][col];
+        }
+      } else if (selector == 4) {
+        rOut = p.TABLE_reach_M[index];
+      } else if (selector == 5) {
+        rOut = p.TABLE_gamut_cusps[index][0];
+        gOut = p.TABLE_gamut_cusps[index][1];
+        bOut = p.TABLE_gamut_cusps[index][2];
+      } else if (selector == 6) {
+        rOut = p.TABLE_upper_hull_gamma[index];
+      }
+      break;
     }
-  } else if (selector == 4) {
-    rOut = p.TABLE_reach_M[index];
-  } else if (selector == 5) {
-    rOut = p.TABLE_gamut_cusps[index][0];
-    gOut = p.TABLE_gamut_cusps[index][1];
-    bOut = p.TABLE_gamut_cusps[index][2];
-  } else if (selector == 6) {
-    rOut = p.TABLE_upper_hull_gamma[index];
   }
   aOut = aIn;
 }
