@@ -175,7 +175,6 @@ test("light bound builder keeps source light indices after screen culling", () =
   assert.equal(built.bounds.length, 8);
 });
 
-import { PerspectiveCamera } from "three";
 import { TemporalCameraJitter, TemporalViewProjectionHistory } from "../src/graphics/PostProcessing/TemporalCameraState.js";
 
 test("temporal camera jitter modifies projection for one frame and restores it exactly", () => {
