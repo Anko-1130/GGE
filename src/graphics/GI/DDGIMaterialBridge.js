@@ -11,9 +11,11 @@ import {
 } from "three/webgpu";
 import {
   array,
+  float,
   getShIrradianceAt,
   normalWorld,
   positionWorld,
+  smoothstep,
   texture3D,
   uniform,
   vec3,
@@ -386,7 +388,7 @@ export class DDGIMaterialBridge {
     const distanceDelta = pointDistance.sub(meanDistance).sub(0.02).max(0);
     const chebyshev = variance.div(variance.add(distanceDelta.mul(distanceDelta)));
     const directionalVisibility = meanDistance.add(0.02).greaterThanEqual(pointDistance)
-      .select(float(1), chebyshev.smoothstep(0.2, 1));
+      .select(float(1), smoothstep(float(0.2), float(1), chebyshev));
     const visibility = this.visibilityEnabledUniform.greaterThan(0.5)
       .select(directionalVisibility, float(1));
     return getShIrradianceAt(normalWorld, coefficients)
