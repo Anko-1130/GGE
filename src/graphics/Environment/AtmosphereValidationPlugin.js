@@ -203,8 +203,27 @@ export class AtmosphereValidationPlugin {
     }
     const operation = async () => {
       const previousOptions = this.skyView.options;
+      const previousMultiOptions = this.multiScattering.options;
+      const previousSamples = this.backgroundTexture?.image?.data;
+      const previousSH9 = this.diffuseSH9;
+      const previousPublishedSH9 = this.engine.atmosphereDiffuseSH9;
       try {
         const validated = this.skyView.setOptions(options);
+        const multiScatteringChanged =
+          validated.solarIrradiance !== previousMultiOptions.solarIrradiance ||
+          validated.mieG !== previousMultiOptions.mieG;
+        if (multiScatteringChanged) {
+          this.multiScattering.setOptions({
+            solarIrradiance: validated.solarIrradiance,
+            mieG: validated.mieG
+          });
+          this.multiScatteringTexture = await this.multiScattering.generate(
+            this.transmittanceTexture,
+            MULTI_WIDTH,
+            MULTI_HEIGHT
+          );
+          validateSkyPixels(await this.multiScattering.readback(), MULTI_WIDTH, MULTI_HEIGHT);
+        }
         const skyTexture = await this.skyView.generate(
           this.transmittanceTexture,
           this.multiScatteringTexture,
@@ -219,8 +238,29 @@ export class AtmosphereValidationPlugin {
         this.engine.atmosphereRefreshEnvironment?.();
         return validated;
       } catch (error) {
-        // Keep the last published sky and parameters coherent when a GPU update fails.
+        // Restore published CPU state and regenerate the previous multiple-scattering
+        // field if its parameters were changed before a later stage failed.
         this.skyView.options = previousOptions;
+        if (this.multiScattering.options !== previousMultiOptions) {
+          this.multiScattering.setOptions(previousMultiOptions);
+          try {
+            this.multiScatteringTexture = await this.multiScattering.generate(
+              this.transmittanceTexture,
+              MULTI_WIDTH,
+              MULTI_HEIGHT
+            );
+          } catch (restoreError) {
+            throw new AggregateError([error, restoreError], "Atmosphere update failed and the previous multiple-scattering LUT could not be restored.");
+          }
+        }
+        if (previousSamples && this.backgroundTexture) {
+          this.backgroundTexture.image.data = previousSamples;
+          this.backgroundTexture.needsUpdate = true;
+          this.diffuseSH9 = previousSH9;
+          this.engine.atmosphereDiffuseSH9 = previousPublishedSH9;
+          this.engine.sampleAtmosphereRadiance = (direction) => this.diffuseSH9.evaluateRadiance(direction);
+          this.engine.sampleAtmosphereIrradiance = (normal) => this.diffuseSH9.evaluateIrradiance(normal);
+        }
         throw error;
       }
     };
