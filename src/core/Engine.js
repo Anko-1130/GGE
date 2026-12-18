@@ -177,6 +177,13 @@ export class Engine {
         typeof updatePass.readback !== "function") {
       throw new TypeError("updateDDGI requires an initialized DDGIUpdatePass.");
     }
+    if (!grid || !Number.isInteger(grid.count) || grid.count < 1 ||
+        updatePass.options?.probeCount !== grid.count) {
+      throw new RangeError("DDGI update pass probeCount must match the target ProbeGrid.");
+    }
+    if (!Number.isFinite(intensity) || intensity < 0 || intensity > 16) {
+      throw new RangeError("DDGI material intensity must be finite and in [0, 16].");
+    }
     await this.uploadDDGIObservations(updatePass, observations, { missMask, environmentMissMode });
     await updatePass.update();
     const readback = await updatePass.readback();
