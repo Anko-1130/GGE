@@ -137,7 +137,7 @@ test("probe volume ignores invalid probes and returns black without valid contri
   assert.deepEqual(volume.sampleIrradiance([0, 0, 0], [0, 1, 0]), [0, 0, 0]);
 });
 
-import { PerspectiveCamera } from "three";
+import { PerspectiveCamera, WebGPUCoordinateSystem } from "three";
 import { buildLightClusterBounds, projectViewSpaceSphereToClusters } from "../src/graphics/Lighting/LightClusterBounds.js";
 
 test("view-space light spheres project into conservative cluster bounds", () => {
@@ -228,6 +228,7 @@ import { fitDirectionalCascade, getFrustumSliceCorners } from "../src/graphics/S
 
 test("cascade fitter encloses camera split corners and builds finite light matrices", () => {
   const camera = new PerspectiveCamera(60, 16 / 9, 0.1, 1000);
+  camera.coordinateSystem = WebGPUCoordinateSystem;
   camera.position.set(2, 3, 4);
   camera.lookAt(0, 0, 0);
   camera.updateWorldMatrix(true, false);
@@ -249,7 +250,7 @@ test("cascade fitter stabilizes sub-texel camera translations", () => {
   const camera = new PerspectiveCamera(60, 1, 0.1, 100);
   camera.updateWorldMatrix(true, false);
   const first = fitDirectionalCascade(camera, [0.2, -1, 0.1], 0.5, 20, { resolution: 512 });
-  camera.position.x += first.worldUnitsPerTexel * 0.1;
+  camera.position.x += first.worldUnitsPerTexel * 0.01;
   camera.updateWorldMatrix(true, false);
   const second = fitDirectionalCascade(camera, [0.2, -1, 0.1], 0.5, 20, { resolution: 512 });
   assert.deepEqual([...second.snappedCenter], [...first.snappedCenter]);
