@@ -106,7 +106,7 @@ export class ProbeVolume {
             probePosition[2] += this.relocations[index * 3 + 2];
             const ray = probeToPointVector(probePosition, position);
             let moments = visibilitySampler?.(index, ray.direction) ?? null;
-            if (!visibilitySampler && this.visibilityMoments) {
+            if (!visibilitySampler && this.visibilityMoments && ray.distance > 1e-8) {
               const offset = index * 18;
               const basis = evaluateSH9Basis(ray.direction);
               let meanDistance = 0;
