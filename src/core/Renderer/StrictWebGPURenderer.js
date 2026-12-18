@@ -1,8 +1,8 @@
 import {
-  LinearSRGBColorSpace,
-  NoToneMapping,
+  ACESFilmicToneMapping,
   PCFSoftShadowMap,
   Renderer,
+  SRGBColorSpace,
   StandardNodeLibrary,
   WebGPUBackend
 } from "three/webgpu";
@@ -57,10 +57,8 @@ export async function createStrictWebGPURenderer({
     throw new Error(`Strict WebGPU renderer initialization failed: ${error.message}`, { cause: error });
   }
 
-  // HDRPipeline owns the final ACES 2 rendering and display-encoding stages.
-  // Keep the renderer's default output path linear and disable Three.js tone mapping.
-  renderer.outputColorSpace = LinearSRGBColorSpace;
-  renderer.toneMapping = NoToneMapping;
+  renderer.outputColorSpace = SRGBColorSpace;
+  renderer.toneMapping = ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFSoftShadowMap;
