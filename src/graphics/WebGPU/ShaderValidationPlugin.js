@@ -6,6 +6,7 @@ import vegetationWind from "../../shaders/vegetation-wind.wgsl?raw";
 import depthPyramidInit from "../../shaders/depth-pyramid-init.wgsl?raw";
 import depthPyramidReduce from "../../shaders/depth-pyramid-reduce.wgsl?raw";
 import taaResolve from "../../shaders/taa-resolve.wgsl?raw";
+import ssrHiZ from "../../shaders/ssr-hiz.wgsl?raw";
 
 const SHADER_SOURCES = Object.freeze([
   ["visibility-cull", visibilityCull],
@@ -15,7 +16,8 @@ const SHADER_SOURCES = Object.freeze([
   ["vegetation-wind", vegetationWind],
   ["depth-pyramid-init", depthPyramidInit],
   ["depth-pyramid-reduce", depthPyramidReduce],
-  ["taa-resolve", taaResolve]
+  ["taa-resolve", taaResolve],
+  ["ssr-hiz", ssrHiZ]
 ]);
 
 export class ShaderValidationPlugin {

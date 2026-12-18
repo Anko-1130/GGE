@@ -214,3 +214,12 @@ test("temporal view-projection history tracks prior camera transform", () => {
   history.reset();
   assert.equal(history.capture(camera, 640, 640).historyValid, false);
 });
+
+import { createSSRParameters } from "../src/graphics/Reflections/HierarchicalSSRPass.js";
+
+test("hierarchical SSR parameters enforce stable GPU work bounds", () => {
+  assert.equal(createSSRParameters({ maxSteps: 128 }).maxSteps, 128);
+  assert.throws(() => createSSRParameters({ maxSteps: 1 }), /maxSteps/);
+  assert.throws(() => createSSRParameters({ roughnessCutoff: 0 }), /roughnessCutoff/);
+  assert.throws(() => createSSRParameters({ stride: 0 }), /thickness and stride/);
+});
