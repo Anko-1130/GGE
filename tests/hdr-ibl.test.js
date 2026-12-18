@@ -36,6 +36,7 @@ test("soft-knee bloom has no response below its knee and a continuous threshold"
   assert.ok(below > 0 && at > 0 && above > 0);
   assert.ok(Math.abs(above - at) < 0.002);
   assert.ok(evaluateSoftKneeBloomContribution(4, threshold, knee) > at);
+  assert.ok(evaluateSoftKneeBloomContribution(0.01, 0, knee) <= 1);
 });
 
 test("soft-knee bloom rejects invalid inputs", () => {
