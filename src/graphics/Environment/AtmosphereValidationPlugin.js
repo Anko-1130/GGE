@@ -1,5 +1,7 @@
 import { AtmosphereTransmittanceLUT } from "./AtmosphereTransmittanceLUT.js";
 import { AtmosphereSkyViewLUT } from "./AtmosphereSkyViewLUT.js";
+import { AtmosphereMultiScatteringLUT } from "./AtmosphereMultiScatteringLUT.js";
+import { calculateSolarDirection, createSkyViewParameters } from "./SkyViewConfig.js";
 import { projectEquirectangularToSH9 } from "../GI/EquirectangularSH9.js";
 import {
   ClampToEdgeWrapping,
@@ -21,85 +23,100 @@ function halfToFloat(value) {
   return sign * (1 + mantissa / 1024) * 2 ** (exponent - 15);
 }
 
+function smoothstep(edge0, edge1, value) {
+  const t = Math.max(0, Math.min(1, (value - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
 const SKY_VIEW_WIDTH = 1024;
 const SKY_VIEW_HEIGHT = 512;
 const SKY_VIEW_INTEGRATION_STEPS = 64;
+const MULTI_WIDTH = 64;
+const MULTI_HEIGHT = 32;
+
+function validateSkyPixels(data, width, height) {
+  let positive = 0;
+  for (let pixel = 0; pixel < width * height; pixel += 1) {
+    const offset = pixel * 4;
+    if (data[offset + 3] !== 0x3c00) {
+      throw new Error("Atmosphere LUT alpha channel did not preserve its opaque sentinel.");
+    }
+    const channels = [
+      halfToFloat(data[offset]),
+      halfToFloat(data[offset + 1]),
+      halfToFloat(data[offset + 2])
+    ];
+    if (channels.some((value) => !Number.isFinite(value) || value < 0)) {
+      throw new Error("Atmosphere LUT produced invalid linear HDR radiance.");
+    }
+    if (channels.some((value) => value > 1e-6)) positive += 1;
+  }
+  if (positive === 0) throw new Error("Atmosphere LUT produced no positive radiance.");
+  return positive;
+}
 
 export class AtmosphereValidationPlugin {
   constructor() {
     this.name = "physical-atmosphere-lut-validation";
     this.dependencies = ["wgsl-shader-validation"];
     this.lut = null;
+    this.multiScattering = null;
     this.skyView = null;
     this.backgroundTexture = null;
+    this.engine = null;
+    this.transmittanceTexture = null;
+    this.multiScatteringTexture = null;
+    this.updateQueue = Promise.resolve();
   }
 
   async initialize({ engine, device }) {
+    this.engine = engine;
     this.lut = new AtmosphereTransmittanceLUT(device);
-    const texture = await this.lut.generate(256, 64);
-    const samples = await this.lut.readback();
-    if (samples.length !== 256 * 64 * 4) {
-      throw new Error("Atmosphere LUT readback returned an invalid pixel count.");
+    this.transmittanceTexture = await this.lut.generate(256, 64);
+    const transmittanceSamples = await this.lut.readback();
+    if (transmittanceSamples.length !== 256 * 64 * 4) {
+      throw new Error("Atmosphere transmittance readback returned an invalid pixel count.");
     }
-
     let nonZeroTransmission = 0;
     for (let pixel = 0; pixel < 256 * 64; pixel += 1) {
       const offset = pixel * 4;
-      if (samples[offset + 3] !== 0x3c00) {
-        throw new Error("Atmosphere LUT alpha channel did not preserve its opaque sentinel.");
+      if (transmittanceSamples[offset + 3] !== 0x3c00) {
+        throw new Error("Atmosphere transmittance alpha channel did not preserve its opaque sentinel.");
       }
       for (let channel = 0; channel < 3; channel += 1) {
-        const value = halfToFloat(samples[offset + channel]);
+        const value = halfToFloat(transmittanceSamples[offset + channel]);
         if (!Number.isFinite(value) || value < 0 || value > 1.001) {
-          throw new Error("Atmosphere LUT produced an invalid transmittance value.");
+          throw new Error("Atmosphere transmittance LUT produced an invalid value.");
         }
         if (value > 0) nonZeroTransmission += 1;
       }
     }
-    if (nonZeroTransmission === 0) {
-      throw new Error("Atmosphere LUT produced no transmitted light.");
-    }
+    if (nonZeroTransmission === 0) throw new Error("Atmosphere LUT produced no transmitted light.");
+
+    this.multiScattering = new AtmosphereMultiScatteringLUT(device);
+    this.multiScatteringTexture = await this.multiScattering.generate(
+      this.transmittanceTexture, MULTI_WIDTH, MULTI_HEIGHT
+    );
+    const multiSamples = await this.multiScattering.readback();
+    validateSkyPixels(multiSamples, MULTI_WIDTH, MULTI_HEIGHT);
 
     this.skyView = new AtmosphereSkyViewLUT(device, {}, {
       integrationSteps: SKY_VIEW_INTEGRATION_STEPS
     });
-    const skyTexture = await this.skyView.generate(texture, SKY_VIEW_WIDTH, SKY_VIEW_HEIGHT);
-    const skySamples = await this.skyView.readback();
-    let positiveSkyPixels = 0;
-    for (let pixel = 0; pixel < SKY_VIEW_WIDTH * SKY_VIEW_HEIGHT; pixel += 1) {
-      const offset = pixel * 4;
-      if (skySamples[offset + 3] !== 0x3c00) {
-        throw new Error("Sky view LUT alpha channel did not preserve its opaque sentinel.");
-      }
-      const channels = [
-        halfToFloat(skySamples[offset]),
-        halfToFloat(skySamples[offset + 1]),
-        halfToFloat(skySamples[offset + 2])
-      ];
-      if (channels.some((value) => !Number.isFinite(value) || value < 0)) {
-        throw new Error("Sky view LUT produced invalid radiance.");
-      }
-      if (channels.some((value) => value > 1e-6)) positiveSkyPixels += 1;
-    }
-    if (positiveSkyPixels === 0) throw new Error("Sky view LUT produced no sky radiance.");
-
-    const diffuseSH9 = projectEquirectangularToSH9(
-      skySamples,
+    const skyTexture = await this.skyView.generate(
+      this.transmittanceTexture,
+      this.multiScatteringTexture,
       SKY_VIEW_WIDTH,
-      SKY_VIEW_HEIGHT,
-      { channels: 4, encoding: "float16" }
+      SKY_VIEW_HEIGHT
     );
+    const skySamples = await this.skyView.readback();
+    const positiveSkyPixels = validateSkyPixels(skySamples, SKY_VIEW_WIDTH, SKY_VIEW_HEIGHT);
 
     this.backgroundTexture = new DataTexture(
-      skySamples,
-      SKY_VIEW_WIDTH,
-      SKY_VIEW_HEIGHT,
-      RGBAFormat,
-      HalfFloatType
+      skySamples, SKY_VIEW_WIDTH, SKY_VIEW_HEIGHT, RGBAFormat, HalfFloatType
     );
     this.backgroundTexture.mapping = EquirectangularReflectionMapping;
     this.backgroundTexture.colorSpace = NoColorSpace;
-    // The compute LUT stores zenith at row 0; equirectangular sampling uses v=1 for +Y.
     this.backgroundTexture.flipY = true;
     this.backgroundTexture.minFilter = LinearFilter;
     this.backgroundTexture.magFilter = LinearFilter;
@@ -108,14 +125,17 @@ export class AtmosphereValidationPlugin {
     this.backgroundTexture.generateMipmaps = false;
     this.backgroundTexture.needsUpdate = true;
 
-    engine.atmosphereTransmittanceLUT = texture;
-    engine.atmosphereSkyViewLUT = skyTexture;
-    engine.atmosphereBackgroundTexture = this.backgroundTexture;
-    engine.atmosphereDiffuseSH9 = diffuseSH9.toFloat32Array();
+    this.#publishSky(engine, skyTexture, skySamples);
+    engine.atmosphereTransmittanceLUT = this.transmittanceTexture;
+    engine.atmosphereMultiScatteringLUT = this.multiScatteringTexture;
     engine.atmosphereValidation = Object.freeze({
       passed: true,
       transmittanceWidth: 256,
       transmittanceHeight: 64,
+      multipleScatteringWidth: MULTI_WIDTH,
+      multipleScatteringHeight: MULTI_HEIGHT,
+      multipleScatteringDirections: 24,
+      multipleScatteringPathSteps: 8,
       skyWidth: SKY_VIEW_WIDTH,
       skyHeight: SKY_VIEW_HEIGHT,
       integrationSteps: SKY_VIEW_INTEGRATION_STEPS,
@@ -123,6 +143,73 @@ export class AtmosphereValidationPlugin {
       transmittedChannels: nonZeroTransmission,
       positiveSkyPixels
     });
+
+    engine.setAtmosphereParameters = (options = {}) => this.setAtmosphereParameters(options);
+    engine.setAtmosphereTimeOfDay = (hours, { latitude = 35.68, dayOfYear = 172 } = {}) =>
+      this.setAtmosphereParameters({
+        sunDirection: calculateSolarDirection(hours, latitude, dayOfYear)
+      });
+    engine.updateAtmosphereLighting = () => this.#updateLighting();
+    engine.atmosphereParameters = this.skyView.options;
+  }
+
+  #publishSky(engine, skyTexture, skySamples) {
+    const diffuseSH9 = projectEquirectangularToSH9(
+      skySamples,
+      SKY_VIEW_WIDTH,
+      SKY_VIEW_HEIGHT,
+      { channels: 4, encoding: "float16" }
+    );
+    if (this.backgroundTexture) {
+      this.backgroundTexture.image.data = skySamples;
+      this.backgroundTexture.needsUpdate = true;
+    }
+    engine.atmosphereSkyViewLUT = skyTexture;
+    engine.atmosphereBackgroundTexture = this.backgroundTexture;
+    engine.atmosphereDiffuseSH9 = diffuseSH9.toFloat32Array();
+  }
+
+  #updateLighting() {
+    const engine = this.engine;
+    if (!engine?.atmosphereLighting || !this.skyView) return false;
+    const { sunDirection } = this.skyView.options;
+    const elevation = sunDirection[1];
+    const day = smoothstep(-0.12, 0.1, elevation);
+    const night = 1 - smoothstep(-0.2, -0.04, elevation);
+    const solarColor = new (this.engine.atmosphereLighting.key.color.constructor)(0xff8754)
+      .lerp(new (this.engine.atmosphereLighting.key.color.constructor)(0xffe8c9), smoothstep(-0.08, 0.25, elevation));
+    engine.atmosphereLighting.setSunDirection(
+      sunDirection,
+      3.6 * day,
+      solarColor,
+      0.025 * night
+    );
+    return true;
+  }
+
+  async setAtmosphereParameters(options = {}) {
+    if (!this.skyView || !this.engine) throw new Error("Atmosphere system is not initialized.");
+    if (!options || typeof options !== "object" || Array.isArray(options)) {
+      throw new TypeError("Atmosphere parameter update must be an object.");
+    }
+    const operation = async () => {
+      const validated = this.skyView.setOptions(options);
+      const skyTexture = await this.skyView.generate(
+        this.transmittanceTexture,
+        this.multiScatteringTexture,
+        SKY_VIEW_WIDTH,
+        SKY_VIEW_HEIGHT
+      );
+      const samples = await this.skyView.readback();
+      validateSkyPixels(samples, SKY_VIEW_WIDTH, SKY_VIEW_HEIGHT);
+      this.#publishSky(this.engine, skyTexture, samples);
+      this.engine.atmosphereParameters = validated;
+      this.#updateLighting();
+      this.engine.atmosphereRefreshEnvironment?.();
+      return validated;
+    };
+    this.updateQueue = this.updateQueue.then(operation, operation);
+    return this.updateQueue;
   }
 
   dispose({ engine }) {
@@ -130,12 +217,22 @@ export class AtmosphereValidationPlugin {
     this.backgroundTexture = null;
     this.skyView?.dispose();
     this.skyView = null;
+    this.multiScattering?.dispose();
+    this.multiScattering = null;
     this.lut?.dispose();
     this.lut = null;
+    this.transmittanceTexture = null;
+    this.multiScatteringTexture = null;
+    engine.setAtmosphereParameters = null;
+    engine.setAtmosphereTimeOfDay = null;
+    engine.updateAtmosphereLighting = null;
+    engine.atmosphereParameters = null;
     engine.atmosphereSkyViewLUT = null;
+    engine.atmosphereMultiScatteringLUT = null;
     engine.atmosphereBackgroundTexture = null;
     engine.atmosphereTransmittanceLUT = null;
     engine.atmosphereDiffuseSH9 = null;
     engine.atmosphereValidation = null;
+    this.engine = null;
   }
 }
