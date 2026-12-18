@@ -76,7 +76,8 @@ export class ClusteredLightAssigner {
     const countBytes = clusterCount * 4;
     const indexCount = clusterCount * this.maxLightsPerCluster;
     const indexBytes = indexCount * 4;
-    const lightBytes = Math.max(32, lightCount * 32);
+    const requiredLightCapacity = nextPowerOfTwo(Math.max(1, lightCount));
+    const lightBytes = requiredLightCapacity * 32;
     for (const [label, bytes] of [
       ["cluster counters", countBytes],
       ["cluster light indices", indexBytes],

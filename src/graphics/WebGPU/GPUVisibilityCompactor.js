@@ -50,7 +50,7 @@ export class GPUVisibilityCompactor {
       throw new RangeError("Visibility compaction exceeds maxComputeWorkgroupsPerDimension.");
     }
 
-    this.#ensureCapacity(itemCount);
+    this.#ensureCapacity(itemCount, visibilityBuffer);
     const config = new Uint32Array([itemCount, vertexCount, firstVertex, firstInstance]);
     this.device.queue.writeBuffer(this.configBuffer, 0, config);
 
@@ -76,57 +76,49 @@ export class GPUVisibilityCompactor {
     });
   }
 
-  #ensureCapacity(itemCount) {
-    if (itemCount <= this.capacity && this.bindGroup) return;
-    this.#destroyBuffers();
-    const capacity = 2 ** Math.ceil(Math.log2(Math.max(1, itemCount)));
-    const byteLength = capacity * 4;
-    const limit = Math.min(this.device.limits.maxStorageBufferBindingSize, this.device.limits.maxBufferSize);
-    if (byteLength > limit) throw new RangeError("Visibility compaction buffer exceeds GPU storage limits.");
-    this.capacity = capacity;
+  #ensureCapacity(itemCount, visibilityBuffer) {
+    if (itemCount > this.capacity || !this.counterBuffer) {
+      this.#destroyBuffers();
+      const capacity = 2 ** Math.ceil(Math.log2(Math.max(1, itemCount)));
+      const byteLength = capacity * 4;
+      const limit = Math.min(this.device.limits.maxStorageBufferBindingSize, this.device.limits.maxBufferSize);
+      if (byteLength > limit) throw new RangeError("Visibility compaction buffer exceeds GPU storage limits.");
+      this.capacity = capacity;
 
-    this.counterBuffer = this.device.createBuffer({
-      label: "GGE Visible Instance Counter",
-      size: 4,
-      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC
-    });
-    this.indexBuffer = this.device.createBuffer({
-      label: "GGE Compacted Visible Instance IDs",
-      size: byteLength,
-      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC
-    });
-    this.indirectBuffer = this.device.createBuffer({
-      label: "GGE Indirect Draw Arguments",
-      size: 16,
-      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT | GPUBufferUsage.COPY_SRC
-    });
-    this.configBuffer = this.device.createBuffer({
-      label: "GGE Compaction Configuration",
-      size: 16,
-      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
-    });
+      this.counterBuffer = this.device.createBuffer({
+        label: "GGE Visible Instance Counter",
+        size: 4,
+        usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC
+      });
+      this.indexBuffer = this.device.createBuffer({
+        label: "GGE Compacted Visible Instance IDs",
+        size: byteLength,
+        usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC
+      });
+      this.indirectBuffer = this.device.createBuffer({
+        label: "GGE Indirect Draw Arguments",
+        size: 16,
+        usage: GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT | GPUBufferUsage.COPY_SRC
+      });
+      this.configBuffer = this.device.createBuffer({
+        label: "GGE Compaction Configuration",
+        size: 16,
+        usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
+      });
+    }
+
+    // The source flags can change every frame or be replaced after culler growth.
     this.bindGroup = this.device.createBindGroup({
       label: "GGE Visibility Compaction Bind Group",
       layout: this.pipeline.getBindGroupLayout(0),
       entries: [
-        { binding: 0, resource: { buffer: this._visibilityBufferPlaceholder() } },
+        { binding: 0, resource: { buffer: visibilityBuffer } },
         { binding: 1, resource: { buffer: this.indexBuffer } },
         { binding: 2, resource: { buffer: this.counterBuffer } },
         { binding: 3, resource: { buffer: this.indirectBuffer } },
         { binding: 4, resource: { buffer: this.configBuffer } }
       ]
     });
-  }
-
-  _visibilityBufferPlaceholder() {
-    if (!this.inputVisibilityBuffer) {
-      this.inputVisibilityBuffer = this.device.createBuffer({
-        label: "GGE Visibility Input Placeholder",
-        size: 4,
-        usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST
-      });
-    }
-    return this.inputVisibilityBuffer;
   }
 
   async readback(visibleCapacity = this.capacity) {
@@ -172,14 +164,13 @@ export class GPUVisibilityCompactor {
   }
 
   #destroyBuffers() {
-    for (const buffer of [this.counterBuffer, this.indexBuffer, this.indirectBuffer, this.configBuffer, this.inputVisibilityBuffer]) {
+    for (const buffer of [this.counterBuffer, this.indexBuffer, this.indirectBuffer, this.configBuffer]) {
       buffer?.destroy();
     }
     this.counterBuffer = null;
     this.indexBuffer = null;
     this.indirectBuffer = null;
     this.configBuffer = null;
-    this.inputVisibilityBuffer = null;
     this.bindGroup = null;
     this.capacity = 0;
   }

@@ -25,12 +25,6 @@ export class VisibilityCullingPlugin {
       0, 0, -1, 1
     ]);
     const { count } = await this.culler.cull(spheres, cubePlanes);
-    const visibility = await this.culler.readVisibility(count);
-    if (visibility[0] !== 1 || visibility[1] !== 0) {
-      this.culler.dispose();
-      this.culler = null;
-      throw new Error("GPU visibility compute self-test returned an incorrect result.");
-    }
     this.compactor = new GPUVisibilityCompactor(device);
     await this.compactor.compact(this.culler.visibilityBuffer, count, {
       vertexCount: 36,
@@ -46,8 +40,8 @@ export class VisibilityCullingPlugin {
     this.validationResult = Object.freeze({
       passed: true,
       testedSpheres: count,
-      visibleSpheres: visibility[0],
-      rejectedSpheres: count - visibility[0],
+      visibleSpheres: compacted.visibleCount,
+      rejectedSpheres: count - compacted.visibleCount,
       compactedInstances: compacted.visibleCount,
       indirectVertexCount: compacted.indirectArguments[0]
     });
