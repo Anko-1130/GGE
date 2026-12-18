@@ -29,6 +29,7 @@ const PACKED_SH_SLICE_COUNT = 7;
 const PADDING_SLICES = 1;
 const STATE_WORDS = 8;
 const SH_WORDS_PER_PROBE = SH_COEFFICIENT_COUNT * 4;
+const MOMENT_WORDS_PER_PROBE = SH_COEFFICIENT_COUNT * 2;
 
 const floatScratch = new ArrayBuffer(4);
 const floatScratchView = new DataView(floatScratch);
@@ -148,8 +149,12 @@ export function createProbeVolumeFromGPUReadback(grid, readback) {
   if (!readback || typeof readback !== "object") throw new TypeError("DDGI GPU readback is required.");
   const irradianceBuffer = toArrayBuffer(readback.irradiance, "irradiance");
   const stateBuffer = toArrayBuffer(readback.probeStates, "probeStates");
+  const momentBuffer = toArrayBuffer(readback.distanceMoments, "distanceMoments");
   if (irradianceBuffer.byteLength !== grid.count * SH_WORDS_PER_PROBE * 4) {
     throw new RangeError("DDGI irradiance readback byte length does not match the probe grid.");
+  }
+  if (momentBuffer.byteLength !== grid.count * MOMENT_WORDS_PER_PROBE * 4) {
+    throw new RangeError("DDGI distance-moment readback byte length does not match the probe grid.");
   }
   if (stateBuffer.byteLength !== grid.count * STATE_WORDS * 4) {
     throw new RangeError("DDGI probe-state readback byte length does not match the probe grid.");
@@ -157,7 +162,10 @@ export function createProbeVolumeFromGPUReadback(grid, readback) {
 
   const gpuSH = new Float32Array(irradianceBuffer);
   const states = new Uint32Array(stateBuffer);
+  const gpuMoments = new Float32Array(momentBuffer);
   const coefficients = new Float32Array(grid.count * SH_CHANNEL_COUNT);
+  const visibilityMoments = new Float32Array(grid.count * MOMENT_WORDS_PER_PROBE);
+  const relocations = new Float32Array(grid.count * 3);
   const validity = new Float32Array(grid.count);
 
   for (let probe = 0; probe < grid.count; probe += 1) {
@@ -169,11 +177,21 @@ export function createProbeVolumeFromGPUReadback(grid, readback) {
           gpuSH[gpuOffset + coefficient * 4 + channel];
       }
     }
-    const classification = states[probe * STATE_WORDS + 4];
+    const stateOffset = probe * STATE_WORDS;
+    const classification = states[stateOffset + 4];
     validity[probe] = classification === DDGI_PROBE_CLASS.ACTIVE ? 1 : 0;
+    relocations.set(states.subarray(stateOffset, stateOffset + 3).map((value) => {
+      const buffer = new ArrayBuffer(4);
+      new Uint32Array(buffer)[0] = value;
+      return new Float32Array(buffer)[0];
+    }), probe * 3);
+    visibilityMoments.set(
+      gpuMoments.subarray(probe * MOMENT_WORDS_PER_PROBE, (probe + 1) * MOMENT_WORDS_PER_PROBE),
+      probe * MOMENT_WORDS_PER_PROBE
+    );
   }
 
-  return new ProbeVolume(grid, { coefficients, validity });
+  return new ProbeVolume(grid, { coefficients, validity, visibilityMoments, relocations });
 }
 
 export class DDGIMaterialBridge {
