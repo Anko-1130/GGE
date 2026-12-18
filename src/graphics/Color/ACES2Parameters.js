@@ -21,7 +21,7 @@ const AP1 = {
   white: [0.32168, 0.33767]
 };
 export const ACES2_TARGETS = Object.freeze({
-  rec709: Object.freeze({ name: "Rec.709 SDR", peakLuminance: 100, eotf: "sRGB",
+  rec709: Object.freeze({ name: "Rec.709 SDR", peakLuminance: 100, eotf: "BT1886",
     primaries: { red:[0.64,0.33], green:[0.30,0.60], blue:[0.15,0.06], white:[0.3127,0.3290] } }),
   p3: Object.freeze({ name: "P3-D65 HDR 1000 nit", peakLuminance: 1000, eotf: "PQ",
     primaries: { red:[0.68,0.32], green:[0.265,0.69], blue:[0.15,0.06], white:[0.3127,0.3290] } }),
