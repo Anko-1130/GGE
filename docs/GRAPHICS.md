@@ -15,3 +15,10 @@
 - The showcase sun uses a 4096² directional shadow map with a tighter orthographic footprint and validated bias/radius controls. The standalone cascade fitter and VSM compute blur remain separate foundations; they are not represented as a fully integrated CSM/VSM runtime.
 - Avoid adding arbitrary ambient and hemisphere fill on top of a calibrated environment map; use direct lights and environment irradiance as distinct energy sources.
 - Advanced features are not complete until integrated, tested, and visually verified.
+
+## Advanced rendering work in progress
+
+- ACES 2 is a distinct rendering-transform and gamut-mapping system. The current renderer still uses Three.js ACESFilmicToneMapping; it must not be relabeled as ACES 2. A real ACES 2 path needs an explicitly selected working gamut, display target, chromatic adaptation, rendering transform, gamut compression, and a single output encoding stage.
+- The current PMREM environment path is already a GGX-prefiltered specular environment path provided by Three.js. It is not yet a GGE-owned importance-sampling pipeline with a separately inspectable BRDF integration LUT, controlled sample budgets, or validated energy-conservation tests. Do not add a second BRDF response on top of Three.js PBR.
+- DDGI now has a CPU reference for directional Chebyshev probe visibility and visibility-weighted trilinear SH9 interpolation. The caller must provide mean and mean-square distance moments sampled from the matching probe's directional distance atlas. This is a reference/integration seam, not a GPU DDGI implementation: ray tracing, irradiance/distance atlas updates, probe relocation/classification, temporal blending, and material shader integration remain outstanding.
+- Visibility-aware probe sampling combines spatial trilinear weights, probe validity, and directional visibility before normalizing the irradiance coefficients. A missing or fully occluded probe contributes no weight; if every probe is rejected, sampling returns null and irradiance evaluates to black.
