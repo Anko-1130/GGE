@@ -174,3 +174,44 @@ test("light bound builder keeps source light indices after screen culling", () =
   assert.deepEqual([...built.sourceIndices], [0]);
   assert.equal(built.bounds.length, 8);
 });
+
+import { PerspectiveCamera } from "three";
+import { TemporalCameraJitter, TemporalViewProjectionHistory } from "../src/graphics/PostProcessing/TemporalCameraState.js";
+
+test("temporal camera jitter modifies projection for one frame and restores it exactly", () => {
+  const camera = new PerspectiveCamera(55, 16 / 9, 0.1, 1000);
+  camera.updateProjectionMatrix();
+  const original = [...camera.projectionMatrix.elements];
+  const history = new TemporalHistory({ sequenceLength: 8 });
+  const jitter = new TemporalCameraJitter(history);
+
+  const first = jitter.beginFrame(camera, 1280, 720);
+  assert.equal(first.historyValid, false);
+  assert.notDeepEqual([...camera.projectionMatrix.elements], original);
+  jitter.endFrame();
+  assert.deepEqual([...camera.projectionMatrix.elements], original);
+
+  jitter.commitHistory();
+  const second = jitter.beginFrame(camera, 1280, 720);
+  assert.equal(second.historyValid, true);
+  jitter.endFrame();
+
+  const resized = jitter.beginFrame(camera, 640, 480);
+  assert.equal(resized.historyValid, false);
+  jitter.endFrame();
+});
+
+test("temporal view-projection history tracks prior camera transform", () => {
+  const camera = new PerspectiveCamera(60, 1, 0.1, 100);
+  const history = new TemporalViewProjectionHistory();
+  camera.position.set(0, 0, 5);
+  camera.lookAt(0, 0, 0);
+  const first = history.capture(camera, 640, 640);
+  assert.equal(first.historyValid, false);
+  camera.position.x = 1;
+  const second = history.capture(camera, 640, 640);
+  assert.equal(second.historyValid, true);
+  assert.notDeepEqual([...second.current.elements], [...second.previous.elements]);
+  history.reset();
+  assert.equal(history.capture(camera, 640, 640).historyValid, false);
+});

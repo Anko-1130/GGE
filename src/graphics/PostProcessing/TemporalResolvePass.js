@@ -44,6 +44,17 @@ export class TemporalResolvePass {
     if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) {
       throw new RangeError("TAA dimensions must be positive integers.");
     }
+    if (width > this.device.limits.maxTextureDimension2D || height > this.device.limits.maxTextureDimension2D) {
+      throw new RangeError("TAA dimensions exceed maxTextureDimension2D.");
+    }
+    for (const [name, texture] of Object.entries({ currentColor, historyColor, motionVectors, outputTexture })) {
+      if (texture.width !== width || texture.height !== height) {
+        throw new RangeError(`TAA ${name} dimensions do not match the configured resolve size.`);
+      }
+    }
+    if (outputTexture.format !== "rgba16float") {
+      throw new TypeError("TAA output texture must use rgba16float to match the WGSL storage declaration.");
+    }
     if (!Number.isFinite(historyWeight) || historyWeight < 0 || historyWeight > 0.97) {
       throw new RangeError("TAA history weight must be in [0, 0.97].");
     }
