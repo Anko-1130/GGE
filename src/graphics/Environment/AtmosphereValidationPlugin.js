@@ -99,6 +99,8 @@ export class AtmosphereValidationPlugin {
     );
     this.backgroundTexture.mapping = EquirectangularReflectionMapping;
     this.backgroundTexture.colorSpace = NoColorSpace;
+    // The compute LUT stores zenith at row 0; equirectangular sampling uses v=1 for +Y.
+    this.backgroundTexture.flipY = true;
     this.backgroundTexture.minFilter = LinearFilter;
     this.backgroundTexture.magFilter = LinearFilter;
     this.backgroundTexture.wrapS = RepeatWrapping;
