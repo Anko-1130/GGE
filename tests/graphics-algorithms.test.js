@@ -75,7 +75,7 @@ test("cascade center snaps to shadow texel increments", () => {
   assert.ok(Math.abs(snapped[1] / texel - Math.round(snapped[1] / texel)) < 1e-9);
 });
 
-import { getDepthPyramidMipCount } from "../src/graphics/WebGPU/DepthPyramidGenerator.js";
+import { getDepthPyramidMipCount } from "../src/graphics/WebGPU/DepthPyramidMath.js";
 
 test("depth pyramid mip count reaches the final 1x1 level", () => {
   assert.equal(getDepthPyramidMipCount(1920, 1080), 11);
