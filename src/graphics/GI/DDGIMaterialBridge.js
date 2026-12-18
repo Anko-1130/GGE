@@ -78,10 +78,15 @@ function validateProbeVolume(volume) {
       !Number.isInteger(count) || count !== dimensions[0] * dimensions[1] * dimensions[2]) {
     throw new TypeError("DDGI ProbeVolume has an invalid grid layout.");
   }
-  if (volume.coefficients.length !== count * SH_CHANNEL_COUNT || volume.validity.length !== count) {
+  if (volume.coefficients.length !== count * SH_CHANNEL_COUNT || volume.validity.length !== count ||
+      !(volume.relocations instanceof Float32Array) || volume.relocations.length !== count * 3 ||
+      (volume.visibilityMoments !== null &&
+        (!(volume.visibilityMoments instanceof Float32Array) || volume.visibilityMoments.length !== count * 18))) {
     throw new RangeError("DDGI ProbeVolume data does not match its grid.");
   }
   if (!volume.coefficients.every(Number.isFinite) ||
+      !volume.relocations.every(Number.isFinite) ||
+      (volume.visibilityMoments && !volume.visibilityMoments.every(Number.isFinite)) ||
       !volume.validity.every((value) => Number.isFinite(value) && value >= 0 && value <= 1)) {
     throw new RangeError("DDGI ProbeVolume contains invalid coefficients or validity weights outside [0, 1].");
   }
