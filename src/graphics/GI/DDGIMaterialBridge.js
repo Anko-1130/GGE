@@ -209,6 +209,8 @@ export class DDGIMaterialBridge {
     this.intensityUniform = uniform(1);
     this.intensity = 1;
     this.grid = new ProbeGrid({ dimensions: [2, 2, 2] });
+    this.hasVolume = false;
+    this.onActivationChanged = null;
     this.disposed = false;
 
     this.irradianceNode = this.#createIrradianceNode();
@@ -293,12 +295,16 @@ export class DDGIMaterialBridge {
     this.spacingUniform.value = volume.grid.spacing;
     this.intensity = intensity;
     this.intensityUniform.value = intensity;
+    if (!this.hasVolume) {
+      this.hasVolume = true;
+      this.onActivationChanged?.(true);
+    }
     return this;
   }
 
   getGI(inputNode = null, { material } = {}) {
     this.#assertActive();
-    if (material?.transparent === true) return inputNode;
+    if (!this.hasVolume || material?.transparent === true) return inputNode;
     return inputNode !== null ? inputNode.add(this.irradianceNode) : this.irradianceNode;
   }
 
@@ -306,6 +312,14 @@ export class DDGIMaterialBridge {
     const volume = createProbeVolumeFromGPUReadback(grid, readback);
     this.setProbeVolume(volume, options);
     return volume;
+  }
+
+  clearProbeVolume() {
+    this.#assertActive();
+    if (!this.hasVolume) return false;
+    this.hasVolume = false;
+    this.onActivationChanged?.(false);
+    return true;
   }
 
   #assertActive() {
@@ -316,6 +330,8 @@ export class DDGIMaterialBridge {
     if (this.disposed) return;
     this.texture.dispose();
     this.validityTexture.dispose();
+    this.hasVolume = false;
+    this.onActivationChanged = null;
     this.disposed = true;
   }
 }
