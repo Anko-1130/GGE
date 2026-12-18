@@ -291,8 +291,8 @@ test("Hi-Z candidate packing preserves pixel bounds and float depth data", () =>
   const words = new Uint32Array(packed.buffer);
   const floats = new Float32Array(packed.buffer);
   assert.deepEqual([...words.slice(0, 4)], [4, 5, 12, 18]);
-  assert.equal(floats[4], 0.72);
-  assert.equal(floats[5], 0.01);
+  assert.ok(Math.abs(floats[4] - 0.72) < 1e-6);
+  assert.ok(Math.abs(floats[5] - 0.01) < 1e-7);
   assert.throws(() => packOcclusionCandidates([{ minX: 0, minY: 0, maxX: 64, maxY: 1, closestDepth: 0.5 }], { width: 64, height: 64 }), /invalid/);
 });
 
