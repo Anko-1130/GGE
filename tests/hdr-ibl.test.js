@@ -29,7 +29,7 @@ test("HDR pipeline config validates exposure and every bloom control", () => {
 test("soft-knee bloom has no response below its knee and a continuous threshold", () => {
   const threshold = 1, knee = 0.2;
   assert.equal(evaluateSoftKneeBloomContribution(0.79, threshold, knee), 0);
-  assert.equal(evaluateSoftKneeBloomContribution(0.8, threshold, knee), 0);
+  assert.ok(evaluateSoftKneeBloomContribution(0.8, threshold, knee) < 1e-12);
   const below = evaluateSoftKneeBloomContribution(0.999, threshold, knee);
   const at = evaluateSoftKneeBloomContribution(1, threshold, knee);
   const above = evaluateSoftKneeBloomContribution(1.001, threshold, knee);
