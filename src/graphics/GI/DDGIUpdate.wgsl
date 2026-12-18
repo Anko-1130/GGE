@@ -1,5 +1,5 @@
-// GGE DDGI GPU update stage. Distance moments remain directional: each ray owns
-// its own first/second moments so visibility queries compare like directions.
+// GGE DDGI GPU update stage. Directional first/second distance moments are projected
+// into SH9 per probe so the material bridge can evaluate visibility toward each fragment.
 // Input observations must be uniformly distributed over the sphere and radiance
 // must be scene-linear. A separate scene capture stage writes this input buffer.
 struct RayObservation {
@@ -58,12 +58,15 @@ fn updateProbe(@builtin(global_invocation_id) gid: vec3<u32>) {
   var minDistance = 1.0;
   var closestDirection = vec3<f32>(0.0);
   var sh: array<vec4<f32>, 9>;
-  for (var c = 0u; c < 9u; c += 1u) { sh[c] = vec4<f32>(0.0); }
+  var distanceSH: array<vec2<f32>, 9>;
+  for (var c = 0u; c < 9u; c += 1u) {
+    sh[c] = vec4<f32>(0.0);
+    distanceSH[c] = vec2<f32>(0.0);
+  }
 
   for (var ray = 0u; ray < params.raysPerProbe; ray += 1u) {
     let observation = observations[rayBase + ray];
     if (observation.radiance.w < 0.5) {
-      currentDistanceMoments[rayBase + ray] = previousDistanceMoments[rayBase + ray];
       continue;
     }
     let direction = normalize(observation.direction.xyz);
@@ -78,14 +81,9 @@ fn updateProbe(@builtin(global_invocation_id) gid: vec3<u32>) {
     for (var coefficient = 0u; coefficient < 9u; coefficient += 1u) {
       sh[coefficient] += vec4<f32>(observation.radiance.rgb * basis[coefficient], 0.0);
     }
-    let momentIndex = rayBase + ray;
-    let previousMoment = previousDistanceMoments[momentIndex];
-    let sampleMoment = vec2<f32>(distance, distance * distance);
-    currentDistanceMoments[momentIndex] = mix(
-      sampleMoment,
-      previousMoment,
-      clamp(params.distanceHysteresis, 0.0, 0.9999)
-    );
+    for (var coefficient = 0u; coefficient < 9u; coefficient += 1u) {
+      distanceSH[coefficient] += vec2<f32>(distance, distance * distance) * basis[coefficient];
+    }
   }
 
   let validFraction = f32(validCount) / max(f32(params.raysPerProbe), 1.0);
@@ -113,13 +111,21 @@ fn updateProbe(@builtin(global_invocation_id) gid: vec3<u32>) {
 
   let invCount = 1.0 / max(f32(validCount), 1.0);
   let irradianceHysteresis = clamp(params.irradianceHysteresis, 0.0, 0.9999);
+  let distanceHysteresis = clamp(params.distanceHysteresis, 0.0, 0.9999);
   for (var coefficient = 0u; coefficient < 9u; coefficient += 1u) {
     let index = probe * 9u + coefficient;
     if (validCount == 0u) {
       currentSH[index] = previousSH[index];
+      currentDistanceMoments[index] = previousDistanceMoments[index];
     } else {
       let sample = vec4<f32>(sh[coefficient].rgb * (4.0 * PI * invCount), 0.0);
+      let sampleMoments = distanceSH[coefficient] * (4.0 * PI * invCount);
       currentSH[index] = mix(sample, previousSH[index], irradianceHysteresis);
+      currentDistanceMoments[index] = mix(
+        sampleMoments,
+        previousDistanceMoments[index],
+        distanceHysteresis
+      );
     }
   }
 }
