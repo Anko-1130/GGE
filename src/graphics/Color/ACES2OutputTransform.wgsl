@@ -229,7 +229,7 @@ fn aces2RenderingTransform(acesAP0: vec3<f32>) -> vec3<f32> {
   let toneJ = yToAchromaticJ(toneY,p.inputCam);
   var M = jmh.y;
   if (M != 0.0) {
-    let nJ = clamp(toneJ/max(p.limitJMax,1e-8),0.0,1.0);
+    let nJ = toneJ / max(p.limitJMax,1e-8);
     let snJ = max(1.0-nJ,0.0);
     let norm = max(chromaNorm(jmh.z),1e-6);
     let limit = pow(nJ,p.modelGammaInv)*sampleReachM(jmh.z)/norm;
