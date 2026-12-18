@@ -99,7 +99,7 @@ export class ProbeVolume {
             (zCorner ? fraction[2] : 1 - fraction[2]);
           const index = this.grid.getIndex(x, y, z);
           let visibility = 1;
-          if (visibilitySampler) {
+          if (visibilitySampler || this.visibilityMoments) {
             const probePosition = this.grid.getPosition(x, y, z);
             probePosition[0] += this.relocations[index * 3];
             probePosition[1] += this.relocations[index * 3 + 1];
