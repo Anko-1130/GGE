@@ -42,7 +42,7 @@ for (const key of Object.keys(ACES2_TARGETS)) {
 }
 
 test("ACES 2 target definitions use explicit primaries and transfer functions", () => {
-  assert.equal(ACES2_TARGETS.rec709.eotf, "sRGB");
+  assert.equal(ACES2_TARGETS.rec709.eotf, "BT1886");
   assert.equal(ACES2_TARGETS.p3.eotf, "PQ");
   assert.equal(ACES2_TARGETS.rec2020.eotf, "PQ");
   assert.deepEqual(ACES2_TARGETS.rec709.primaries.white, [0.3127, 0.3290]);
