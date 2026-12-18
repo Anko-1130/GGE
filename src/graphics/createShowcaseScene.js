@@ -143,6 +143,26 @@ export function createShowcaseScene(renderer, skyBackgroundTexture = null, optio
   right.receiveShadow = true;
   scene.add(right);
 
+  function refreshEnvironment() {
+    if (!skyBackgroundTexture) return false;
+    const generator = new PMREMGenerator(renderer);
+    let replacement;
+    try {
+      generator.compileEquirectangularShader();
+      replacement = generator.fromEquirectangular(skyBackgroundTexture);
+    } catch (error) {
+      replacement?.dispose();
+      throw error;
+    } finally {
+      generator.dispose();
+    }
+    const previous = environmentTarget;
+    environmentTarget = replacement;
+    scene.environment = replacement.texture;
+    previous?.dispose();
+    return true;
+  }
+
   const controlsFactory = (element) => {
     const controls = new OrbitControls(camera, element);
     controls.target.set(0, 0.7, 0);
@@ -156,11 +176,13 @@ export function createShowcaseScene(renderer, skyBackgroundTexture = null, optio
   };
 
   return {
-    scene, camera, animatedObject, lighting, controlsFactory,
+    scene, camera, animatedObject, lighting, controlsFactory, refreshEnvironment,
     dispose() {
       scene.environment = null;
       environmentTarget.dispose();
       lighting.csm.dispose();
+      lighting.moon.removeFromParent();
+      lighting.moon.target.removeFromParent();
       disposeSceneResources(scene);
       if (roomEnvironment) {
         disposeSceneResources(roomEnvironment);
