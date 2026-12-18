@@ -374,3 +374,41 @@ export function generateACES2TargetParameters(target) {
 export function generateAllACES2Targets() {
   return Object.fromEntries(Object.keys(ACES2_TARGETS).map(key=>[key,generateACES2TargetParameters(key)]));
 }
+
+export function packACES2WGSLTables(parameters) {
+  if(parameters?.schema!=="gge.aces2.target.v1") throw new TypeError("Expected generated ACES 2 target parameters.");
+  const gamutTable=parameters.cuspTable.map((entry,i)=>({
+    cusp:[Math.fround(entry[2]),Math.fround(entry[0]),Math.fround(entry[1]),Math.fround(parameters.upperGamma[i])],
+    reach:[Math.fround(parameters.reachM[i]),0,0,0]
+  }));
+  const finite=(values)=>values.every(Number.isFinite);
+  for(const entry of gamutTable){
+    if(!finite(entry.cusp)||!finite(entry.reach))throw new RangeError("ACES 2 gamut table contains non-finite values.");
+  }
+  return {
+    gamutTable,
+    reachTable:Float32Array.from(parameters.reachM,Math.fround),
+    uniforms:{
+      ap0ToAp1:Float32Array.from(parameters.matrices.ap0ToAp1,Math.fround),
+      ap1ToAp0:Float32Array.from(parameters.matrices.ap1ToAp0,Math.fround),
+      displayRgbFromLimitRgb:Float32Array.from(parameters.matrices.displayRgbFromLimitRgb,Math.fround),
+      inputCam:parameters.jmh.input,limitCam:parameters.jmh.limit,
+      peakNits:parameters.target.peakLuminance,
+      paperWhiteNits:100,
+      transfer:parameters.target.eotf==="PQ"?1:0,
+      scaleWhite:1,
+      toneScale:{
+        n:parameters.toneScale.n,nr:parameters.toneScale.nr,g:parameters.toneScale.g,
+        t1:parameters.toneScale.t1,ct:parameters.toneScale.ct,s2:parameters.toneScale.s2,
+        u2:parameters.toneScale.u2,m2:parameters.toneScale.m2,
+        forwardLimit:parameters.toneScale.forwardLimit
+      },
+      limitJMax:parameters.limitJMax,modelGammaInv:parameters.modelGammaInv,
+      sat:parameters.chroma.sat,satThr:parameters.chroma.satThr,
+      compr:parameters.chroma.compr,chromaScale:parameters.chroma.chromaScale,
+      midJ:parameters.gamut.midJ,focusDist:parameters.gamut.focusDist,
+      lowerHullGammaInv:parameters.gamut.lowerHullGammaInv,
+      hueSearchRange:parameters.gamut.hueSearchRange
+    }
+  };
+}
