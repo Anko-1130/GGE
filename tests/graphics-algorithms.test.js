@@ -138,7 +138,6 @@ test("probe volume ignores invalid probes and returns black without valid contri
 });
 
 import { PerspectiveCamera } from "three";
-import { ClusteredLightGrid } from "../src/graphics/Lighting/ClusteredLightGrid.js";
 import { buildLightClusterBounds, projectViewSpaceSphereToClusters } from "../src/graphics/Lighting/LightClusterBounds.js";
 
 test("view-space light spheres project into conservative cluster bounds", () => {
