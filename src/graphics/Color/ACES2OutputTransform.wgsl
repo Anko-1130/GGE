@@ -22,7 +22,7 @@ struct OutputParams {
   peakNits: f32,
   paperWhiteNits: f32, // reserved for UI/reference-white policy; ACES display encoding is 100-nit referenced
   transfer: u32, // 0=sRGB, 1=ST2084 PQ
-  scaleWhite: u32, // Academy scale_white preset flag
+  scaleWhite: u32, // reserved; Academy ODT has no post-transform white multiplier
   width: u32,
   height: u32,
   inputIsAP1: u32, // 1 when input texture contains ACEScg/AP1; 0 for ACES2065-1/AP0
@@ -145,6 +145,15 @@ fn sampleReachM(h: f32) -> f32 {
   let t = wrapped - f32(index);
   return mix(reachTable[index + 1u],reachTable[index + 2u],t);
 }
+// Academy stores Cusp and Upper Hull Gamma in the same padded table, but
+// samples the gamma values by a uniform one-degree hue index rather than by
+// interpolating the non-uniform corner-aware Cusp hue coordinates.
+fn sampleUpperHullGamma(h: f32) -> f32 {
+  let wrapped = wrapHue(h);
+  let index = u32(floor(wrapped));
+  let t = wrapped - f32(index);
+  return mix(gamutTable[index + 1u].cusp.w,gamutTable[index + 2u].cusp.w,t);
+}
 fn remapReinhard(scale: f32, nd: f32) -> f32 {
   return scale * nd / max(1.0 + nd, 1e-8);
 }
@@ -199,7 +208,7 @@ fn gamutCompress(jmh: vec3<f32>) -> vec3<f32> {
   let slope = direction*(sourceIntersect-focusJ)/(max(focusJ,1e-8)*gain);
   let cuspIntersect = solveJIntersect(cuspJ,cuspM,focusJ,p.limitJMax,gain);
   let lowerM = lineBoundaryM(sourceIntersect,slope,p.lowerHullGammaInv,cuspJ,cuspM,cuspIntersect);
-  let upperM = lineBoundaryM(p.limitJMax-sourceIntersect,-slope,cusp.w,p.limitJMax-cuspJ,cuspM,p.limitJMax-cuspIntersect);
+  let upperM = lineBoundaryM(p.limitJMax-sourceIntersect,-slope,sampleUpperHullGamma(h),p.limitJMax-cuspJ,cuspM,p.limitJMax-cuspIntersect);
   let gamutBoundaryM = smoothMinScaled(lowerM,upperM,cuspM);
   if (gamutBoundaryM <= 0.0) { return vec3<f32>(J,0.0,h); }
   let reachBoundaryM = lineBoundaryM(sourceIntersect,slope,p.modelGammaInv,p.limitJMax,sampleReachM(h),p.limitJMax);
@@ -212,7 +221,7 @@ fn aces2RenderingTransform(acesAP0: vec3<f32>) -> vec3<f32> {
   let jmh = rgbToJMh(ap0,p.inputCam);
   let Y = achromaticJToY(jmh.x,p.inputCam);
   let toneY = toneScale(Y/REF_LUMINANCE);
-  let toneJ = yToAchromaticJ(toneY*REF_LUMINANCE,p.inputCam);
+  let toneJ = yToAchromaticJ(toneY,p.inputCam);
   var M = jmh.y;
   if (M != 0.0) {
     let nJ = clamp(toneJ/max(p.limitJMax,1e-8),0.0,1.0);
@@ -230,19 +239,10 @@ fn aces2RenderingTransform(acesAP0: vec3<f32>) -> vec3<f32> {
   let mapped = gamutCompress(vec3<f32>(toneJ,M,jmh.z));
   return jmhToRgb(mapped,p.limitCam);
 }
-fn clampToPeak(linearLimitRgb: vec3<f32>) -> vec3<f32> {
-  return clamp(linearLimitRgb, vec3<f32>(0.0), vec3<f32>(p.peakNits/REF_LUMINANCE));
-}
-fn applyWhiteScale(linearLimitRgb: vec3<f32>) -> vec3<f32> {
-  if (p.scaleWhite == 0u) { return linearLimitRgb; }
-  // Academy apply_white_scale(): scale is derived from the calibrated display
-  // response to the limiting-gamut neutral, then applied uniformly to RGB.
-  let displayWhite = p.displayRgbFromLimitRgb * vec3<f32>(1.0);
-  let scale = 1.0 / max(max(displayWhite.x,displayWhite.y),displayWhite.z);
-  return linearLimitRgb * scale;
-}
+// The Academy forward ODT returns linear limiting-gamut RGB. It does not
+// apply an extra post-ODT RGB peak clamp or neutral-white multiplier.
 fn srgbEncode(x: f32) -> f32 {
-  let v=max(x,0.0);
+  let v=clamp(x,0.0,1.0);
   return select(1.055*pow(v,1.0/2.4)-0.055,12.92*v,v<=0.0031308);
 }
 fn pqEncodeNits(nits: f32) -> f32 {
@@ -267,8 +267,6 @@ fn aces2Output(@builtin(global_invocation_id) gid: vec3<u32>) {
   // Academy Output Transform input is AP0. GGE's ACEScg working space is AP1.
   let acesAP0 = select(inputRGB,p.ap1ToAp0*inputRGB,p.inputIsAP1==1u);
   let rendered = aces2RenderingTransform(acesAP0);
-  let peakClamped = clampToPeak(rendered);
-  let whiteScaled = applyWhiteScale(peakClamped);
-  let encoded = displayEncode(whiteScaled);
+  let encoded = displayEncode(rendered);
   textureStore(outputEncoded,vec2<i32>(gid.xy),vec4<f32>(encoded,1.0));
 }
