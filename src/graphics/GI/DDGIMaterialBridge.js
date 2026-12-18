@@ -195,10 +195,7 @@ export class DDGIMaterialBridge {
 
     this.irradianceNode = this.#createIrradianceNode();
     this.contextNode = context({
-      getGI: (inputNode, { material }) => {
-        if (material?.transparent === true) return inputNode;
-        return inputNode !== null ? inputNode.add(this.irradianceNode) : this.irradianceNode;
-      }
+      getGI: (inputNode, frameContext) => this.getGI(inputNode, frameContext)
     });
   }
 
@@ -266,6 +263,12 @@ export class DDGIMaterialBridge {
     this.intensity = intensity;
     this.intensityUniform.value = intensity;
     return this;
+  }
+
+  getGI(inputNode = null, { material } = {}) {
+    this.#assertActive();
+    if (material?.transparent === true) return inputNode;
+    return inputNode !== null ? inputNode.add(this.irradianceNode) : this.irradianceNode;
   }
 
   updateFromGPUReadback(grid, readback, options = {}) {
