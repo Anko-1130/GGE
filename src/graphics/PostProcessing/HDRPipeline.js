@@ -1,7 +1,8 @@
-import { ACESFilmicToneMapping, RenderPipeline, SRGBColorSpace } from "three/webgpu";
+import { LinearSRGBColorSpace, NoToneMapping, RenderPipeline } from "three/webgpu";
 import { Fn, float, luminance, mrt, output, pass, smoothstep } from "three/tsl";
 import { bloom } from "three/addons/tsl/display/BloomNode.js";
 import { createHDRPipelineConfig } from "./HDRPipelineConfig.js";
+import { createACES2OutputNode } from "../Color/ACES2OutputNode.js";
 
 const smoothHDRHighPass = Fn(({ input, threshold, smoothWidth }) => {
   const sceneLuminance = luminance(input.rgb);
@@ -29,15 +30,19 @@ export class HDRPipeline {
     this.renderPipeline = null;
     this.scenePass = null;
     this.bloomPass = null;
+    this.exposureUniform = null;
+    this.aces2Parameters = null;
     this.disposed = false;
 
     this.#build();
   }
 
   #build() {
-    this.renderer.toneMapping = ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = this.config.exposure;
-    this.renderer.outputColorSpace = SRGBColorSpace;
+    // ACES 2 is the only final rendering transform. Three.js must leave the
+    // scene-linear signal untouched before the custom output node.
+    this.renderer.toneMapping = NoToneMapping;
+    this.renderer.toneMappingExposure = 1;
+    this.renderer.outputColorSpace = LinearSRGBColorSpace;
 
     this.scenePass = pass(this.scene, this.camera);
     this.scenePass.setMRT(mrt({
@@ -65,9 +70,18 @@ export class HDRPipeline {
       outputNode = sceneColor.add(this.bloomPass);
     }
 
+    const aces2 = createACES2OutputNode(outputNode, {
+      target: this.config.target,
+      exposure: this.config.exposure
+    });
+    this.exposureUniform = aces2.exposureUniform;
+    this.aces2Parameters = aces2.parameters;
+
     this.renderPipeline = new RenderPipeline(this.renderer);
-    this.renderPipeline.outputColorTransform = true;
-    this.renderPipeline.outputNode = outputNode;
+    // The node performs ACES 2 and the selected display encoding. Disabling
+    // RenderOutput prevents a second tone map or transfer function.
+    this.renderPipeline.outputColorTransform = false;
+    this.renderPipeline.outputNode = aces2.outputNode;
     this.renderPipeline.needsUpdate = true;
   }
 
@@ -76,7 +90,8 @@ export class HDRPipeline {
     if (!Number.isFinite(exposure) || exposure < 0.01 || exposure > 32) {
       throw new RangeError("HDR exposure must be finite and in [0.01, 32].");
     }
-    this.renderer.toneMappingExposure = exposure;
+    if (!this.exposureUniform) throw new Error("ACES 2 exposure uniform is unavailable.");
+    this.exposureUniform.value = exposure;
   }
 
   render() {
@@ -91,6 +106,8 @@ export class HDRPipeline {
     this.renderPipeline = null;
     this.scenePass = null;
     this.bloomPass = null;
+    this.exposureUniform = null;
+    this.aces2Parameters = null;
     this.renderer = null;
     this.scene = null;
     this.camera = null;
