@@ -159,6 +159,20 @@ export class Engine {
     return prepared;
   }
 
+  async updateDDGI(updatePass, grid, observations, {
+    missMask = null,
+    intensity = 1
+  } = {}) {
+    if (!updatePass || typeof updatePass.update !== "function" ||
+        typeof updatePass.readback !== "function") {
+      throw new TypeError("updateDDGI requires an initialized DDGIUpdatePass.");
+    }
+    await this.uploadDDGIObservations(updatePass, observations, { missMask });
+    await updatePass.update();
+    const readback = await updatePass.readback();
+    return this.updateDDGIFromGPUReadback(grid, readback, { intensity });
+  }
+
   clearDDGIProbeVolume() {
     return this.ddgiMaterialBridge.clearProbeVolume();
   }
