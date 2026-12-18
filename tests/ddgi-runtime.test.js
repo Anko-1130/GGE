@@ -2,6 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { ProbeGrid } from "../src/graphics/GI/ProbeGrid.js";
 import { ProbeVolume } from "../src/graphics/GI/ProbeVolume.js";
+import { halfFloatToFloat } from "../src/graphics/GI/EquirectangularSH9.js";
+import {
+  createProbeVolumeFromGPUReadback,
+  DDGIMaterialBridge,
+  float32ToFloat16,
+  packDDGIProbeAtlas
+} from "../src/graphics/GI/DDGIMaterialBridge.js";
 import { evaluateProbeVisibility, probeToPointVector } from "../src/graphics/GI/ProbeVisibility.js";
 import {
   blendDDGIProbeHistory,
@@ -107,4 +114,66 @@ test("DDGI temporal history is stable and update plans expose the full update or
     "publish-atlases"
   ]);
   assert.throws(() => blendDDGIProbeHistory([1], [2], 1), /hysteresis/);
+});
+
+
+test("DDGI material atlas packs SH9 into padded RGBA16F 3D slices", () => {
+  const grid = new ProbeGrid({ dimensions: [1, 1, 2], spacing: 2, origin: [1, 2, 3] });
+  const volume = new ProbeVolume(grid);
+  volume.coefficients.set(Array.from({ length: 27 }, (_, index) => index + 1), 0);
+  volume.coefficients.set(Array.from({ length: 27 }, (_, index) => index + 101), 27);
+  const packed = packDDGIProbeAtlas(volume);
+  assert.deepEqual(
+    { width: packed.width, height: packed.height, depth: packed.depth, subvolumeDepth: packed.subvolumeDepth },
+    { width: 1, height: 1, depth: 28, subvolumeDepth: 4 }
+  );
+  const texel = (slice, z, channel) => {
+    const offset = ((slice * 4 + z) * 4) + channel;
+    return halfFloatToFloat(packed.data[offset]);
+  };
+  assert.deepEqual([0, 1, 2, 3].map((channel) => texel(0, 1, channel)), [1, 2, 3, 4]);
+  assert.deepEqual([0, 1, 2, 3].map((channel) => texel(0, 2, channel)), [101, 102, 103, 104]);
+  assert.equal(texel(0, 0, 0), 1);
+  assert.equal(texel(0, 3, 0), 101);
+  assert.deepEqual([0, 1, 2, 3].map((channel) => texel(6, 1, channel)), [25, 26, 27, 0]);
+});
+
+test("DDGI GPU readback converts vec4 SH records and filters non-active probes", () => {
+  const grid = new ProbeGrid({ dimensions: [2, 1, 1] });
+  const sh = new Float32Array(2 * 9 * 4);
+  sh.set([1, 2, 3, 0], 0);
+  sh.set([4, 5, 6, 0], 4);
+  const states = new Uint32Array(2 * 8);
+  states[4] = DDGI_PROBE_CLASS.ACTIVE;
+  states[8 + 4] = DDGI_PROBE_CLASS.INACTIVE;
+  const volume = createProbeVolumeFromGPUReadback(grid, {
+    irradiance: sh.buffer,
+    probeStates: states.buffer
+  });
+  assert.deepEqual([...volume.coefficients.slice(0, 6)], [1, 2, 3, 4, 5, 6]);
+  assert.deepEqual([...volume.validity], [1, 0]);
+});
+
+test("DDGI material bridge exposes a scene-lighting context and updates without rebuilding it", () => {
+  const bridge = new DDGIMaterialBridge();
+  const contextNode = bridge.contextNode;
+  const volume = new ProbeVolume(new ProbeGrid({ dimensions: [2, 2, 2], spacing: 3, origin: [4, 5, 6] }));
+  bridge.setProbeVolume(volume, { intensity: 0.75 });
+  assert.equal(bridge.contextNode, contextNode);
+  assert.equal(bridge.intensity, 0.75);
+  assert.deepEqual(bridge.texture.image.data.length, 2 * 2 * 28 * 4);
+  assert.deepEqual(
+    [bridge.originUniform.value.x, bridge.originUniform.value.y, bridge.originUniform.value.z],
+    [4, 5, 6]
+  );
+  bridge.dispose();
+  assert.throws(() => bridge.setProbeVolume(volume), /disposed/);
+});
+
+test("DDGI half-float atlas conversion preserves signed SH values", () => {
+  for (const value of [-12.5, -1, -0.125, 0, 0.5, 1, 13.25]) {
+    const decoded = halfFloatToFloat(float32ToFloat16(value));
+    assert.ok(Math.abs(decoded - value) <= Math.max(1e-5, Math.abs(value) * 1e-3));
+  }
+  assert.throws(() => float32ToFloat16(Infinity), /finite/);
 });
