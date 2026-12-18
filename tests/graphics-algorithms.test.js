@@ -261,3 +261,23 @@ test("cascade fitter rejects invalid light and resolution settings", () => {
   assert.throws(() => fitDirectionalCascade(camera, [0, 0, 0], 1, 10), /cannot be zero/);
   assert.throws(() => fitDirectionalCascade(camera, [0, -1, 0], 1, 10, { resolution: 500 }), /power of two/);
 });
+
+import { createVSMParameters, evaluateVSMVisibility } from "../src/graphics/Shadows/VSMConfig.js";
+
+test("VSM Gaussian kernel is normalized, symmetric and bounded", () => {
+  const config = createVSMParameters({ radius: 5, sigma: 2.1 });
+  assert.ok(Math.abs(config.weights.reduce((sum, weight) => sum + weight, 0) - 1) < 1e-6);
+  for (let offset = 1; offset <= config.radius; offset += 1) {
+    assert.ok(Math.abs(config.weights[7 - offset] - config.weights[7 + offset]) < 1e-7);
+  }
+  assert.throws(() => createVSMParameters({ radius: 8 }), /radius/);
+});
+
+test("VSM visibility separates lit receivers and reduces light bleeding", () => {
+  const moments = [0.4, 0.17];
+  assert.equal(evaluateVSMVisibility(0.3, moments), 1);
+  const visibility = evaluateVSMVisibility(0.8, moments, { minimumVariance: 0.00002, lightBleedReduction: 0.2 });
+  assert.ok(visibility >= 0 && visibility <= 1);
+  assert.ok(visibility < 1);
+  assert.equal(evaluateVSMVisibility(0.8, [0.4, 0.16], { minimumVariance: 0.00002, lightBleedReduction: 0.5 }), 0);
+});

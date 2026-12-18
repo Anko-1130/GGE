@@ -7,6 +7,7 @@ import depthPyramidInit from "../../shaders/depth-pyramid-init.wgsl?raw";
 import depthPyramidReduce from "../../shaders/depth-pyramid-reduce.wgsl?raw";
 import taaResolve from "../../shaders/taa-resolve.wgsl?raw";
 import ssrHiZ from "../../shaders/ssr-hiz.wgsl?raw";
+import vsmBlur from "../../shaders/vsm-blur.wgsl?raw";
 
 const SHADER_SOURCES = Object.freeze([
   ["visibility-cull", visibilityCull],
@@ -17,7 +18,8 @@ const SHADER_SOURCES = Object.freeze([
   ["depth-pyramid-init", depthPyramidInit],
   ["depth-pyramid-reduce", depthPyramidReduce],
   ["taa-resolve", taaResolve],
-  ["ssr-hiz", ssrHiZ]
+  ["ssr-hiz", ssrHiZ],
+  ["vsm-blur", vsmBlur]
 ]);
 
 const PIPELINE_ENTRY_POINTS = Object.freeze([
@@ -25,7 +27,9 @@ const PIPELINE_ENTRY_POINTS = Object.freeze([
   ["depth-pyramid-init", "main"],
   ["depth-pyramid-reduce", "main"],
   ["taa-resolve", "main"],
-  ["ssr-hiz", "main"]
+  ["ssr-hiz", "main"],
+  ["vsm-blur", "blurHorizontal"],
+  ["vsm-blur", "blurVertical"]
 ]);
 
 export class ShaderValidationPlugin {
