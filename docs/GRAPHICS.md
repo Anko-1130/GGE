@@ -12,7 +12,7 @@
 - Atmosphere radiance is generated into a linear `rgba16float` sky-view LUT at 1024x512 with 64 integration steps. Sky-view integration samples the transmittance LUT with explicit-LOD bilinear filtering to avoid nearest-texel angular and altitude banding.
 - The atmosphere sky is converted into a PMREM-prefiltered environment map for physically based specular IBL. Its equirectangular radiance is also projected to SH9 for diffuse-GI consumers through `engine.atmosphereDiffuseSH9`.
 - SH9 projection uses exact latitudinal texel solid angles and an allocation-free CPU accumulation loop to reduce initialization-time garbage collection.
-- The showcase sun uses a 4096² directional shadow map with a tighter orthographic footprint and validated bias/radius controls. The standalone cascade fitter and VSM compute blur remain separate foundations; they are not represented as a fully integrated CSM/VSM runtime.
+- The showcase sun now uses Three.js WebGPU-native `CSMShadowNode` with four practical cascades, overlap fading, and a configurable maximum shadow distance. The active camera is assigned to CSM and cascade frustums are refreshed when the sun direction changes. The independent cascade fitter remains a CPU reference for regression tests; VSM blur is not yet part of this CSM path.
 - Avoid adding arbitrary ambient and hemisphere fill on top of a calibrated environment map; use direct lights and environment irradiance as distinct energy sources.
 - Advanced features are not complete until integrated, tested, and visually verified.
 
