@@ -10,6 +10,7 @@ struct SkyViewParameters {
 @group(0) @binding(1) var transmittanceLUT: texture_2d<f32>;
 @group(0) @binding(2) var<uniform> parameters: SkyViewParameters;
 @group(0) @binding(3) var transmittanceSampler: sampler;
+@group(0) @binding(4) var multiScatteringLUT: texture_2d<f32>;
 
 const PI: f32 = 3.141592653589793;
 
@@ -61,6 +62,7 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
   let mieScaleHeight = parameters.mieAndSolar.x;
   let solarIrradiance = parameters.mieAndSolar.y;
   let mieG = clamp(parameters.mieAndSolar.z, 0.0, 0.98);
+  let groundAlbedo = clamp(parameters.mieAndSolar.w, 0.0, 1.0);
   let betaRayleigh = parameters.scattering.xyz;
   let betaMie = parameters.scattering.w;
   let stepCount = max(parameters.integration.x, 1u);
@@ -104,8 +106,59 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
     let viewTransmittance = exp(-betaRayleigh * opticalDepthRayleigh - vec3<f32>(betaMie * opticalDepthMie));
     let sunTransmittance = sampleTransmittance(sunMu, sampleAltitude, atmosphereHeight);
     let scattering = sunRayleigh * densityRayleigh + sunMie * densityMie;
-    radiance += viewTransmittance * sunTransmittance * scattering * stepLength;
+    let multipleUv = vec2<f32>(
+      clamp(sunMu * 0.5 + 0.5, 0.0, 1.0),
+      clamp(sampleAltitude / atmosphereHeight, 0.0, 1.0)
+    );
+    let averageMultipleRadiance = max(
+      textureSampleLevel(multiScatteringLUT, transmittanceSampler, multipleUv, 0.0).rgb,
+      vec3<f32>(0.0)
+    );
+    let multipleScattering = (betaRayleigh * densityRayleigh +
+      vec3<f32>(betaMie * densityMie)) * averageMultipleRadiance * (4.0 * PI);
+    radiance += viewTransmittance *
+      (sunTransmittance * scattering + multipleScattering) * stepLength;
   }
 
-  textureStore(skyViewOutput, vec2<i32>(global_id.xy), vec4<f32>(max(radiance, vec3<f32>(0.0)), 1.0));
+  // Diffuse ground bounce links the atmospheric sky and the ground albedo.
+  if (groundDistance < topDistance && groundDistance < 1e29) {
+    let groundPosition = vec3<f32>(0.0, cameraRadius, 0.0) + viewDirection * groundDistance;
+    let groundRadiusAtHit = max(length(groundPosition), groundRadius);
+    let groundNormal = groundPosition / groundRadiusAtHit;
+    let groundSunMu = max(dot(groundNormal, sunDirection), 0.0);
+    if (groundSunMu > 0.0) {
+      let groundSunTransmittance = sampleTransmittance(groundSunMu, 0.0, atmosphereHeight);
+      let groundRadiance = vec3<f32>(groundAlbedo / PI) *
+        solarIrradiance * groundSunMu * groundSunTransmittance;
+      let viewTransmittance = exp(-betaRayleigh * opticalDepthRayleigh -
+        vec3<f32>(betaMie * opticalDepthMie));
+      radiance += viewTransmittance * groundRadiance;
+    }
+  }
+
+  // Solar disc uses finite angular size and remains linear HDR. Clamp to half-float
+  // range to keep the RGBA16F sky LUT finite on all WebGPU implementations.
+  let solarAngularRadius = 0.00465;
+  let solarCosine = dot(viewDirection, sunDirection);
+  let solarEdge = smoothstep(cos(solarAngularRadius + 0.0015), cos(solarAngularRadius - 0.0015), solarCosine);
+  let solarDisc = min(solarIrradiance / (PI * solarAngularRadius * solarAngularRadius), 60000.0);
+  radiance += vec3<f32>(solarDisc * solarEdge);
+
+  // Deterministic sub-pixel star field. Twinkling is intentionally excluded from
+  // the static LUT so exposure and temporal filtering cannot create shimmer.
+  let starGrid = vec2<u32>(floor(vec2<f32>(global_id.xy) * 1.0));
+  let hashInput = starGrid.x * 1973u + starGrid.y * 9277u + 0x68bc21ebu;
+  var hash = hashInput;
+  hash = (hash ^ (hash >> 16u)) * 0x7feb352du;
+  hash = (hash ^ (hash >> 15u)) * 0x846ca68bu;
+  hash = hash ^ (hash >> 16u);
+  let starRandom = f32(hash & 0x00ffffffu) / 16777216.0;
+  let nightFactor = 1.0 - smoothstep(-0.18, 0.02, sunDirection.y);
+  let aboveHorizon = smoothstep(-0.025, 0.025, mu);
+  let starCore = pow(max(1.0 - starRandom, 0.0), 18.0);
+  let starPresence = select(0.0, 1.0, starRandom > 0.9975);
+  let starColour = mix(vec3<f32>(0.58, 0.72, 1.0), vec3<f32>(1.0, 0.91, 0.78), fract(starRandom * 71.3));
+  radiance += starColour * (2.0 + starCore * 90.0) * starPresence * nightFactor * aboveHorizon;
+
+  textureStore(skyViewOutput, vec2<i32>(global_id.xy), vec4<f32>(clamp(radiance, vec3<f32>(0.0), vec3<f32>(65000.0)), 1.0));
 }
