@@ -148,26 +148,36 @@ export class Engine {
     );
   }
 
-  async uploadDDGIObservations(updatePass, observations, { missMask = null } = {}) {
+  async uploadDDGIObservations(updatePass, observations, {
+    missMask = null,
+    environmentMissMode = "zero"
+  } = {}) {
     if (!updatePass || typeof updatePass.uploadObservations !== "function") {
       throw new TypeError("uploadDDGIObservations requires a DDGIUpdatePass.");
     }
-    const prepared = missMask === null
-      ? observations
-      : this.prepareDDGIObservations(observations, missMask);
+    if (!["zero", "sample"].includes(environmentMissMode)) {
+      throw new RangeError("DDGI environmentMissMode must be 'zero' or 'sample'.");
+    }
+    let prepared = observations;
+    if (missMask !== null) {
+      prepared = environmentMissMode === "sample"
+        ? this.prepareDDGIObservations(observations, missMask)
+        : fillDDGIEnvironmentMisses(observations, missMask, () => [0, 0, 0]);
+    }
     await updatePass.uploadObservations(prepared);
     return prepared;
   }
 
   async updateDDGI(updatePass, grid, observations, {
     missMask = null,
+    environmentMissMode = "zero",
     intensity = 1
   } = {}) {
     if (!updatePass || typeof updatePass.update !== "function" ||
         typeof updatePass.readback !== "function") {
       throw new TypeError("updateDDGI requires an initialized DDGIUpdatePass.");
     }
-    await this.uploadDDGIObservations(updatePass, observations, { missMask });
+    await this.uploadDDGIObservations(updatePass, observations, { missMask, environmentMissMode });
     await updatePass.update();
     const readback = await updatePass.readback();
     return this.updateDDGIFromGPUReadback(grid, readback, { intensity });
