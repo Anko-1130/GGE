@@ -91,7 +91,7 @@ test("DDGI temporal history is stable and update plans expose the full update or
     new Float32Array([3, 4, 5]),
     0.9
   );
-  assert.deepEqual([...blended], [1.2, 2.2, 3.2]);
+  assert.ok([...blended].every((value, index) => Math.abs(value - [1.2, 2.2, 3.2][index]) < 1e-6));
   const plan = createDDGIUpdatePlan(128, {
     irradianceHysteresis: 0.98,
     distanceHysteresis: 0.92
