@@ -52,10 +52,10 @@ export function createEditor(root) {
       errorPanel.textContent = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
       gpuLabel.textContent = "GPU INITIALIZATION ERROR";
     },
-    setCapabilities(capabilities, computeValidation = null, clusteredValidation = null) {
+    setCapabilities(capabilities, computeValidation = null, clusteredValidation = null, shaderValidation = null) {
       const info = capabilities.adapterInfo;
       const adapterName = info?.description || info?.device || "WEBGPU ADAPTER ACTIVE";
-      const gpuComputeStatus = computeValidation?.passed && clusteredValidation?.passed ? "GPU CULL + CLUSTER LIGHT + SH9 GI VERIFIED" : computeValidation?.passed ? "GPU CULL VERIFIED" : "";
+      const gpuComputeStatus = computeValidation?.passed && clusteredValidation?.passed && shaderValidation?.passed ? "GPU CULL + LIGHT BIN + SH9 GI + WGSL VERIFIED" : computeValidation?.passed ? "GPU CULL VERIFIED" : "";
       adapterLabel.textContent = gpuComputeStatus ? `${adapterName} / ${gpuComputeStatus}` : adapterName;
       gpuLabel.textContent = `WEBGPU / THREE r${capabilities.threeRevision} / ${capabilities.canvasFormat}`;
     },
