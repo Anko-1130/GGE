@@ -136,7 +136,6 @@ export class RenderGraph {
     const passes = ordered.map((index) => this.passes[index]);
     const position = new Map(passes.map((pass, index) => [pass.name, index]));
     const resources = [];
-    const slots = [];
     for (const resource of this.resources.values()) {
       let firstUse = Infinity;
       let lastUse = -1;
@@ -147,25 +146,39 @@ export class RenderGraph {
           lastUse = Math.max(lastUse, current);
         }
       }
-      let aliasSlot = null;
-      if (resource.transient && !resource.imported && lastUse >= 0) {
-        const key = stableKey(resource.descriptor);
-        let slot = slots.find((candidate) => candidate.key === key && candidate.lastUse < firstUse);
-        if (!slot) {
-          slot = { id: slots.length, key, lastUse };
-          slots.push(slot);
-        } else {
-          slot.lastUse = lastUse;
-        }
-        aliasSlot = slot.id;
+      resources.push({
+        name: resource.name,
+        descriptor: resource.descriptor,
+        firstUse,
+        lastUse,
+        aliasSlot: null,
+        imported: resource.imported,
+        transient: resource.transient
+      });
+    }
+
+    // Assign physical slots in lifetime order, not declaration order. This keeps
+    // aliasing effective even when resources are registered in a different order.
+    const slots = [];
+    const aliasCandidates = resources
+      .filter((resource) => resource.transient && !resource.imported && resource.lastUse >= 0)
+      .sort((a, b) => a.firstUse - b.firstUse || a.lastUse - b.lastUse || a.name.localeCompare(b.name));
+    for (const resource of aliasCandidates) {
+      const key = stableKey(resource.descriptor);
+      let slot = slots.find((candidate) => candidate.key === key && candidate.lastUse < resource.firstUse);
+      if (!slot) {
+        slot = { id: slots.length, key, lastUse: resource.lastUse };
+        slots.push(slot);
+      } else {
+        slot.lastUse = resource.lastUse;
       }
-      resources.push({ name: resource.name, descriptor: resource.descriptor, firstUse, lastUse, aliasSlot, imported: resource.imported });
+      resource.aliasSlot = slot.id;
     }
 
     this.compiled = Object.freeze({
       label: this.label,
       passes: Object.freeze(passes),
-      resources: Object.freeze(resources),
+      resources: Object.freeze(resources.map(({ transient, ...resource }) => resource)),
       transientAliasSlotCount: slots.length
     });
     return this.compiled;
