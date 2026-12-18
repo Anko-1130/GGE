@@ -25,7 +25,7 @@ struct OutputParams {
   scaleWhite: u32, // Academy scale_white preset flag
   width: u32,
   height: u32,
-  _pad0: u32,
+  inputIsAP1: u32, // 1 when input texture contains ACEScg/AP1; 0 for ACES2065-1/AP0
   _pad1: vec4<f32>,
   // tone-scale parameters (Academy init_TSParams)
   tsN: f32,
@@ -56,7 +56,8 @@ struct GamutEntry {
 @group(0) @binding(0) var inputACES: texture_2d<f32>;
 @group(0) @binding(1) var outputEncoded: texture_storage_2d<rgba16float, write>;
 @group(0) @binding(2) var<uniform> p: OutputParams;
-@group(0) @binding(3) var<storage, read> gamutTable: array<GamutEntry>;
+@group(0) @binding(3) var<storage, read> gamutTable: array<GamutEntry>; // 362 entries, hue-sorted with wrap padding
+@group(0) @binding(4) var<storage, read> reachTable: array<f32>; // 362 entries, uniform 1-degree hue samples with wrap padding
 
 const PI: f32 = 3.141592653589793;
 const REF_LUMINANCE: f32 = 100.0;
@@ -124,13 +125,25 @@ fn chromaNorm(h: f32) -> f32 {
   let c3 = 4.0*a*a*a - 3.0*a; let s3 = 3.0*b - 4.0*b*b*b;
   return (11.34072*a + 16.46899*c2 + 7.88380*c3 + 14.66441*b - 6.37224*s2 + 9.19364*s3 + 77.12896) * p.chromaScale;
 }
-fn sampleTable(h: f32) -> GamutEntry {
+fn sampleGamutCusp(h: f32) -> vec4<f32> {
+  let wrapped = wrapHue(h);
+  var lo = 1u;
+  var hi = 361u;
+  for (var iteration = 0u; iteration < 9u; iteration += 1u) {
+    if (lo + 1u >= hi) { break; }
+    let mid = (lo + hi) / 2u;
+    if (wrapped > gamutTable[mid].cusp.x) { lo = mid; } else { hi = mid; }
+  }
+  let a = gamutTable[hi - 1u].cusp;
+  let b = gamutTable[hi].cusp;
+  let t = (wrapped - a.x) / max(b.x - a.x, 1e-6);
+  return mix(a,b,t);
+}
+fn sampleReachM(h: f32) -> f32 {
   let wrapped = wrapHue(h);
   let index = u32(floor(wrapped));
   let t = wrapped - f32(index);
-  let a = gamutTable[index];
-  let b = gamutTable[index + 1u];
-  return GamutEntry(mix(a.cusp, b.cusp, t), mix(a.reach, b.reach, t));
+  return mix(reachTable[index + 1u],reachTable[index + 2u],t);
 }
 fn remapReinhard(scale: f32, nd: f32) -> f32 {
   return scale * nd / max(1.0 + nd, 1e-8);
@@ -171,9 +184,9 @@ fn gamutCompress(jmh: vec3<f32>) -> vec3<f32> {
   let J=jmh.x; let M=jmh.y; let h=wrapHue(jmh.z);
   if (J <= 0.0) { return vec3<f32>(0.0,0.0,h); }
   if (M < 0.0 || J > p.limitJMax) { return vec3<f32>(J,0.0,h); }
-  let table = sampleTable(h);
-  let cuspJ = table.cusp.y;
-  let cuspM = table.cusp.z;
+  let cusp = sampleGamutCusp(h);
+  let cuspJ = cusp.y;
+  let cuspM = cusp.z;
   let analyticalThreshold = mix(cuspJ,p.limitJMax,0.3);
   let focusJ = mix(cuspJ,p.midJ,min(1.0,1.3-cuspJ/max(p.limitJMax,1e-8)));
   var gain = p.limitJMax*p.focusDist;
@@ -186,10 +199,10 @@ fn gamutCompress(jmh: vec3<f32>) -> vec3<f32> {
   let slope = direction*(sourceIntersect-focusJ)/(max(focusJ,1e-8)*gain);
   let cuspIntersect = solveJIntersect(cuspJ,cuspM,focusJ,p.limitJMax,gain);
   let lowerM = lineBoundaryM(sourceIntersect,slope,p.lowerHullGammaInv,cuspJ,cuspM,cuspIntersect);
-  let upperM = lineBoundaryM(p.limitJMax-sourceIntersect,-slope,table.cusp.w,p.limitJMax-cuspJ,cuspM,p.limitJMax-cuspIntersect);
+  let upperM = lineBoundaryM(p.limitJMax-sourceIntersect,-slope,cusp.w,p.limitJMax-cuspJ,cuspM,p.limitJMax-cuspIntersect);
   let gamutBoundaryM = smoothMinScaled(lowerM,upperM,cuspM);
   if (gamutBoundaryM <= 0.0) { return vec3<f32>(J,0.0,h); }
-  let reachBoundaryM = lineBoundaryM(sourceIntersect,slope,p.modelGammaInv,p.limitJMax,table.reach.x,p.limitJMax);
+  let reachBoundaryM = lineBoundaryM(sourceIntersect,slope,p.modelGammaInv,p.limitJMax,sampleReachM(h),p.limitJMax);
   let mappedM = remapM(M,gamutBoundaryM,reachBoundaryM);
   return vec3<f32>(sourceIntersect+mappedM*slope,mappedM,h);
 }
@@ -205,7 +218,7 @@ fn aces2RenderingTransform(acesAP0: vec3<f32>) -> vec3<f32> {
     let nJ = clamp(toneJ/max(p.limitJMax,1e-8),0.0,1.0);
     let snJ = max(1.0-nJ,0.0);
     let norm = max(chromaNorm(jmh.z),1e-6);
-    let limit = pow(nJ,p.modelGammaInv)*sampleTable(jmh.z).reach.x/norm;
+    let limit = pow(nJ,p.modelGammaInv)*sampleReachM(jmh.z)/norm;
     let toeLimit = limit-0.001;
     let toeSat = snJ*p.sat;
     let toeThr = sqrt(nJ*nJ+p.satThr);
@@ -250,8 +263,10 @@ fn displayEncode(linearLimitRgb: vec3<f32>) -> vec3<f32> {
 @compute @workgroup_size(8,8,1)
 fn aces2Output(@builtin(global_invocation_id) gid: vec3<u32>) {
   if (gid.x>=p.width || gid.y>=p.height) { return; }
-  let aces = textureLoad(inputACES,vec2<i32>(gid.xy),0).rgb;
-  let rendered = aces2RenderingTransform(aces);
+  let inputRGB = textureLoad(inputACES,vec2<i32>(gid.xy),0).rgb;
+  // Academy Output Transform input is AP0. GGE's ACEScg working space is AP1.
+  let acesAP0 = select(inputRGB,p.ap1ToAp0*inputRGB,p.inputIsAP1==1u);
+  let rendered = aces2RenderingTransform(acesAP0);
   let peakClamped = clampToPeak(rendered);
   let whiteScaled = applyWhiteScale(peakClamped);
   let encoded = displayEncode(whiteScaled);
