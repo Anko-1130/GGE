@@ -54,11 +54,11 @@ const AP1_TO_AP0=mulM(XYZ_AP1,inverse(XYZ_AP0));
 const BASE_AAB=[[2,1,1/9],[1,-12/11,1/9],[1/20,1/11,-2/9]];
 function postFwd(x) {
   const q=Math.pow(Math.abs(x),0.42);
-  return Math.sign(x)*q/(2713+q);
+  return Math.sign(x)*q/(27.13+q);
 }
 function postInv(x) {
   const a=Math.min(Math.abs(x),0.99);
-  return Math.sign(x)*Math.pow(2713*a/Math.max(1-a,1e-12),1/0.42);
+  return Math.sign(x)*Math.pow(27.13*a/Math.max(1-a,1e-12),1/0.42);
 }
 function makeJMhParams(primaries) {
   const rgbXYZ=rgbToXYZ(primaries);
