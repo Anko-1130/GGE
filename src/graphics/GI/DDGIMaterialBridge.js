@@ -311,6 +311,7 @@ export class DDGIMaterialBridge {
     const clampedUVW = uvw.clamp(halfTexel, halfTexel.oneMinus());
     const paddedDepth = resolution.z.add(2);
     const atlasDepth = paddedDepth.mul(PACKED_SH_SLICE_COUNT);
+    const momentAtlasDepth = paddedDepth.mul(5);
     const baseZ = clampedUVW.z.mul(resolution.z).add(PADDING_SLICES);
 
     const sampleSlice = (slice) => textureNode.sample(vec3(
@@ -353,11 +354,11 @@ export class DDGIMaterialBridge {
     const probeToPoint = positionWorld.sub(probePosition);
     const pointDistance = probeToPoint.length();
     const direction = probeToPoint.div(pointDistance.max(1e-4));
-    const m0 = momentsNode.sample(vec3(clampedUVW.x, clampedUVW.y, baseZ.add(paddedDepth.mul(0)).div(atlasDepth)));
-    const m1 = momentsNode.sample(vec3(clampedUVW.x, clampedUVW.y, baseZ.add(paddedDepth.mul(1)).div(atlasDepth)));
-    const m2 = momentsNode.sample(vec3(clampedUVW.x, clampedUVW.y, baseZ.add(paddedDepth.mul(2)).div(atlasDepth)));
-    const m3 = momentsNode.sample(vec3(clampedUVW.x, clampedUVW.y, baseZ.add(paddedDepth.mul(3)).div(atlasDepth)));
-    const m4 = momentsNode.sample(vec3(clampedUVW.x, clampedUVW.y, baseZ.add(paddedDepth.mul(4)).div(atlasDepth)));
+    const m0 = momentsNode.sample(vec3(clampedUVW.x, clampedUVW.y, baseZ.add(paddedDepth.mul(0)).div(momentAtlasDepth)));
+    const m1 = momentsNode.sample(vec3(clampedUVW.x, clampedUVW.y, baseZ.add(paddedDepth.mul(1)).div(momentAtlasDepth)));
+    const m2 = momentsNode.sample(vec3(clampedUVW.x, clampedUVW.y, baseZ.add(paddedDepth.mul(2)).div(momentAtlasDepth)));
+    const m3 = momentsNode.sample(vec3(clampedUVW.x, clampedUVW.y, baseZ.add(paddedDepth.mul(3)).div(momentAtlasDepth)));
+    const m4 = momentsNode.sample(vec3(clampedUVW.x, clampedUVW.y, baseZ.add(paddedDepth.mul(4)).div(momentAtlasDepth)));
     const meanCoefficients = array([m0.x, m0.z, m1.x, m1.z, m2.x, m2.z, m3.x, m3.z, m4.x]);
     const secondCoefficients = array([m0.y, m0.w, m1.y, m1.w, m2.y, m2.w, m3.y, m3.w, m4.y]);
     const basis = array([
