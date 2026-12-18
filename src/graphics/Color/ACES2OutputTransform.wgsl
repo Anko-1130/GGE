@@ -61,7 +61,7 @@ struct GamutEntry {
 
 const PI: f32 = 3.141592653589793;
 const REF_LUMINANCE: f32 = 100.0;
-const CAM_NL_OFFSET: f32 = 2713.0;
+const CAM_NL_OFFSET: f32 = 27.13;
 const CAM_NL_SCALE: f32 = 400.0;
 const TABLE_SIZE: u32 = 360u;
 
