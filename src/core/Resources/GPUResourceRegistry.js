@@ -1,3 +1,5 @@
+import { estimateTextureBytes } from "./TextureMemoryEstimator.js";
+
 export class GPUResourceRegistry {
   constructor() {
     this.device = null;
@@ -16,8 +18,9 @@ export class GPUResourceRegistry {
     this.#assertActive();
     if (!resource) throw new TypeError("Cannot track an empty GPU resource.");
     const id = this.nextId++;
+    const bytesKnown = Number.isFinite(bytes) && bytes >= 0;
     this.resources.set(id, {
-      resource, label, bytes: Math.max(0, Number(bytes) || 0),
+      resource, label, bytes: bytesKnown ? bytes : 0, bytesKnown,
       dispose: dispose || (() => resource.destroy?.())
     });
     return resource;
@@ -36,8 +39,7 @@ export class GPUResourceRegistry {
     this.#assertDevice();
     if (!descriptor?.size) throw new TypeError("GPU texture descriptors require a size.");
     const texture = this.device.createTexture(descriptor);
-    const size = typeof descriptor.size === "number" ? { width: descriptor.size, height: 1, depthOrArrayLayers: 1 } : descriptor.size;
-    const estimate = (size.width || 1) * (size.height || 1) * (size.depthOrArrayLayers || 1) * 4;
+    const estimate = estimateTextureBytes(descriptor);
     return this.track(texture, { label: descriptor.label || "gpu-texture", bytes: estimate });
   }
 
@@ -64,8 +66,12 @@ export class GPUResourceRegistry {
 
   get stats() {
     let estimatedBytes = 0;
-    for (const entry of this.resources.values()) estimatedBytes += entry.bytes;
-    return { count: this.resources.size, estimatedBytes };
+    let unknownSizeCount = 0;
+    for (const entry of this.resources.values()) {
+      estimatedBytes += entry.bytes;
+      if (!entry.bytesKnown) unknownSizeCount += 1;
+    }
+    return { count: this.resources.size, estimatedBytes, unknownSizeCount };
   }
 
   #assertDevice() {
