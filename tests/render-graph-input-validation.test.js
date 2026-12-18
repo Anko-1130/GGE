@@ -4,8 +4,10 @@ import { RenderGraph } from "../src/graphics/RenderGraph/RenderGraph.js";
 
 test("RenderGraph rejects a pass that depends on itself", () => {
   const graph = new RenderGraph();
-  graph.addPass("self", { after: ["self"] });
-  assert.throws(() => graph.compile(), /cannot depend on itself/);
+  assert.throws(
+    () => graph.addPass("self", { after: ["self"] }),
+    /cannot depend on itself/
+  );
 });
 
 test("RenderGraph requires dependency and resource declarations to be arrays", () => {
