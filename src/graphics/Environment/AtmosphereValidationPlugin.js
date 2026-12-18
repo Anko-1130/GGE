@@ -1,4 +1,5 @@
 import { AtmosphereTransmittanceLUT } from "./AtmosphereTransmittanceLUT.js";
+import { AtmosphereSkyViewLUT } from "./AtmosphereSkyViewLUT.js";
 
 function halfToFloat(value) {
   const sign = (value & 0x8000) ? -1 : 1;
@@ -14,6 +15,7 @@ export class AtmosphereValidationPlugin {
     this.name = "physical-atmosphere-lut-validation";
     this.dependencies = ["wgsl-shader-validation"];
     this.lut = null;
+    this.skyView = null;
   }
 
   async initialize({ engine, device }) {
@@ -42,19 +44,46 @@ export class AtmosphereValidationPlugin {
       throw new Error("Atmosphere LUT produced no transmitted light.");
     }
 
+    this.skyView = new AtmosphereSkyViewLUT(device);
+    const skyTexture = await this.skyView.generate(texture, 48, 24);
+    const skySamples = await this.skyView.readback();
+    let positiveSkyPixels = 0;
+    for (let pixel = 0; pixel < 48 * 24; pixel += 1) {
+      const offset = pixel * 4;
+      if (skySamples[offset + 3] !== 0x3c00) {
+        throw new Error("Sky view LUT alpha channel did not preserve its opaque sentinel.");
+      }
+      const channels = [
+        halfToFloat(skySamples[offset]),
+        halfToFloat(skySamples[offset + 1]),
+        halfToFloat(skySamples[offset + 2])
+      ];
+      if (channels.some((value) => !Number.isFinite(value) || value < 0)) {
+        throw new Error("Sky view LUT produced invalid radiance.");
+      }
+      if (channels.some((value) => value > 1e-6)) positiveSkyPixels += 1;
+    }
+    if (positiveSkyPixels === 0) throw new Error("Sky view LUT produced no sky radiance.");
+
     engine.atmosphereTransmittanceLUT = texture;
+    engine.atmosphereSkyViewLUT = skyTexture;
     engine.atmosphereValidation = Object.freeze({
       passed: true,
-      width: 64,
-      height: 16,
-      channelsChecked: samples.length,
-      transmittedChannels: nonZeroTransmission
+      transmittanceWidth: 64,
+      transmittanceHeight: 16,
+      skyWidth: 48,
+      skyHeight: 24,
+      transmittedChannels: nonZeroTransmission,
+      positiveSkyPixels
     });
   }
 
   dispose({ engine }) {
+    this.skyView?.dispose();
+    this.skyView = null;
     this.lut?.dispose();
     this.lut = null;
+    engine.atmosphereSkyViewLUT = null;
     engine.atmosphereTransmittanceLUT = null;
     engine.atmosphereValidation = null;
   }
