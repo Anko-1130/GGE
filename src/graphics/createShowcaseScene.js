@@ -54,7 +54,7 @@ function disposeSceneResources(scene) {
   for (const material of materials) material.dispose();
 }
 
-export function createShowcaseScene(renderer) {
+export function createShowcaseScene(renderer, skyBackgroundTexture = null) {
   if (!renderer?.hasInitialized?.()) throw new Error("Create the showcase only after the WebGPU renderer has initialized.");
 
   const roomEnvironment = new RoomEnvironment();
@@ -67,7 +67,7 @@ export function createShowcaseScene(renderer) {
   }
 
   const scene = new Scene();
-  scene.background = new Color("#080b11");
+  scene.background = skyBackgroundTexture || new Color("#080b11");
   scene.environment = environmentTarget.texture;
   scene.environmentIntensity = 0.9;
   const camera = new PerspectiveCamera(48, 1, 0.05, 500);

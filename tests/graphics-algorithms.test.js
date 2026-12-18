@@ -344,3 +344,28 @@ test("atmosphere model rejects physically invalid scale heights and scattering",
   assert.throws(() => createAtmosphereModel({ rayleighScaleHeight: 0 }), /invalid/);
   assert.throws(() => createAtmosphereModel({ rayleighScattering: [-1, 0, 0] }), /non-negative/);
 });
+
+import { createSkyViewParameters } from "../src/graphics/Environment/SkyViewConfig.js";
+
+test("sky view parameters normalize the sun direction and bound integration work", () => {
+  const config = createSkyViewParameters({ sunDirection: [0, 3, 4], integrationSteps: 96 });
+  assert.deepEqual(config.sunDirection, [0, 0.6, 0.8]);
+  assert.equal(config.integrationSteps, 96);
+  assert.throws(() => createSkyViewParameters({ sunDirection: [0, 0, 0] }), /cannot be zero/);
+  assert.throws(() => createSkyViewParameters({ integrationSteps: 300 }), /integrationSteps/);
+});
+
+import { getSkyViewDirectionFromEquirectangularUV } from "../src/graphics/Environment/SkyViewConfig.js";
+
+test("equirectangular sky-view directions cover zenith, horizon and nadir", () => {
+  const zenith = getSkyViewDirectionFromEquirectangularUV(0.5, 0);
+  const horizon = getSkyViewDirectionFromEquirectangularUV(0.5, 0.5);
+  const nadir = getSkyViewDirectionFromEquirectangularUV(0.5, 1);
+  assert.ok(Math.abs(zenith[1] - 1) < 1e-12);
+  assert.ok(Math.abs(horizon[1]) < 1e-12);
+  assert.ok(Math.abs(nadir[1] + 1) < 1e-12);
+  const seamA = getSkyViewDirectionFromEquirectangularUV(0, 0.5);
+  const seamB = getSkyViewDirectionFromEquirectangularUV(1, 0.5);
+  seamA.forEach((value, index) => assert.ok(Math.abs(value - seamB[index]) < 1e-12));
+  assert.throws(() => getSkyViewDirectionFromEquirectangularUV(0.5, 1.1), /UV coordinates/);
+});

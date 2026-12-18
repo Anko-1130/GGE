@@ -29,7 +29,7 @@ async function boot() {
     editor.setStatus("REQUESTING WEBGPU");
     await engine.initialize();
 
-    showcase = createShowcaseScene(engine.renderer);
+    showcase = createShowcaseScene(engine.renderer, engine.atmosphereBackgroundTexture);
     engine.setScene(showcase.scene, showcase.camera);
     engine.setControls(showcase.controlsFactory(engine.renderer.domElement));
 
