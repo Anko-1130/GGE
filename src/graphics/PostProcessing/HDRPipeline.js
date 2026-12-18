@@ -5,15 +5,16 @@ import { createHDRPipelineConfig } from "./HDRPipelineConfig.js";
 import { createACES2OutputNode } from "../Color/ACES2OutputNode.js";
 
 const smoothHDRHighPass = Fn(({ input, threshold, smoothWidth }) => {
-  // A soft-knee threshold avoids a hard halo boundary while retaining a
-  // predictable scene-linear threshold in the pre-exposed HDR buffer.
   const sceneLuminance = max(luminance(input.rgb), float(0));
   const knee = max(smoothWidth, float(1e-4));
   const soft = clamp(sceneLuminance.sub(threshold).add(knee), float(0), knee.mul(2));
   const softContribution = soft.mul(soft).div(knee.mul(4));
   const hardContribution = max(sceneLuminance.sub(threshold), float(0));
-  const contribution = max(hardContribution, softContribution)
-    .div(max(sceneLuminance, float(1e-6)));
+  const contribution = clamp(
+    max(hardContribution, softContribution).div(max(sceneLuminance, float(1e-6))),
+    float(0),
+    float(1)
+  );
   return vec4(input.rgb.mul(contribution), float(0));
 });
 
@@ -64,7 +65,6 @@ export class HDRPipeline {
       this.bloomPass.highPassFn = smoothHDRHighPass;
       this.bloomPass.smoothWidth.value = this.config.bloom.smoothWidth;
       this.bloomPass.setResolutionScale(this.config.bloom.resolutionScale);
-      // Bloom is additive RGB radiance, not alpha. Preserve scene coverage.
       outputNode = vec4(sceneColor.rgb.add(this.bloomPass.rgb), sceneColor.a);
     }
 
