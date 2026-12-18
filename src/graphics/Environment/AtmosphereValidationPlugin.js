@@ -181,15 +181,16 @@ export class AtmosphereValidationPlugin {
   #updateLighting() {
     const engine = this.engine;
     if (!engine?.atmosphereLighting || !this.skyView) return false;
-    const { sunDirection } = this.skyView.options;
+    const { sunDirection, solarIrradiance } = this.skyView.options;
     const elevation = sunDirection[1];
+    const solarScale = solarIrradiance / 20;
     const day = smoothstep(-0.12, 0.1, elevation);
     const night = 1 - smoothstep(-0.2, -0.04, elevation);
     const solarColor = new Color(0xff8754)
       .lerp(new Color(0xffe8c9), smoothstep(-0.08, 0.25, elevation));
     engine.atmosphereLighting.setSunDirection(
       sunDirection,
-      3.6 * day,
+      3.6 * day * solarScale,
       solarColor,
       0.025 * night
     );
