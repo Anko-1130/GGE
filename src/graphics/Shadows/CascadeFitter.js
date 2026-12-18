@@ -87,18 +87,21 @@ export function fitDirectionalCascade(camera, lightDirection, splitNear, splitFa
 
   let minimumZ = Infinity;
   let maximumZ = -Infinity;
+  let requiredExtent = radius;
   for (const corner of corners) {
     const lightSpace = corner.clone().applyMatrix4(lightView);
     minimumZ = Math.min(minimumZ, lightSpace.z);
     maximumZ = Math.max(maximumZ, lightSpace.z);
+    requiredExtent = Math.max(requiredExtent, Math.abs(lightSpace.x), Math.abs(lightSpace.y));
   }
+  const fittedExtent = Math.ceil((requiredExtent + worldUnitsPerTexel * 0.5) * 16) / 16;
 
   const near = Math.max(0.01, -maximumZ - depthPadding);
   const far = Math.max(near + 0.01, -minimumZ + depthPadding);
   const coordinateSystem = camera.coordinateSystem ?? WebGPUCoordinateSystem;
   const reversedDepth = camera.reversedDepth === true;
   const lightProjection = new Matrix4().makeOrthographic(
-    -extent, extent, extent, -extent, near, far,
+    -fittedExtent, fittedExtent, fittedExtent, -fittedExtent, near, far,
     coordinateSystem, reversedDepth
   );
   const lightViewProjection = new Matrix4().multiplyMatrices(lightProjection, lightView);
@@ -108,6 +111,7 @@ export function fitDirectionalCascade(camera, lightDirection, splitNear, splitFa
     splitFar,
     resolution,
     radius,
+    extent: fittedExtent,
     worldUnitsPerTexel,
     snappedCenter: Object.freeze([snappedX, snappedY]),
     near,

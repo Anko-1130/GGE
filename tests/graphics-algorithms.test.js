@@ -241,7 +241,7 @@ test("cascade fitter encloses camera split corners and builds finite light matri
   for (const corner of cascade.corners) {
     const light = corner.clone().applyMatrix4(cascade.lightViewProjectionMatrix);
     assert.ok(Math.abs(light.x) <= 1.001);
-    assert.ok(Math.abs(light.y) <= 1.001);
+    assert.ok(Math.abs(light.y) <= 1.001, `cascade y out of bounds: ${light.y}; extent=${cascade.extent}; texel=${cascade.worldUnitsPerTexel}`);
     assert.ok(light.z >= -0.001 && light.z <= 1.001);
   }
 });
