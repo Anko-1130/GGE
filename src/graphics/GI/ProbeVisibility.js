@@ -28,7 +28,7 @@ export function evaluateProbeVisibility({
     throw new RangeError("Light leak reduction must be in [0, 1).");
   }
   if (meanSquaredDistance + 1e-6 < meanDistance * meanDistance) {
-    throw new RangeError("Second distance moment cannot be smaller than meanDistance squared.");
+    throw new RangeError("second distance moment cannot be smaller than meanDistance squared.");
   }
 
   const biasedDistance = Math.max(0, distance - bias);
