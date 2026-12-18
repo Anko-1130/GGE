@@ -15,6 +15,7 @@ import {
   classifyDDGIProbe,
   computeDDGIRelocation,
   createDDGIUpdatePlan,
+  fillDDGIEnvironmentMisses,
   DDGI_PROBE_CLASS
 } from "../src/graphics/GI/DDGIUpdate.js";
 
@@ -204,4 +205,25 @@ test("DDGI atlas applies fractional confidence to SH before renormalized filteri
     volume.validity[0] = 1.1;
     packDDGIProbeAtlas(volume);
   }, /validity weights outside/);
+});
+
+
+test("DDGI atmosphere integration fills only explicitly marked environment misses", () => {
+  const observations = new Float32Array([
+    0, 1, 0, 0.4, 1, 2, 3, 1,
+    1, 0, 0, 0, 0, 0, 0, 0
+  ]);
+  const prepared = fillDDGIEnvironmentMisses(
+    observations,
+    new Uint8Array([0, 1]),
+    (direction) => {
+      assert.deepEqual(direction, [1, 0, 0]);
+      return [4, 5, 6];
+    }
+  );
+  assert.deepEqual([...prepared.slice(0, 8)], [...observations.slice(0, 8)]);
+  assert.deepEqual([...prepared.slice(8, 16)], [1, 0, 0, 1, 4, 5, 6, 1]);
+  assert.deepEqual([...observations.slice(8, 16)], [1, 0, 0, 0, 0, 0, 0, 0]);
+  assert.throws(() => fillDDGIEnvironmentMisses(observations, [0, 2], () => [1, 1, 1]), /flags/);
+  assert.throws(() => fillDDGIEnvironmentMisses(observations, [0, 1], () => [-1, 0, 0]), /non-negative/);
 });
