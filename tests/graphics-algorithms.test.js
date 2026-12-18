@@ -414,3 +414,23 @@ test("terrain tile geometry rejects invalid dimensions and non-finite heights", 
   assert.throws(() => createTerrainTileGeometry(tile, { heightAt: () => Number.NaN }), /non-finite/);
   assert.throws(() => createTerrainTileGeometry(tile, { skirtDepth: 0 }), /skirtDepth/);
 });
+
+import { calculateSolarDirection, createSkyViewParameters } from "../src/graphics/Environment/SkyViewConfig.js";
+
+test("solar ephemeris returns normalized day-night directions in east-up-north coordinates", () => {
+  const noon = calculateSolarDirection(12, 35.68, 172);
+  const midnight = calculateSolarDirection(0, 35.68, 172);
+  const morning = calculateSolarDirection(6, 35.68, 172);
+  assert.ok(Math.abs(Math.hypot(...noon) - 1) < 1e-12);
+  assert.ok(noon[1] > 0.9);
+  assert.ok(midnight[1] < -0.2);
+  assert.ok(morning[0] > 0.9);
+  assert.ok(Math.abs(Math.hypot(...midnight) - 1) < 1e-12);
+  assert.throws(() => calculateSolarDirection(24), /Time of day/);
+  assert.throws(() => calculateSolarDirection(12, 100), /Latitude/);
+});
+
+test("sky view parameters validate physical ground albedo", () => {
+  assert.equal(createSkyViewParameters({ groundAlbedo: 0.25 }).groundAlbedo, 0.25);
+  assert.throws(() => createSkyViewParameters({ groundAlbedo: 1.1 }), /Ground albedo/);
+});
