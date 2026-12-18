@@ -52,18 +52,13 @@ export class World {
     if (!types.length) return [];
     const stores = types.map((type) => this.components.get(type));
     if (stores.some((store) => !store)) return [];
-    const ordered = [...stores].sort((a, b) => a.size - b.size);
-    const [smallest, ...rest] = ordered;
+
+    const smallest = stores.reduce((candidate, store) => store.size < candidate.size ? store : candidate);
     const matches = [];
-    for (const [id, first] of smallest) {
-      const components = [first];
-      let found = true;
-      for (const store of rest) {
-        const component = store.get(id);
-        if (component === undefined) { found = false; break; }
-        components.push(component);
-      }
-      if (found) matches.push([this.entities.get(id), ...components]);
+    for (const id of smallest.keys()) {
+      if (!stores.every((store) => store.has(id))) continue;
+      const entity = this.entities.get(id);
+      matches.push([entity, ...stores.map((store) => store.get(id))]);
     }
     return matches;
   }

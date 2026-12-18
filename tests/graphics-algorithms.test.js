@@ -96,3 +96,15 @@ test("clustered light grid maps screen/depth coordinates to stable indices", () 
   assert.ok(nearDepth <= 100 && farDepth >= 100);
   assert.deepEqual(grid.getScreenBounds(x, y), [x * 16, y * 16, 1920, 1080]);
 });
+
+import { packLightClusterBounds } from "../src/graphics/Lighting/LightClusterBounds.js";
+
+test("light cluster bounds pack into aligned eight-word GPU records", () => {
+  const packed = packLightClusterBounds([
+    { min: [0, 1, 2], max: [3, 4, 5] },
+    { min: [1, 0, 0], max: [1, 0, 0] }
+  ], [4, 5, 6]);
+  assert.equal(packed.length, 16);
+  assert.deepEqual([...packed.slice(0, 8)], [0, 1, 2, 0, 3, 4, 5, 0]);
+  assert.throws(() => packLightClusterBounds([{ min: [0, 0, 0], max: [4, 0, 0] }], [4, 4, 4]), /outside/);
+});

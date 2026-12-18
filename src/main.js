@@ -4,6 +4,7 @@ import { createEditor } from "./editor/createEditor.js";
 import { createShowcaseScene } from "./graphics/createShowcaseScene.js";
 import { AnimationSystem } from "./core/ECS/AnimationSystem.js";
 import { VisibilityCullingPlugin } from "./graphics/WebGPU/VisibilityCullingPlugin.js";
+import { ClusteredLightingValidationPlugin } from "./graphics/WebGPU/ClusteredLightingValidationPlugin.js";
 
 const root = document.querySelector("#root");
 if (!root) throw new Error("GGE bootstrap failed: #root was not found.");
@@ -17,6 +18,7 @@ const engine = new Engine({
   onFrame: editor.updateMetrics
 });
 engine.plugins.register(new VisibilityCullingPlugin());
+engine.plugins.register(new ClusteredLightingValidationPlugin());
 
 async function boot() {
   try {
@@ -36,7 +38,7 @@ async function boot() {
       update: (world, deltaTime) => AnimationSystem.update(world, deltaTime)
     });
 
-    editor.setCapabilities(engine.capabilities, engine.gpuComputeValidation);
+    editor.setCapabilities(engine.capabilities, engine.gpuComputeValidation, engine.clusteredLightingValidation);
     editor.setStatus("WEBGPU READY");
     engine.start();
   } catch (error) {
