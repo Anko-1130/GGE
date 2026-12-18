@@ -6,9 +6,9 @@
 - WGSL is used for custom GPU work; TSL integrates custom nodes with Three.js.
 - Render passes declare resource reads/writes; transient resources receive lifetime plans.
 - The main view uses Three.js `RenderPipeline`: linear HDR scene rendering, selective HDR bloom composition, then the Academy ACES 2 Output Transform and one target BT.1886/PQ display encoding.
-- Bloom uses a per-material MRT intensity mask. Ordinary bright surfaces do not bloom unless a material explicitly opts in. Highlight extraction uses a smooth threshold transition, and the bloom pyramid renders at a configurable fraction of display resolution.
-- Bloom must remain before tone mapping; do not apply a second tone-map or sRGB conversion in an HDR effect.
+- Bloom uses a per-material MRT intensity mask. Ordinary bright surfaces do not bloom unless a material explicitly opts in. Highlight extraction uses a scene-linear soft-knee threshold, avoiding a hard halo boundary. Bloom contributes RGB radiance only; scene alpha is preserved.
 - The renderer uses `NoToneMapping` and `LinearSRGBColorSpace`; `HDRPipeline` owns exposure, ACES 2 tone/chroma/gamut compression, target peak clamp, and final BT.1886/PQ encoding. Do not add another tone map or transfer conversion after this stage.
+- Environment radiance remains linear through PMREM preprocessing. A single scene-level environment multiplier controls IBL energy; per-material `envMapIntensity` stays at 1 unless a deliberate material-specific override is required.
 - Atmosphere radiance is generated into a linear `rgba16float` sky-view LUT at 1024x512 with 64 integration steps.
 - The atmosphere sky is converted into a PMREM-prefiltered environment map for physically based specular IBL. Its equirectangular radiance is also projected to SH9 for diffuse-GI consumers through `engine.atmosphereDiffuseSH9`.
 - SH9 projection uses exact latitudinal texel solid angles and an allocation-free CPU accumulation loop to reduce initialization-time garbage collection.
