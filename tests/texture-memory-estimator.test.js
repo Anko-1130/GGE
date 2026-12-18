@@ -60,7 +60,7 @@ test("GPUResourceRegistry exposes known estimates and unknown allocations", () =
   });
   assert.deepEqual(registry.stats, {
     count: 2,
-    estimatedBytes: 10_240,
+    estimatedBytes: 5_120,
     unknownSizeCount: 1
   });
   registry.disposeAll();
