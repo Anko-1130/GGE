@@ -35,6 +35,17 @@ export class Engine {
     this.renderGraph = null;
     this.hdrPipeline = null;
     this.ddgiMaterialBridge = new DDGIMaterialBridge();
+    this.ddgiMaterialBridge.onActivationChanged = () => {
+      const materials = new Set();
+      this.scene?.traverse((object) => {
+        if (Array.isArray(object.material)) {
+          object.material.forEach((material) => materials.add(material));
+        } else if (object.material) {
+          materials.add(object.material);
+        }
+      });
+      for (const material of materials) material.needsUpdate = true;
+    };
     this.ddgiUpdatePasses = new Set();
     this.resizeObserver = null;
     this.frameHandle = 0;
@@ -123,6 +134,10 @@ export class Engine {
 
   updateDDGIFromGPUReadback(grid, readback, options = {}) {
     return this.ddgiMaterialBridge.updateFromGPUReadback(grid, readback, options);
+  }
+
+  clearDDGIProbeVolume() {
+    return this.ddgiMaterialBridge.clearProbeVolume();
   }
 
   async createDDGIUpdatePass(options = {}) {
