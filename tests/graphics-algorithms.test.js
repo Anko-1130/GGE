@@ -136,3 +136,42 @@ test("probe volume ignores invalid probes and returns black without valid contri
   assert.equal(volume.sampleCoefficients([0, 0, 0]), null);
   assert.deepEqual(volume.sampleIrradiance([0, 0, 0], [0, 1, 0]), [0, 0, 0]);
 });
+
+import { PerspectiveCamera } from "three";
+import { ClusteredLightGrid } from "../src/graphics/Lighting/ClusteredLightGrid.js";
+import { buildLightClusterBounds, projectViewSpaceSphereToClusters } from "../src/graphics/Lighting/LightClusterBounds.js";
+
+test("view-space light spheres project into conservative cluster bounds", () => {
+  const camera = new PerspectiveCamera(90, 16 / 9, 0.1, 100);
+  camera.updateProjectionMatrix();
+  const grid = new ClusteredLightGrid({ width: 1600, height: 900, tileSize: 100, depthSlices: 12, near: 0.1, far: 100 });
+  const center = projectViewSpaceSphereToClusters([0, 0, -10], 1, camera, grid);
+  assert.ok(center);
+  assert.ok(center.min[0] <= 8 && center.max[0] >= 7);
+  assert.ok(center.min[1] <= 4 && center.max[1] >= 4);
+  assert.ok(center.min[2] <= center.max[2]);
+});
+
+test("light cluster projection handles near-plane overlap and rejects off-screen lights", () => {
+  const camera = new PerspectiveCamera(70, 1, 0.1, 100);
+  camera.updateProjectionMatrix();
+  const grid = new ClusteredLightGrid({ width: 512, height: 512, tileSize: 64, depthSlices: 16, near: 0.1, far: 100 });
+  const nearOverlap = projectViewSpaceSphereToClusters([0, 0, -0.12], 0.08, camera, grid);
+  assert.deepEqual(nearOverlap.min.slice(0, 2), [0, 0]);
+  assert.deepEqual(nearOverlap.max.slice(0, 2), [7, 7]);
+  assert.equal(projectViewSpaceSphereToClusters([100, 0, -10], 0.25, camera, grid), null);
+  assert.equal(projectViewSpaceSphereToClusters([0, 0, 10], 0.1, camera, grid), null);
+});
+
+test("light bound builder keeps source light indices after screen culling", () => {
+  const camera = new PerspectiveCamera(60, 1, 0.1, 100);
+  camera.updateProjectionMatrix();
+  const grid = new ClusteredLightGrid({ width: 640, height: 640, tileSize: 80, depthSlices: 8, near: 0.1, far: 100 });
+  const built = buildLightClusterBounds([
+    { position: [0, 0, -5], radius: 1 },
+    { position: [500, 0, -5], radius: 1 }
+  ], camera, grid);
+  assert.equal(built.count, 1);
+  assert.deepEqual([...built.sourceIndices], [0]);
+  assert.equal(built.bounds.length, 8);
+});

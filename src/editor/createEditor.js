@@ -55,7 +55,7 @@ export function createEditor(root) {
     setCapabilities(capabilities, computeValidation = null, clusteredValidation = null) {
       const info = capabilities.adapterInfo;
       const adapterName = info?.description || info?.device || "WEBGPU ADAPTER ACTIVE";
-      const gpuComputeStatus = computeValidation?.passed && clusteredValidation?.passed ? "GPU CULL + LIGHT BIN VERIFIED" : computeValidation?.passed ? "GPU CULL VERIFIED" : "";
+      const gpuComputeStatus = computeValidation?.passed && clusteredValidation?.passed ? "GPU CULL + CLUSTER LIGHT + SH9 GI VERIFIED" : computeValidation?.passed ? "GPU CULL VERIFIED" : "";
       adapterLabel.textContent = gpuComputeStatus ? `${adapterName} / ${gpuComputeStatus}` : adapterName;
       gpuLabel.textContent = `WEBGPU / THREE r${capabilities.threeRevision} / ${capabilities.canvasFormat}`;
     },
