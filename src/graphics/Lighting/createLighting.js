@@ -100,7 +100,12 @@ export function createLighting(scene, {
     if (nextColor !== null) key.color.set(nextColor);
     moon.position.set(...normalized).multiplyScalar(-80);
     moon.intensity = moonIntensity;
-    csm.updateFrustums();
+    // CSMShadowNode allocates its main frustum lazily during shader setup.
+    // Before that point, the updated light direction is used by the initial fit.
+    if (csm.mainFrustum) {
+      camera.updateProjectionMatrix();
+      csm.updateFrustums();
+    }
     return Object.freeze([...normalized]);
   }
 
