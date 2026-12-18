@@ -1,4 +1,5 @@
 import { evaluateSH9Basis } from "./SphericalHarmonics9.js";
+import { evaluateProbeVisibility, probeToPointVector } from "./ProbeVisibility.js";
 
 const IRRADIANCE_CONVOLUTION = Object.freeze([Math.PI, 2 * Math.PI / 3, Math.PI / 4]);
 
@@ -50,9 +51,17 @@ export class ProbeVolume {
     return index;
   }
 
-  sampleCoefficients(position) {
+  sampleCoefficients(position, {
+    visibilitySampler = null,
+    visibilityBias = 0.02,
+    minimumVariance = 1e-4,
+    lightLeakReduction = 0.2
+  } = {}) {
     if (!Array.isArray(position) || position.length !== 3 || position.some((value) => !Number.isFinite(value))) {
       throw new TypeError("Probe sampling position must be a finite vec3.");
+    }
+    if (visibilitySampler !== null && typeof visibilitySampler !== "function") {
+      throw new TypeError("Probe visibility sampler must be a function.");
     }
     const coordinate = position.map((value, axis) => {
       const gridCoordinate = (value - this.grid.origin[axis]) / this.grid.spacing;
@@ -74,7 +83,22 @@ export class ProbeVolume {
             (yCorner ? fraction[1] : 1 - fraction[1]) *
             (zCorner ? fraction[2] : 1 - fraction[2]);
           const index = this.grid.getIndex(x, y, z);
-          const weight = trilinear * this.validity[index];
+          let visibility = 1;
+          if (visibilitySampler) {
+            const probePosition = this.grid.getPosition(x, y, z);
+            const ray = probeToPointVector(probePosition, position);
+            const moments = visibilitySampler(index, ray.direction);
+            if (!moments) continue;
+            visibility = evaluateProbeVisibility({
+              distance: ray.distance,
+              meanDistance: moments.meanDistance,
+              meanSquaredDistance: moments.meanSquaredDistance,
+              bias: visibilityBias,
+              minimumVariance,
+              lightLeakReduction
+            });
+          }
+          const weight = trilinear * this.validity[index] * visibility;
           if (weight <= 0) continue;
           totalWeight += weight;
           const offset = index * 27;
@@ -90,8 +114,8 @@ export class ProbeVolume {
     return blended;
   }
 
-  sampleIrradiance(position, normal) {
-    const coefficients = this.sampleCoefficients(position);
+  sampleIrradiance(position, normal, options = {}) {
+    const coefficients = this.sampleCoefficients(position, options);
     return coefficients ? evaluateSH9Irradiance(coefficients, normal) : [0, 0, 0];
   }
 
