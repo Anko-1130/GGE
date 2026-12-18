@@ -21,7 +21,7 @@ struct OutputParams {
   displayRgbFromLimitRgb: mat3x3<f32>,
   peakNits: f32,
   paperWhiteNits: f32, // reserved for UI/reference-white policy; ACES display encoding is 100-nit referenced
-  transfer: u32, // 0=sRGB, 1=ST2084 PQ
+  transfer: u32, // 0=BT.1886 gamma 2.4, 1=ST2084 PQ
   scaleWhite: u32, // reserved; Academy ODT has no post-transform white multiplier
   width: u32,
   height: u32,
