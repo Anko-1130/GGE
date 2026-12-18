@@ -1,15 +1,6 @@
 import {
-  Color,
-  IcosahedronGeometry,
-  Mesh,
-  MeshPhysicalMaterial,
-  MeshStandardMaterial,
-  PerspectiveCamera,
-  PlaneGeometry,
-  PMREMGenerator,
-  Scene,
-  SphereGeometry,
-  TorusKnotGeometry
+  Color, IcosahedronGeometry, Mesh, MeshPhysicalMaterial, MeshStandardMaterial,
+  PerspectiveCamera, PlaneGeometry, PMREMGenerator, Scene, SphereGeometry, TorusKnotGeometry
 } from "three/webgpu";
 import { float, mrt } from "three/tsl";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -28,9 +19,34 @@ function disposeSceneResources(scene) {
   for (const material of materials) material.dispose();
 }
 
-export function createShowcaseScene(renderer, skyBackgroundTexture = null) {
-  if (!renderer?.hasInitialized?.()) throw new Error("Create the showcase only after the WebGPU renderer has initialized.");
+function validateShowcaseOptions(options) {
+  const {
+    environmentIntensity = 1.15, roomEnvironmentSize = 512,
+    sunIntensity = 3.6, shadowResolution = 4096, shadowExtent = 24
+  } = options;
+  if (!Number.isFinite(environmentIntensity) || environmentIntensity < 0 || environmentIntensity > 16) {
+    throw new RangeError("Environment intensity must be finite and in [0, 16].");
+  }
+  if (!Number.isInteger(roomEnvironmentSize) || roomEnvironmentSize < 64 || roomEnvironmentSize > 2048 ||
+      (roomEnvironmentSize & (roomEnvironmentSize - 1)) !== 0) {
+    throw new RangeError("Room environment PMREM size must be a power of two in [64, 2048].");
+  }
+  if (!Number.isFinite(sunIntensity) || sunIntensity < 0 || sunIntensity > 100) {
+    throw new RangeError("Sun intensity must be finite and in [0, 100].");
+  }
+  if (!Number.isInteger(shadowResolution) || shadowResolution < 256 ||
+      (shadowResolution & (shadowResolution - 1)) !== 0) {
+    throw new RangeError("Shadow resolution must be a power of two of at least 256.");
+  }
+  if (!Number.isFinite(shadowExtent) || shadowExtent <= 0) {
+    throw new RangeError("Shadow extent must be positive.");
+  }
+  return { environmentIntensity, roomEnvironmentSize, sunIntensity, shadowResolution, shadowExtent };
+}
 
+export function createShowcaseScene(renderer, skyBackgroundTexture = null, options = {}) {
+  if (!renderer?.hasInitialized?.()) throw new Error("Create the showcase only after the WebGPU renderer has initialized.");
+  const quality = validateShowcaseOptions(options);
   const pmremGenerator = new PMREMGenerator(renderer);
   let roomEnvironment = null;
   let environmentTarget;
@@ -40,7 +56,9 @@ export function createShowcaseScene(renderer, skyBackgroundTexture = null) {
       environmentTarget = pmremGenerator.fromEquirectangular(skyBackgroundTexture);
     } else {
       roomEnvironment = new RoomEnvironment();
-      environmentTarget = pmremGenerator.fromScene(roomEnvironment, 0.04, 0.1, 100, { size: 512 });
+      environmentTarget = pmremGenerator.fromScene(
+        roomEnvironment, 0.04, 0.1, 100, { size: quality.roomEnvironmentSize }
+      );
     }
   } finally {
     pmremGenerator.dispose();
@@ -49,11 +67,14 @@ export function createShowcaseScene(renderer, skyBackgroundTexture = null) {
   const scene = new Scene();
   scene.background = skyBackgroundTexture || new Color("#080b11");
   scene.environment = environmentTarget.texture;
-  scene.environmentIntensity = 1.15;
+  // Keep global environment energy in one place; do not multiply it again
+  // with arbitrary per-material envMapIntensity values.
+  scene.environmentIntensity = quality.environmentIntensity;
   scene.userData.ggeLighting = Object.freeze({
     model: "metallic-roughness PBR",
-    environment: "PMREM-prefiltered linear radiance",
-    diffuseProbe: "atmosphere SH9",
+    environment: "linear radiance, PMREM-prefiltered specular and diffuse IBL",
+    environmentEnergy: "single scene-level multiplier; material envMapIntensity = 1",
+    diffuseProbe: "atmosphere SH9 available for probe/GI consumers",
     specularPrefilter: "PMREM",
     bloom: "selective per-material HDR emission mask"
   });
@@ -61,7 +82,11 @@ export function createShowcaseScene(renderer, skyBackgroundTexture = null) {
   const camera = new PerspectiveCamera(48, 1, 0.05, 500);
   camera.position.set(8.4, 5.8, 10.8);
   camera.lookAt(0, 1, 0);
-  createLighting(scene, { intensity: 3.6, shadowResolution: 4096, shadowExtent: 24 });
+  createLighting(scene, {
+    intensity: quality.sunIntensity,
+    shadowResolution: quality.shadowResolution,
+    shadowExtent: quality.shadowExtent
+  });
 
   const floor = new Mesh(
     new PlaneGeometry(200, 200),
@@ -73,17 +98,11 @@ export function createShowcaseScene(renderer, skyBackgroundTexture = null) {
   scene.add(floor);
 
   const heroMaterial = new MeshPhysicalMaterial({
-    color: new Color("#93aee8"),
-    metalness: 0.72,
-    roughness: 0.2,
-    clearcoat: 0.8,
-    clearcoatRoughness: 0.12,
-    emissive: new Color("#102c55"),
-    emissiveIntensity: 1.1,
-    envMapIntensity: 1.15
+    color: new Color("#93aee8"), metalness: 0.72, roughness: 0.2,
+    clearcoat: 0.8, clearcoatRoughness: 0.12,
+    emissive: new Color("#102c55"), emissiveIntensity: 1.1, envMapIntensity: 1
   });
   heroMaterial.mrtNode = mrt({ bloomIntensity: float(0.85) });
-
   const animatedObject = new Mesh(new TorusKnotGeometry(1.12, 0.34, 320, 40, 2, 3), heroMaterial);
   animatedObject.name = "Aether Hero Knot";
   animatedObject.position.set(0, 1.15, 0);
@@ -93,7 +112,7 @@ export function createShowcaseScene(renderer, skyBackgroundTexture = null) {
 
   const left = new Mesh(
     new SphereGeometry(0.82, 72, 56),
-    new MeshStandardMaterial({ color: 0xc18b68, metalness: 0.25, roughness: 0.34, envMapIntensity: 1.1 })
+    new MeshStandardMaterial({ color: 0xc18b68, metalness: 0.25, roughness: 0.34, envMapIntensity: 1 })
   );
   left.position.set(-3, 0, -0.5);
   left.castShadow = true;
@@ -104,7 +123,7 @@ export function createShowcaseScene(renderer, skyBackgroundTexture = null) {
     new IcosahedronGeometry(0.92, 5),
     new MeshPhysicalMaterial({
       color: 0x789b9c, metalness: 0.42, roughness: 0.28,
-      transmission: 0.08, thickness: 0.7, envMapIntensity: 1.2
+      transmission: 0.08, thickness: 0.7, envMapIntensity: 1
     })
   );
   right.position.set(3.1, 0.12, -0.35);
