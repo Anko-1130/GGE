@@ -369,3 +369,48 @@ test("equirectangular sky-view directions cover zenith, horizon and nadir", () =
   seamA.forEach((value, index) => assert.ok(Math.abs(value - seamB[index]) < 1e-12));
   assert.throws(() => getSkyViewDirectionFromEquirectangularUV(0.5, 1.1), /UV coordinates/);
 });
+
+import { createTerrainClipmapGroup, createTerrainTileGeometry } from "../src/graphics/Terrain/TerrainTileGeometry.js";
+import { MeshStandardMaterial } from "three";
+
+test("terrain tile geometry creates an upward-facing indexed grid and four skirts", () => {
+  const tile = { x: -16, z: 8, tileSize: 16, resolution: 4, lod: 1 };
+  const geometry = createTerrainTileGeometry(tile, {
+    heightAt: (x, z) => Math.sin(x * 0.1) * Math.cos(z * 0.1),
+    skirtDepth: 2
+  });
+  assert.equal(geometry.userData.terrainTile.surfaceVertexCount, 25);
+  assert.equal(geometry.userData.terrainTile.vertexCount, 65);
+  assert.equal(geometry.userData.terrainTile.triangleCount, 64);
+  assert.equal(geometry.getAttribute("position").count, 65);
+  assert.equal(geometry.index.count, 192);
+  assert.ok(geometry.getAttribute("normal").getY(12) > 0.9);
+  assert.equal(geometry.boundingBox.min.x, -16);
+  assert.equal(geometry.boundingBox.max.x, 0);
+  assert.ok(geometry.boundingBox.min.y < -1.5);
+  geometry.dispose();
+});
+
+test("terrain clipmap group creates named shadow-ready tile meshes", () => {
+  const material = new MeshStandardMaterial();
+  const tiles = [
+    { x: 0, z: 0, tileSize: 8, resolution: 4, lod: 0 },
+    { x: 8, z: 0, tileSize: 16, resolution: 4, lod: 1 }
+  ];
+  const group = createTerrainClipmapGroup(tiles, material, { skirtDepth: 1 });
+  assert.equal(group.children.length, 2);
+  assert.equal(group.userData.tileCount, 2);
+  assert.equal(group.children[0].castShadow, true);
+  assert.equal(group.children[0].receiveShadow, true);
+  assert.match(group.children[1].name, /LOD 1/);
+  group.children.forEach((mesh) => mesh.geometry.dispose());
+  material.dispose();
+});
+
+test("terrain tile geometry rejects invalid dimensions and non-finite heights", () => {
+  const tile = { x: 0, z: 0, tileSize: 8, resolution: 4 };
+  assert.throws(() => createTerrainTileGeometry(tile, { resolution: 1 }), /resolution/);
+  assert.throws(() => createTerrainTileGeometry({ ...tile, tileSize: 0 }), /tileSize/);
+  assert.throws(() => createTerrainTileGeometry(tile, { heightAt: () => Number.NaN }), /non-finite/);
+  assert.throws(() => createTerrainTileGeometry(tile, { skirtDepth: 0 }), /skirtDepth/);
+});
