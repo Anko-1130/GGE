@@ -34,3 +34,13 @@ test("World query preserves the requested component order", () => {
   assert.equal(first.type, "Large");
   assert.equal(second.type, "Small");
 });
+
+test("World query preserves the requested component order", () => {
+  const world = new World();
+  const entity = world.createEntity("ordered");
+  world.addComponent(entity, { type: "Large" });
+  world.addComponent(entity, { type: "Small" });
+  const [, first, second] = world.query("Large", "Small")[0];
+  assert.equal(first.type, "Large");
+  assert.equal(second.type, "Small");
+});
