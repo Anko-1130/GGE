@@ -147,14 +147,23 @@ test("DDGI GPU readback converts vec4 SH records and filters non-active probes",
   sh.set([1, 2, 3, 0], 0);
   sh.set([4, 5, 6, 0], 4);
   const states = new Uint32Array(2 * 8);
+  const stateFloats = new Float32Array(states.buffer);
+  stateFloats[0] = 0.1;
+  stateFloats[1] = -0.2;
+  stateFloats[2] = 0.3;
   states[4] = DDGI_PROBE_CLASS.ACTIVE;
   states[8 + 4] = DDGI_PROBE_CLASS.INACTIVE;
+  const moments = new Float32Array(2 * 18);
+  moments.set([1, 2, 3, 4, 5, 6], 0);
   const volume = createProbeVolumeFromGPUReadback(grid, {
     irradiance: sh.buffer,
+    distanceMoments: moments.buffer,
     probeStates: states.buffer
   });
   assert.deepEqual([...volume.coefficients.slice(0, 6)], [1, 2, 3, 4, 5, 6]);
   assert.deepEqual([...volume.validity], [1, 0]);
+  assert.deepEqual([...volume.relocations.slice(0, 3)], [0.1, -0.2, 0.3]);
+  assert.deepEqual([...volume.visibilityMoments.slice(0, 6)], [1, 2, 3, 4, 5, 6]);
 });
 
 test("DDGI material bridge exposes a scene-lighting context and updates without rebuilding it", () => {
@@ -226,4 +235,34 @@ test("DDGI atmosphere integration fills only explicitly marked environment misse
   assert.deepEqual([...observations.slice(8, 16)], [1, 0, 0, 0, 0, 0, 0, 0]);
   assert.throws(() => fillDDGIEnvironmentMisses(observations, [0, 2], () => [1, 1, 1]), /flags/);
   assert.throws(() => fillDDGIEnvironmentMisses(observations, [0, 1], () => [-1, 0, 0]), /non-negative/);
+});
+
+
+test("DDGI atlas packs SH directional distance moments and relocated probe positions", () => {
+  const grid = new ProbeGrid({ dimensions: [1, 1, 1], origin: [2, 3, 4], spacing: 2 });
+  const volume = new ProbeVolume(grid, {
+    visibilityMoments: new Float32Array(Array.from({ length: 18 }, (_, index) => index - 4)),
+    relocations: new Float32Array([0.25, -0.5, 0.75])
+  });
+  const packed = packDDGIProbeAtlas(volume);
+  assert.equal(packed.momentDepth, 15);
+  assert.equal(packed.hasVisibilityMoments, true);
+  assert.deepEqual(
+    [...packed.relocationsData.slice(0, 4)].map(halfFloatToFloat),
+    [0.25, -0.5, 0.75, 1]
+  );
+  assert.deepEqual(
+    [...packed.momentsData.slice(4, 8)].map(halfFloatToFloat),
+    [-4, -3, -2, -1]
+  );
+});
+
+test("DDGI CPU volume evaluates SH directional moments from GPU readback", () => {
+  const grid = new ProbeGrid({ dimensions: [1, 1, 1] });
+  const moments = new Float32Array(18);
+  moments[0] = 1 / 0.2820947918;
+  moments[1] = 1 / 0.2820947918;
+  const volume = new ProbeVolume(grid, { visibilityMoments: moments });
+  const sampled = volume.sampleCoefficients([0, 0, 0]);
+  assert.ok(sampled);
 });
