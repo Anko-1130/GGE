@@ -112,8 +112,8 @@ export function packDDGIProbeAtlas(volume) {
           const coefficientOffset = probeIndex * SH_CHANNEL_COUNT;
           for (let channel = 0; channel < 4; channel += 1) {
             const coefficientChannel = slice * 4 + channel;
-            const value = coefficientChannel < SH_CHANNEL_COUNT && validity[probeIndex] > 0
-              ? coefficients[coefficientOffset + coefficientChannel]
+            const value = coefficientChannel < SH_CHANNEL_COUNT
+              ? coefficients[coefficientOffset + coefficientChannel] * validity[probeIndex]
               : 0;
             data[outputOffset + channel] = float32ToFloat16(value);
           }
