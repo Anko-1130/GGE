@@ -5,6 +5,8 @@ import {
   LinearFilter,
   NoColorSpace,
   RGBAFormat,
+  RedFormat,
+  UnsignedByteType,
   Vector3
 } from "three/webgpu";
 import {
@@ -77,8 +79,8 @@ function validateProbeVolume(volume) {
     throw new RangeError("DDGI ProbeVolume data does not match its grid.");
   }
   if (!volume.coefficients.every(Number.isFinite) ||
-      !volume.validity.every((value) => Number.isFinite(value) && value >= 0)) {
-    throw new RangeError("DDGI ProbeVolume contains invalid coefficient or validity values.");
+      !volume.validity.every((value) => Number.isFinite(value) && value >= 0 && value <= 1)) {
+    throw new RangeError("DDGI ProbeVolume contains invalid coefficients or validity weights outside [0, 1].");
   }
 }
 
@@ -93,8 +95,12 @@ export function packDDGIProbeAtlas(volume) {
   const subvolumeDepth = probeDepth + PADDING_SLICES * 2;
   const depth = PACKED_SH_SLICE_COUNT * subvolumeDepth;
   const data = new Uint16Array(width * height * depth * 4);
+  const validityData = new Uint8Array(volume.grid.count);
   const coefficients = volume.coefficients;
   const validity = volume.validity;
+  for (let probe = 0; probe < validity.length; probe += 1) {
+    validityData[probe] = Math.round(validity[probe] * 255);
+  }
 
   for (let slice = 0; slice < PACKED_SH_SLICE_COUNT; slice += 1) {
     const sliceBase = slice * subvolumeDepth;
@@ -123,7 +129,7 @@ export function packDDGIProbeAtlas(volume) {
     data.set(data.subarray(last, last + width * height * 4), trailingPadding);
   }
 
-  return Object.freeze({ data, width, height, depth, subvolumeDepth });
+  return Object.freeze({ data, validityData, width, height, depth, subvolumeDepth });
 }
 
 function toArrayBuffer(value, name) {
@@ -184,6 +190,18 @@ export class DDGIMaterialBridge {
     this.texture.unpackAlignment = 1;
     this.texture.colorSpace = NoColorSpace;
     this.texture.needsUpdate = true;
+    this.validityTexture = new Data3DTexture(new Uint8Array(2 * 2 * 2), 2, 2, 2);
+    this.validityTexture.format = RedFormat;
+    this.validityTexture.type = UnsignedByteType;
+    this.validityTexture.minFilter = LinearFilter;
+    this.validityTexture.magFilter = LinearFilter;
+    this.validityTexture.wrapS = ClampToEdgeWrapping;
+    this.validityTexture.wrapT = ClampToEdgeWrapping;
+    this.validityTexture.wrapR = ClampToEdgeWrapping;
+    this.validityTexture.generateMipmaps = false;
+    this.validityTexture.unpackAlignment = 1;
+    this.validityTexture.colorSpace = NoColorSpace;
+    this.validityTexture.needsUpdate = true;
 
     this.originUniform = uniform(new Vector3());
     this.resolutionUniform = uniform(new Vector3(2, 2, 2));
@@ -201,6 +219,7 @@ export class DDGIMaterialBridge {
 
   #createIrradianceNode() {
     const textureNode = texture3D(this.texture);
+    const validityNode = texture3D(this.validityTexture);
     const resolution = this.resolutionUniform;
     const uvw = positionWorld.sub(this.originUniform)
       .div(this.spacingUniform)
@@ -237,8 +256,13 @@ export class DDGIMaterialBridge {
       s6.xyz
     ]);
 
+    // Invalid probes are represented by zero SH. Divide by the interpolated
+    // confidence weight so the remaining active probes are renormalized rather
+    // than darkening the result near inactive cells.
+    const activeWeight = validityNode.sample(clampedUVW).r.max(1e-4);
     return getShIrradianceAt(normalWorld, coefficients)
       .max(vec3(0))
+      .div(activeWeight)
       .mul(this.intensityUniform);
   }
 
@@ -256,6 +280,13 @@ export class DDGIMaterialBridge {
       depth: packed.depth
     };
     this.texture.needsUpdate = true;
+    this.validityTexture.image = {
+      data: packed.validityData,
+      width: packed.width,
+      height: packed.height,
+      depth: volume.grid.dimensions[2]
+    };
+    this.validityTexture.needsUpdate = true;
     this.grid = volume.grid;
     this.originUniform.value.set(...volume.grid.origin);
     this.resolutionUniform.value.set(...volume.grid.dimensions);
@@ -284,6 +315,7 @@ export class DDGIMaterialBridge {
   dispose() {
     if (this.disposed) return;
     this.texture.dispose();
+    this.validityTexture.dispose();
     this.disposed = true;
   }
 }
