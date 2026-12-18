@@ -57,11 +57,16 @@ function disposeSceneResources(scene) {
 export function createShowcaseScene(renderer, skyBackgroundTexture = null) {
   if (!renderer?.hasInitialized?.()) throw new Error("Create the showcase only after the WebGPU renderer has initialized.");
 
-  const roomEnvironment = new RoomEnvironment();
   const pmremGenerator = new PMREMGenerator(renderer);
+  let roomEnvironment = null;
   let environmentTarget;
   try {
-    environmentTarget = pmremGenerator.fromScene(roomEnvironment, 0.04, 0.1, 100, { size: 256 });
+    if (skyBackgroundTexture) {
+      environmentTarget = pmremGenerator.fromEquirectangular(skyBackgroundTexture);
+    } else {
+      roomEnvironment = new RoomEnvironment();
+      environmentTarget = pmremGenerator.fromScene(roomEnvironment, 0.04, 0.1, 100, { size: 256 });
+    }
   } finally {
     pmremGenerator.dispose();
   }
@@ -138,9 +143,11 @@ export function createShowcaseScene(renderer, skyBackgroundTexture = null) {
       scene.environment = null;
       environmentTarget.dispose();
       disposeSceneResources(scene);
-      disposeSceneResources(roomEnvironment);
+      if (roomEnvironment) {
+        disposeSceneResources(roomEnvironment);
+        roomEnvironment.clear();
+      }
       scene.clear();
-      roomEnvironment.clear();
     }
   };
 }
