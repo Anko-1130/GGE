@@ -74,3 +74,16 @@ test("RenderGraph resolves a producer declared after its consumer", () => {
   graph.addPass("scene", { writes: ["color"] });
   assert.deepEqual(graph.compile().passes.map((pass) => pass.name), ["scene", "post-process"]);
 });
+
+test("RenderGraph aliases resources by lifetime even when declaration order is reversed", () => {
+  const graph = new RenderGraph();
+  graph.createResource("late", { format: "rgba16float", width: 64, height: 64 });
+  graph.createResource("early", { format: "rgba16float", width: 64, height: 64 });
+  graph.addPass("write-early", { writes: ["early"] });
+  graph.addPass("read-early", { reads: ["early"] });
+  graph.addPass("write-late", { writes: ["late"] });
+  const plan = graph.compile();
+  const early = plan.resources.find((resource) => resource.name === "early");
+  const late = plan.resources.find((resource) => resource.name === "late");
+  assert.equal(early.aliasSlot, late.aliasSlot);
+});
