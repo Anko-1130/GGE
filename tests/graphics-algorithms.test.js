@@ -108,3 +108,31 @@ test("light cluster bounds pack into aligned eight-word GPU records", () => {
   assert.deepEqual([...packed.slice(0, 8)], [0, 1, 2, 0, 3, 4, 5, 0]);
   assert.throws(() => packLightClusterBounds([{ min: [0, 0, 0], max: [4, 0, 0] }], [4, 4, 4]), /outside/);
 });
+
+import { ProbeVolume, evaluateSH9Irradiance } from "../src/graphics/GI/ProbeVolume.js";
+
+test("probe volume trilinearly blends valid SH coefficients", () => {
+  const grid = new ProbeGrid({ origin: [0, 0, 0], spacing: 1, dimensions: [2, 2, 2] });
+  const volume = new ProbeVolume(grid);
+  const low = new Float32Array(27);
+  const high = new Float32Array(27);
+  low[0] = 1;
+  high[0] = 3;
+  volume.setProbe(0, 0, 0, low);
+  volume.setProbe(1, 0, 0, high);
+  const blended = volume.sampleCoefficients([0.5, 0, 0]);
+  assert.ok(Math.abs(blended[0] - 2) < 1e-6);
+  const irradiance = volume.sampleIrradiance([0.5, 0, 0], [0, 1, 0]);
+  assert.ok(irradiance[0] > 0);
+  assert.deepEqual(evaluateSH9Irradiance(new Float32Array(27), [0, 1, 0]), [0, 0, 0]);
+});
+
+test("probe volume ignores invalid probes and returns black without valid contributors", () => {
+  const grid = new ProbeGrid({ dimensions: [2, 1, 1] });
+  const volume = new ProbeVolume(grid);
+  const coefficients = new Float32Array(27);
+  coefficients[0] = 4;
+  volume.setProbe(0, 0, 0, coefficients, 0);
+  assert.equal(volume.sampleCoefficients([0, 0, 0]), null);
+  assert.deepEqual(volume.sampleIrradiance([0, 0, 0], [0, 1, 0]), [0, 0, 0]);
+});
