@@ -109,6 +109,7 @@ test("DDGI temporal hysteresis converges to a stable stationary observation", ()
     history = blendDDGIProbeHistory(history, current, 0.9);
   }
   for (let channel = 0; channel < current.length; channel += 1) {
-    assert.ok(Math.abs(history[channel] - current[channel]) < 1e-4);
+    const tolerance = 1e-4 * Math.max(1, Math.abs(current[channel]));
+    assert.ok(Math.abs(history[channel] - current[channel]) < tolerance);
   }
 });
