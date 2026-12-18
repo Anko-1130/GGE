@@ -1,3 +1,20 @@
+function validatePassNames(values, label, passName) {
+  if (!Array.isArray(values)) {
+    throw new TypeError(`Render pass "${passName}" ${label} must be an array of resource or pass names.`);
+  }
+  const seen = new Set();
+  for (const value of values) {
+    if (typeof value !== "string" || value.trim().length === 0) {
+      throw new TypeError(`Render pass "${passName}" contains an invalid ${label} entry.`);
+    }
+    if (seen.has(value)) {
+      throw new Error(`Render pass "${passName}" contains duplicate ${label} entry "${value}".`);
+    }
+    seen.add(value);
+  }
+  return [...values];
+}
+
 function stableKey(value) {
   if (Array.isArray(value)) return `[${value.map(stableKey).join(",")}]`;
   if (value && typeof value === "object") {
@@ -36,17 +53,25 @@ export class RenderGraph {
 
   addPass(name, { reads = [], writes = [], after = [], execute = () => {} } = {}) {
     this.#assertActive();
-    if (!name || this.passes.some((pass) => pass.name === name)) throw new Error(`Render pass "${name}" is empty or duplicated.`);
+    if (typeof name !== "string" || name.trim().length === 0 || this.passes.some((pass) => pass.name === name)) {
+      throw new Error(`Render pass "${name}" is empty or duplicated.`);
+    }
     if (typeof execute !== "function") throw new TypeError(`Render pass "${name}" requires an execute callback.`);
-    const readSet = new Set(reads);
-    const writeSet = new Set(writes);
+    const normalizedReads = validatePassNames(reads, "reads", name);
+    const normalizedWrites = validatePassNames(writes, "writes", name);
+    const normalizedAfter = validatePassNames(after, "dependencies", name);
+    if (normalizedAfter.includes(name)) {
+      throw new Error(`Render pass "${name}" cannot depend on itself.`);
+    }
+    const readSet = new Set(normalizedReads);
+    const writeSet = new Set(normalizedWrites);
     for (const resource of [...readSet, ...writeSet]) {
       if (!this.resources.has(resource)) throw new Error(`Pass "${name}" references unknown resource "${resource}".`);
     }
     for (const resource of readSet) {
       if (writeSet.has(resource)) throw new Error(`Pass "${name}" reads and writes "${resource}" in one pass; feedback must be modeled explicitly.`);
     }
-    this.passes.push({ name, reads: [...readSet], writes: [...writeSet], after: [...after], execute });
+    this.passes.push({ name, reads: normalizedReads, writes: normalizedWrites, after: normalizedAfter, execute });
     this.compiled = null;
     return this;
   }
