@@ -162,7 +162,7 @@ test("DDGI GPU readback converts vec4 SH records and filters non-active probes",
   });
   assert.deepEqual([...volume.coefficients.slice(0, 6)], [1, 2, 3, 4, 5, 6]);
   assert.deepEqual([...volume.validity], [1, 0]);
-  assert.deepEqual([...volume.relocations.slice(0, 3)], [0.1, -0.2, 0.3]);
+  volume.relocations.slice(0, 3).forEach((value, index) => assert.ok(Math.abs(value - [0.1, -0.2, 0.3][index]) < 1e-6));
   assert.deepEqual([...volume.visibilityMoments.slice(0, 6)], [1, 2, 3, 4, 5, 6]);
 });
 
