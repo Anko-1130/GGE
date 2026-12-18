@@ -293,6 +293,9 @@ fn pqEncodeNits(nits: f32) -> f32 {
   let y=pow(clamp(nits/10000.0,0.0,1.0),m1);
   return pow((c1+c2*y)/(1.0+c3*y),m2);
 }
+fn bt1886Encode(x: f32) -> f32 {
+  return pow(clamp(x,0.0,1.0),1.0/2.4);
+}
 fn displayEncode(linearLimitRgb: vec3<f32>) -> vec3<f32> {
   if (USE_PQ) {
     return vec3<f32>(
@@ -301,7 +304,9 @@ fn displayEncode(linearLimitRgb: vec3<f32>) -> vec3<f32> {
       pqEncodeNits(linearLimitRgb.z*REF_LUMINANCE)
     );
   }
-  return vec3<f32>(srgbEncode(linearLimitRgb.x),srgbEncode(linearLimitRgb.y),srgbEncode(linearLimitRgb.z));
+  // Academy Rec.709 100-nit ODT uses the BT.1886 inverse EOTF (gamma 2.4),
+  // not the sRGB transfer function.
+  return vec3<f32>(bt1886Encode(linearLimitRgb.x),bt1886Encode(linearLimitRgb.y),bt1886Encode(linearLimitRgb.z));
 }
 `;
 }
