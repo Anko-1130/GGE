@@ -191,7 +191,7 @@ fn gamutCompress(jmh: vec3<f32>) -> vec3<f32> {
   let focusJ = mix(cuspJ,p.midJ,min(1.0,1.3-cuspJ/max(p.limitJMax,1e-8)));
   var gain = p.limitJMax*p.focusDist;
   if (J > analyticalThreshold) {
-    let adjust = log10(max((p.limitJMax-analyticalThreshold)/max(0.0001,p.limitJMax-J),1e-8));
+    let adjust = (log(max((p.limitJMax-analyticalThreshold)/max(0.0001,p.limitJMax-J),1e-8)) / log(10.0));
     gain *= adjust*adjust+1.0;
   }
   let sourceIntersect = solveJIntersect(J,M,focusJ,p.limitJMax,gain);
