@@ -39,7 +39,7 @@ test("solar direction updates validate inputs and refresh cascade fitting", () =
   assert.equal(lighting.key.intensity, 5);
   assert.throws(() => lighting.setSunDirection([0, 0, 0]), /cannot be zero/);
   assert.throws(() => lighting.setSunDirection([0, 1, 0], -1), /intensity/);
-  assert.throws(() => createLighting(new Scene(), { camera }), /camera/);
+  assert.throws(() => createLighting(new Scene()), /camera/);
   assert.throws(() => createLighting(new Scene(), { camera, cascades: 1 }), /cascade count/);
 
   lighting.csm.dispose();
