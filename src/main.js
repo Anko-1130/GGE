@@ -6,6 +6,7 @@ import { AnimationSystem } from "./core/ECS/AnimationSystem.js";
 import { VisibilityCullingPlugin } from "./graphics/WebGPU/VisibilityCullingPlugin.js";
 import { ClusteredLightingValidationPlugin } from "./graphics/WebGPU/ClusteredLightingValidationPlugin.js";
 import { ShaderValidationPlugin } from "./graphics/WebGPU/ShaderValidationPlugin.js";
+import { AtmosphereValidationPlugin } from "./graphics/Environment/AtmosphereValidationPlugin.js";
 
 const root = document.querySelector("#root");
 if (!root) throw new Error("GGE bootstrap failed: #root was not found.");
@@ -21,6 +22,7 @@ const engine = new Engine({
 engine.plugins.register(new VisibilityCullingPlugin());
 engine.plugins.register(new ClusteredLightingValidationPlugin());
 engine.plugins.register(new ShaderValidationPlugin());
+engine.plugins.register(new AtmosphereValidationPlugin());
 
 async function boot() {
   try {

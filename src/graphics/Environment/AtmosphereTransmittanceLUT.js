@@ -96,6 +96,39 @@ export class AtmosphereTransmittanceLUT {
     return this.texture;
   }
 
+  async readback() {
+    this.#assertActive();
+    if (!this.texture) throw new Error("Generate the atmosphere LUT before readback.");
+    const bytesPerPixel = 8;
+    const bytesPerRow = Math.ceil((this.width * bytesPerPixel) / 256) * 256;
+    const byteLength = bytesPerRow * this.height;
+    const staging = this.device.createBuffer({
+      label: "GGE Atmosphere LUT Readback",
+      size: byteLength,
+      usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ
+    });
+    const encoder = this.device.createCommandEncoder({ label: "GGE Atmosphere LUT Readback" });
+    encoder.copyTextureToBuffer(
+      { texture: this.texture },
+      { buffer: staging, bytesPerRow, rowsPerImage: this.height },
+      { width: this.width, height: this.height, depthOrArrayLayers: 1 }
+    );
+    this.device.queue.submit([encoder.finish()]);
+    try {
+      await staging.mapAsync(GPUMapMode.READ);
+      const source = new Uint16Array(staging.getMappedRange());
+      const result = new Uint16Array(this.width * this.height * 4);
+      const sourceStride = bytesPerRow / 2;
+      for (let row = 0; row < this.height; row += 1) {
+        result.set(source.subarray(row * sourceStride, row * sourceStride + this.width * 4), row * this.width * 4);
+      }
+      return result;
+    } finally {
+      if (staging.mapState === "mapped") staging.unmap();
+      staging.destroy();
+    }
+  }
+
   #assertActive() {
     if (this.disposed) throw new Error("AtmosphereTransmittanceLUT has been disposed.");
   }
