@@ -389,7 +389,7 @@ export function packACES2WGSLTables(parameters) {
       peakNits:parameters.target.peakLuminance,
       paperWhiteNits:100,
       transfer:parameters.target.eotf==="PQ"?1:0,
-      scaleWhite:1,
+      scaleWhite:0,
       toneScale:{
         n:parameters.toneScale.n,nr:parameters.toneScale.nr,g:parameters.toneScale.g,
         t1:parameters.toneScale.t1,ct:parameters.toneScale.ct,s2:parameters.toneScale.s2,
