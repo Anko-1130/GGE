@@ -88,7 +88,7 @@ function makeJMhParams(primaries) {
 }
 function rgbToAab(rgb,p) {
   const lms=mulV(rgb,p.rgbToCam);
-  return mulV(lms,lms.map(x=>postFwd(x)) && p.coneToAab);
+  return mulV(lms.map(postFwd),p.coneToAab);
 }
 function rgbToJMh(rgb,p) {
   const lms=mulV(rgb,p.rgbToCam);
@@ -208,7 +208,10 @@ function displayCusp(hue,rgbCorners,jmCorners,params) {
     const t=(lo+hi)/2;
     sample=rgbCorners[lower].map((x,i)=>lerp(x,rgbCorners[upper][i],t));
     const h=rgbToJMh(sample,params)[2];
-    if(h<jmCorners[lower][2]||h>hue)hi=t;else lo=t;
+    if(h<jmCorners[lower][2])hi=t;
+    else if(h>=jmCorners[upper][2])lo=t;
+    else if(h>hue)hi=t;
+    else lo=t;
   }
   const t=(lo+hi)/2;
   sample=rgbCorners[lower].map((x,i)=>lerp(x,rgbCorners[upper][i],t));
