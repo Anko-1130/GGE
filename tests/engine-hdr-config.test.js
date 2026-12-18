@@ -80,6 +80,7 @@ test("engine runs DDGI observations through GPU update and publishes the final m
   probeStates[4] = 1;
   const calls = [];
   const updatePass = {
+    options: { probeCount: grid.count },
     async uploadObservations(data) { calls.push(["upload", [...data]]); },
     async update() { calls.push(["update"]); },
     async readback() {
