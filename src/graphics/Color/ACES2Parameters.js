@@ -5,7 +5,6 @@
 // Lib.Academy.Tonescale.ctl and Lib.Academy.Utilities.ctl.
 const PI = Math.PI;
 const TABLE_SIZE = 360;
-const BASE = 1;
 const TOTAL = 362;
 const GAMMA = 0.59 * (1.48 + Math.sqrt(20 / 100));
 const SURROUND_C = 0.9;
@@ -31,7 +30,6 @@ export const ACES2_TARGETS = Object.freeze({
 });
 const clamp = (x,a,b)=>Math.max(a,Math.min(x,b));
 const lerp = (a,b,t)=>a+(b-a)*t;
-const dot = (a,b)=>a.reduce((s,v,i)=>s+v*b[i],0);
 const mulV = (v,m)=>m[0].map((_,j)=>v.reduce((s,x,i)=>s+x*m[i][j],0));
 const mulM = (a,b)=>a.map(row=>b[0].map((_,j)=>row.reduce((s,x,k)=>s+x*b[k][j],0)));
 const diag = v=>[[v[0],0,0],[0,v[1],0],[0,0,v[2]]];
@@ -121,10 +119,6 @@ function initToneScale(n) {
   const w2=c/gipp2,s2=w2*m1,u2=Math.pow((rHit/m1)/(rHit/m1+w2),g),m2=m1/u2;
   return {n,nr,g,t1,ct,s2,u2,m2,forwardLimit:8*rHit,
     inverseLimit:n/(u2*nr),logPeak:Math.log10(n/nr),rHit};
-}
-function toneFwd(x,t) {
-  const f=t.m2*Math.pow(Math.max(0,x)/(x+t.s2),t.g);
-  return Math.max(0,f*f/(f+t.t1))*t.nr;
 }
 function jToA(J,p){return Math.pow(J/100,p.invCz);}
 function rgbToAabOnly(rgb,p) {
@@ -233,7 +227,6 @@ function reachMAt(limitJ,h,params) {
     outside=anyBelowZero(jmhToRgb([limitJ,hi,h],params));
     if(!outside){lo=hi;hi+=50;}
   }
-  if(hi>=1300&&!outside)throw new Error("ACES 2 reach-M search exceeded official 1300 limit.");
   while(hi-lo>1e-2){
     const m=(hi+lo)/2;
     if(anyBelowZero(jmhToRgb([limitJ,m,h],params)))hi=m;else lo=m;
