@@ -122,6 +122,7 @@ test("DDGI material atlas packs SH9 into padded RGBA16F 3D slices", () => {
   const volume = new ProbeVolume(grid);
   volume.coefficients.set(Array.from({ length: 27 }, (_, index) => index + 1), 0);
   volume.coefficients.set(Array.from({ length: 27 }, (_, index) => index + 101), 27);
+  volume.validity[1] = 0;
   const packed = packDDGIProbeAtlas(volume);
   assert.deepEqual(
     { width: packed.width, height: packed.height, depth: packed.depth, subvolumeDepth: packed.subvolumeDepth },
@@ -135,6 +136,7 @@ test("DDGI material atlas packs SH9 into padded RGBA16F 3D slices", () => {
   assert.deepEqual([0, 1, 2, 3].map((channel) => texel(0, 2, channel)), [101, 102, 103, 104]);
   assert.equal(texel(0, 0, 0), 1);
   assert.equal(texel(0, 3, 0), 101);
+  assert.deepEqual([...packed.validityData], [255, 0]);
   assert.deepEqual([0, 1, 2, 3].map((channel) => texel(6, 1, channel)), [25, 26, 27, 0]);
 });
 
@@ -162,6 +164,7 @@ test("DDGI material bridge exposes a scene-lighting context and updates without 
   assert.equal(bridge.contextNode, contextNode);
   assert.equal(bridge.intensity, 0.75);
   assert.deepEqual(bridge.texture.image.data.length, 2 * 2 * 28 * 4);
+  assert.deepEqual(bridge.validityTexture.image.data.length, 2 * 2 * 2);
   assert.deepEqual(
     [bridge.originUniform.value.x, bridge.originUniform.value.y, bridge.originUniform.value.z],
     [4, 5, 6]
