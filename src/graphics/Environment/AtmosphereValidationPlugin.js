@@ -4,6 +4,7 @@ import { AtmosphereMultiScatteringLUT } from "./AtmosphereMultiScatteringLUT.js"
 import { calculateSolarDirection, createSkyViewParameters } from "./SkyViewConfig.js";
 import { projectEquirectangularToSH9 } from "../GI/EquirectangularSH9.js";
 import {
+  Color,
   ClampToEdgeWrapping,
   DataTexture,
   EquirectangularReflectionMapping,
@@ -176,8 +177,8 @@ export class AtmosphereValidationPlugin {
     const elevation = sunDirection[1];
     const day = smoothstep(-0.12, 0.1, elevation);
     const night = 1 - smoothstep(-0.2, -0.04, elevation);
-    const solarColor = new (this.engine.atmosphereLighting.key.color.constructor)(0xff8754)
-      .lerp(new (this.engine.atmosphereLighting.key.color.constructor)(0xffe8c9), smoothstep(-0.08, 0.25, elevation));
+    const solarColor = new Color(0xff8754)
+      .lerp(new Color(0xffe8c9), smoothstep(-0.08, 0.25, elevation));
     engine.atmosphereLighting.setSunDirection(
       sunDirection,
       3.6 * day,
