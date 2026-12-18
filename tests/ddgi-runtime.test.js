@@ -263,6 +263,6 @@ test("DDGI CPU volume evaluates SH directional moments from GPU readback", () =>
   moments[0] = 1 / 0.2820947918;
   moments[1] = 1 / 0.2820947918;
   const volume = new ProbeVolume(grid, { visibilityMoments: moments });
-  const sampled = volume.sampleCoefficients([0, 0, 0]);
+  const sampled = volume.sampleCoefficients([0.5, 0, 0]);
   assert.ok(sampled);
 });
