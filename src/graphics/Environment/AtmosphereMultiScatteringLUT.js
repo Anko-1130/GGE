@@ -76,6 +76,15 @@ export class AtmosphereMultiScatteringLUT {
     }
   }
 
+  setOptions(options = {}) {
+    this.#assertActive();
+    if (!options || typeof options !== "object" || Array.isArray(options)) {
+      throw new TypeError("Multiple-scattering options must be an object.");
+    }
+    this.options = validateOptions({ ...this.options, ...options });
+    return this.options;
+  }
+
   async generate(transmittanceTexture, width = 64, height = 32) {
     this.#assertActive();
     await this.initialize();
