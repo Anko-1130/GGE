@@ -51,8 +51,13 @@ export function computeDDGIRelocation({
   }
   const length = Math.hypot(...closestDirection);
   if (length <= 1e-8 || closestDistance >= targetDistance) return [...currentOffset];
-  const correction = Math.min(targetDistance - closestDistance, maximumOffset);
-  return [...currentOffset].map((value, axis) => value - closestDirection[axis] / length * correction);
+  const correction = targetDistance - closestDistance;
+  const candidate = [...currentOffset].map((value, axis) =>
+    value - closestDirection[axis] / length * correction
+  );
+  const candidateLength = Math.hypot(...candidate);
+  if (candidateLength <= maximumOffset || candidateLength <= 1e-8) return candidate;
+  return candidate.map((value) => value * maximumOffset / candidateLength);
 }
 
 export function blendDDGIProbeHistory(previous, current, hysteresis) {
