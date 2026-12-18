@@ -55,6 +55,7 @@ fn updateProbe(@builtin(global_invocation_id) gid: vec3<u32>) {
   let rayBase = probe * params.raysPerProbe;
   var validCount = 0u;
   var minDistance = 1.0;
+  var closestDirection = vec3<f32>(0.0);
   var sh: array<vec4<f32>, 9>;
   for (var c = 0u; c < 9u; c += 1u) { sh[c] = vec4<f32>(0.0); }
   var distanceMean = 0.0;
@@ -66,7 +67,10 @@ fn updateProbe(@builtin(global_invocation_id) gid: vec3<u32>) {
     let distance = clamp(observation.direction.w, 0.0, 1.0);
     let basis = shBasis(direction);
     validCount += 1u;
-    minDistance = min(minDistance, distance);
+    if (distance < minDistance) {
+      minDistance = distance;
+      closestDirection = direction;
+    }
     distanceMean += distance;
     distanceMean2 += distance * distance;
     for (var c = 0u; c < 9u; c += 1u) {
@@ -83,6 +87,11 @@ fn updateProbe(@builtin(global_invocation_id) gid: vec3<u32>) {
     state.classification = 2u;
   } else {
     state.classification = 1u;
+  }
+  if (state.classification == 2u && validCount > 0u) {
+    let penetration = max(params.relocationThreshold - minDistance * params.maxDistance, 0.0);
+    let correction = min(penetration, params.maxRelocation);
+    state.offset = vec4<f32>(state.offset.xyz - closestDirection * correction, state.offset.w);
   }
   currentProbeStates[probe] = state;
   let hasSamples = validCount > 0u;
