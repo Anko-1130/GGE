@@ -64,6 +64,7 @@ export class AtmosphereValidationPlugin {
     this.multiScattering = null;
     this.skyView = null;
     this.backgroundTexture = null;
+    this.diffuseSH9 = null;
     this.engine = null;
     this.transmittanceTexture = null;
     this.multiScatteringTexture = null;
@@ -167,7 +168,14 @@ export class AtmosphereValidationPlugin {
     }
     engine.atmosphereSkyViewLUT = skyTexture;
     engine.atmosphereBackgroundTexture = this.backgroundTexture;
+    this.diffuseSH9 = diffuseSH9;
     engine.atmosphereDiffuseSH9 = diffuseSH9.toFloat32Array();
+    // The same sky solution drives PMREM/PBR in the renderer and SH9 sampling
+    // for DDGI ray misses, light baking and other low-frequency consumers.
+    // Do not add this SH9 again on top of scene.environment: PMREM already
+    // contributes the environment's diffuse and specular lobes to PBR.
+    engine.sampleAtmosphereRadiance = (direction) => this.diffuseSH9.evaluateRadiance(direction);
+    engine.sampleAtmosphereIrradiance = (normal) => this.diffuseSH9.evaluateIrradiance(normal);
   }
 
   #updateLighting() {
@@ -194,20 +202,27 @@ export class AtmosphereValidationPlugin {
       throw new TypeError("Atmosphere parameter update must be an object.");
     }
     const operation = async () => {
-      const validated = this.skyView.setOptions(options);
-      const skyTexture = await this.skyView.generate(
-        this.transmittanceTexture,
-        this.multiScatteringTexture,
-        SKY_VIEW_WIDTH,
-        SKY_VIEW_HEIGHT
-      );
-      const samples = await this.skyView.readback();
-      validateSkyPixels(samples, SKY_VIEW_WIDTH, SKY_VIEW_HEIGHT);
-      this.#publishSky(this.engine, skyTexture, samples);
-      this.engine.atmosphereParameters = validated;
-      this.#updateLighting();
-      this.engine.atmosphereRefreshEnvironment?.();
-      return validated;
+      const previousOptions = this.skyView.options;
+      try {
+        const validated = this.skyView.setOptions(options);
+        const skyTexture = await this.skyView.generate(
+          this.transmittanceTexture,
+          this.multiScatteringTexture,
+          SKY_VIEW_WIDTH,
+          SKY_VIEW_HEIGHT
+        );
+        const samples = await this.skyView.readback();
+        validateSkyPixels(samples, SKY_VIEW_WIDTH, SKY_VIEW_HEIGHT);
+        this.#publishSky(this.engine, skyTexture, samples);
+        this.engine.atmosphereParameters = validated;
+        this.#updateLighting();
+        this.engine.atmosphereRefreshEnvironment?.();
+        return validated;
+      } catch (error) {
+        // Keep the last published sky and parameters coherent when a GPU update fails.
+        this.skyView.options = previousOptions;
+        throw error;
+      }
     };
     this.updateQueue = this.updateQueue.then(operation, operation);
     return this.updateQueue;
@@ -233,7 +248,10 @@ export class AtmosphereValidationPlugin {
     engine.atmosphereBackgroundTexture = null;
     engine.atmosphereTransmittanceLUT = null;
     engine.atmosphereDiffuseSH9 = null;
+    engine.sampleAtmosphereRadiance = null;
+    engine.sampleAtmosphereIrradiance = null;
     engine.atmosphereValidation = null;
+    this.diffuseSH9 = null;
     this.engine = null;
   }
 }
