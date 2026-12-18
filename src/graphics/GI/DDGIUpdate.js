@@ -121,3 +121,56 @@ export function createDDGIUpdatePlan(probeCount, {
     ])
   });
 }
+
+
+/**
+ * Replace explicitly marked environment-miss rays with sky radiance while
+ * preserving unmarked capture data. DDGI observation layout is:
+ * direction.xyz, normalizedDistance, linearRadiance.rgb, validFlag.
+ */
+export function fillDDGIEnvironmentMisses(observations, missMask, sampleEnvironmentRadiance) {
+  if (!(observations instanceof Float32Array) || observations.length === 0 ||
+      observations.length % 8 !== 0) {
+    throw new TypeError("DDGI observations must be a non-empty Float32Array of eight-float ray records.");
+  }
+  const rayCount = observations.length / 8;
+  if ((!Array.isArray(missMask) && !ArrayBuffer.isView(missMask)) ||
+      missMask.length !== rayCount) {
+    throw new TypeError("DDGI environment miss mask must contain one flag per ray.");
+  }
+  if (typeof sampleEnvironmentRadiance !== "function") {
+    throw new TypeError("DDGI environment radiance sampler must be a function.");
+  }
+
+  const result = new Float32Array(observations);
+  for (let ray = 0; ray < rayCount; ray += 1) {
+    const miss = missMask[ray];
+    if (miss !== 0 && miss !== 1 && miss !== false && miss !== true) {
+      throw new RangeError("DDGI environment miss mask flags must be boolean or 0/1.");
+    }
+    if (!miss) continue;
+
+    const offset = ray * 8;
+    const direction = [result[offset], result[offset + 1], result[offset + 2]];
+    if (!direction.every(Number.isFinite)) {
+      throw new TypeError("DDGI environment miss direction must be finite.");
+    }
+    const length = Math.hypot(...direction);
+    if (length <= 1e-8 || Math.abs(length - 1) > 1e-3) {
+      throw new RangeError("DDGI environment miss direction must be normalized.");
+    }
+
+    const radiance = sampleEnvironmentRadiance(direction);
+    if ((!Array.isArray(radiance) && !ArrayBuffer.isView(radiance)) ||
+        radiance.length !== 3 || [...radiance].some((value) => !Number.isFinite(value) || value < 0)) {
+      throw new TypeError("DDGI environment sampler must return finite non-negative linear RGB radiance.");
+    }
+
+    result[offset + 3] = 1;
+    result[offset + 4] = radiance[0];
+    result[offset + 5] = radiance[1];
+    result[offset + 6] = radiance[2];
+    result[offset + 7] = 1;
+  }
+  return result;
+}
