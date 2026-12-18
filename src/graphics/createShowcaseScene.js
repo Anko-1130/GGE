@@ -22,7 +22,8 @@ function disposeSceneResources(scene) {
 function validateShowcaseOptions(options) {
   const {
     environmentIntensity = 1.15, roomEnvironmentSize = 512,
-    sunIntensity = 3.6, shadowResolution = 4096, shadowExtent = 24
+    sunIntensity = 3.6, shadowResolution = 4096, shadowExtent = 24,
+    cascades = 4, shadowFar = 320, cascadeFade = true
   } = options;
   if (!Number.isFinite(environmentIntensity) || environmentIntensity < 0 || environmentIntensity > 16) {
     throw new RangeError("Environment intensity must be finite and in [0, 16].");
@@ -41,7 +42,14 @@ function validateShowcaseOptions(options) {
   if (!Number.isFinite(shadowExtent) || shadowExtent <= 0) {
     throw new RangeError("Shadow extent must be positive.");
   }
-  return { environmentIntensity, roomEnvironmentSize, sunIntensity, shadowResolution, shadowExtent };
+  if (!Number.isInteger(cascades) || cascades < 2 || cascades > 8) {
+    throw new RangeError("Cascade count must be an integer from 2 to 8.");
+  }
+  if (!Number.isFinite(shadowFar) || shadowFar <= 0) {
+    throw new RangeError("Shadow far distance must be positive.");
+  }
+  if (typeof cascadeFade !== "boolean") throw new TypeError("Cascade fade must be boolean.");
+  return { environmentIntensity, roomEnvironmentSize, sunIntensity, shadowResolution, shadowExtent, cascades, shadowFar, cascadeFade };
 }
 
 export function createShowcaseScene(renderer, skyBackgroundTexture = null, options = {}) {
@@ -82,10 +90,14 @@ export function createShowcaseScene(renderer, skyBackgroundTexture = null, optio
   const camera = new PerspectiveCamera(48, 1, 0.05, 500);
   camera.position.set(8.4, 5.8, 10.8);
   camera.lookAt(0, 1, 0);
-  createLighting(scene, {
+  const lighting = createLighting(scene, {
+    camera,
     intensity: quality.sunIntensity,
     shadowResolution: quality.shadowResolution,
-    shadowExtent: quality.shadowExtent
+    shadowExtent: quality.shadowExtent,
+    cascades: quality.cascades,
+    shadowFar: quality.shadowFar,
+    cascadeFade: quality.cascadeFade
   });
 
   const floor = new Mesh(
@@ -144,10 +156,11 @@ export function createShowcaseScene(renderer, skyBackgroundTexture = null, optio
   };
 
   return {
-    scene, camera, animatedObject, controlsFactory,
+    scene, camera, animatedObject, lighting, controlsFactory,
     dispose() {
       scene.environment = null;
       environmentTarget.dispose();
+      lighting.csm.dispose();
       disposeSceneResources(scene);
       if (roomEnvironment) {
         disposeSceneResources(roomEnvironment);
