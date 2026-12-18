@@ -1,5 +1,8 @@
+import { ACES2_TARGETS } from "../Color/ACES2Parameters.js";
+
 export const DEFAULT_HDR_PIPELINE_CONFIG = Object.freeze({
   exposure: 1,
+  target: "rec709",
   bloom: Object.freeze({
     enabled: true,
     strength: 0.42,
@@ -28,6 +31,11 @@ export function createHDRPipelineConfig(options = {}) {
     0.01,
     32
   );
+
+  const target = options.target ?? DEFAULT_HDR_PIPELINE_CONFIG.target;
+  if (!Object.prototype.hasOwnProperty.call(ACES2_TARGETS, target)) {
+    throw new RangeError(`Unsupported ACES 2 display target: ${target}`);
+  }
 
   const bloomOptions = options.bloom ?? {};
   if (!bloomOptions || typeof bloomOptions !== "object" || Array.isArray(bloomOptions)) {
@@ -71,5 +79,5 @@ export function createHDRPipelineConfig(options = {}) {
     )
   });
 
-  return Object.freeze({ exposure, bloom });
+  return Object.freeze({ exposure, target, bloom });
 }
