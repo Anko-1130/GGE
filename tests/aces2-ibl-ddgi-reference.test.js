@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  acescgToXYZD60, xyzD60ToAcescg, linearToSRGB, sRGBToLinear,
+  acescgToXYZD60, xyzD60ToAcescg, acescgToLinearSRGB, acescgToLinearRec2020, linearToSRGB, sRGBToLinear,
   linearNitsToPQ, pqToLinearNits, createDisplayOutputConfig
 } from "../src/graphics/Color/ACEScg.js";
 import {
@@ -17,6 +17,13 @@ test("ACEScg matrix conversion round-trips scene-linear values, including negati
   const source = [-0.1, 0.4, 2.3];
   const roundTrip = xyzD60ToAcescg(acescgToXYZD60(source));
   roundTrip.forEach((value, i) => assert.ok(Math.abs(value - source[i]) < 2e-8));
+});
+
+test("ACEScg display conversions apply D60 to D65 adaptation", () => {
+  const neutralSRGB = acescgToLinearSRGB([1, 1, 1]);
+  const neutral2020 = acescgToLinearRec2020([1, 1, 1]);
+  assert.ok(neutralSRGB.every((value) => Math.abs(value - 1) < 0.015));
+  assert.ok(neutral2020.every((value) => Math.abs(value - 1) < 0.015));
 });
 
 test("sRGB transfer and PQ transfer functions round-trip", () => {
