@@ -1,0 +1,286 @@
+import {
+  ClampToEdgeWrapping,
+  Data3DTexture,
+  HalfFloatType,
+  LinearFilter,
+  NoColorSpace,
+  RGBAFormat,
+  Vector3
+} from "three/webgpu";
+import {
+  array,
+  getShIrradianceAt,
+  normalWorld,
+  positionWorld,
+  texture3D,
+  uniform,
+  vec3,
+  context
+} from "three/tsl";
+import { ProbeGrid } from "./ProbeGrid.js";
+import { ProbeVolume } from "./ProbeVolume.js";
+import { DDGI_PROBE_CLASS } from "./DDGIUpdate.js";
+
+const SH_COEFFICIENT_COUNT = 9;
+const SH_CHANNEL_COUNT = 27;
+const PACKED_SH_SLICE_COUNT = 7;
+const PADDING_SLICES = 1;
+const STATE_WORDS = 8;
+const SH_WORDS_PER_PROBE = SH_COEFFICIENT_COUNT * 4;
+
+const floatScratch = new ArrayBuffer(4);
+const floatScratchView = new DataView(floatScratch);
+
+/** Convert a finite float32 value to IEEE-754 binary16 with round-to-nearest-even. */
+export function float32ToFloat16(value) {
+  if (!Number.isFinite(value)) throw new TypeError("DDGI atlas values must be finite.");
+  floatScratchView.setFloat32(0, value, true);
+  const bits = floatScratchView.getUint32(0, true);
+  const sign = (bits >>> 16) & 0x8000;
+  let exponent = ((bits >>> 23) & 0xff) - 112;
+  let mantissa = bits & 0x7fffff;
+
+  if (exponent <= 0) {
+    if (exponent < -10) return sign;
+    mantissa |= 0x800000;
+    const shift = 14 - exponent;
+    let halfMantissa = mantissa >>> shift;
+    const remainderMask = (1 << shift) - 1;
+    const remainder = mantissa & remainderMask;
+    const halfway = 1 << (shift - 1);
+    if (remainder > halfway || (remainder === halfway && (halfMantissa & 1))) halfMantissa += 1;
+    return sign | halfMantissa;
+  }
+
+  if (exponent >= 31) return sign | 0x7bff;
+  mantissa += 0x1000;
+  if (mantissa & 0x800000) {
+    mantissa = 0;
+    exponent += 1;
+    if (exponent >= 31) return sign | 0x7bff;
+  }
+  return sign | (exponent << 10) | (mantissa >>> 13);
+}
+
+function validateProbeVolume(volume) {
+  if (!volume?.grid || !(volume.coefficients instanceof Float32Array) ||
+      !(volume.validity instanceof Float32Array)) {
+    throw new TypeError("DDGI material bridge requires a ProbeVolume.");
+  }
+  const { dimensions, count } = volume.grid;
+  if (!Array.isArray(dimensions) || dimensions.length !== 3 ||
+      dimensions.some((v) => !Number.isInteger(v) || v < 1) ||
+      !Number.isInteger(count) || count !== dimensions[0] * dimensions[1] * dimensions[2]) {
+    throw new TypeError("DDGI ProbeVolume has an invalid grid layout.");
+  }
+  if (volume.coefficients.length !== count * SH_CHANNEL_COUNT || volume.validity.length !== count) {
+    throw new RangeError("DDGI ProbeVolume data does not match its grid.");
+  }
+  if (!volume.coefficients.every(Number.isFinite) ||
+      !volume.validity.every((value) => Number.isFinite(value) && value >= 0)) {
+    throw new RangeError("DDGI ProbeVolume contains invalid coefficient or validity values.");
+  }
+}
+
+/**
+ * Pack nine RGB SH coefficients per probe into the seven RGBA 3D slices used
+ * by Three.js LightProbeGridNode. Each coefficient sub-volume has edge padding
+ * so trilinear filtering cannot bleed into an adjacent SH coefficient slice.
+ */
+export function packDDGIProbeAtlas(volume) {
+  validateProbeVolume(volume);
+  const [width, height, probeDepth] = volume.grid.dimensions;
+  const subvolumeDepth = probeDepth + PADDING_SLICES * 2;
+  const depth = PACKED_SH_SLICE_COUNT * subvolumeDepth;
+  const data = new Uint16Array(width * height * depth * 4);
+  const coefficients = volume.coefficients;
+  const validity = volume.validity;
+
+  for (let slice = 0; slice < PACKED_SH_SLICE_COUNT; slice += 1) {
+    const sliceBase = slice * subvolumeDepth;
+    for (let z = 0; z < probeDepth; z += 1) {
+      for (let y = 0; y < height; y += 1) {
+        for (let x = 0; x < width; x += 1) {
+          const probeIndex = volume.grid.getIndex(x, y, z);
+          const outputOffset = (((sliceBase + z + PADDING_SLICES) * height + y) * width + x) * 4;
+          const coefficientOffset = probeIndex * SH_CHANNEL_COUNT;
+          for (let channel = 0; channel < 4; channel += 1) {
+            const coefficientChannel = slice * 4 + channel;
+            const value = coefficientChannel < SH_CHANNEL_COUNT && validity[probeIndex] > 0
+              ? coefficients[coefficientOffset + coefficientChannel]
+              : 0;
+            data[outputOffset + channel] = float32ToFloat16(value);
+          }
+        }
+      }
+    }
+
+    const first = (sliceBase + PADDING_SLICES) * width * height * 4;
+    const last = (sliceBase + probeDepth) * width * height * 4;
+    const leadingPadding = sliceBase * width * height * 4;
+    const trailingPadding = (sliceBase + probeDepth + 1) * width * height * 4;
+    data.set(data.subarray(first, first + width * height * 4), leadingPadding);
+    data.set(data.subarray(last, last + width * height * 4), trailingPadding);
+  }
+
+  return Object.freeze({ data, width, height, depth, subvolumeDepth });
+}
+
+function toArrayBuffer(value, name) {
+  if (value instanceof ArrayBuffer) return value;
+  if (ArrayBuffer.isView(value)) {
+    return value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength);
+  }
+  throw new TypeError(`DDGI readback ${name} must be an ArrayBuffer or typed array.`);
+}
+
+/** Convert DDGIUpdatePass readback buffers to the CPU volume consumed by the material atlas. */
+export function createProbeVolumeFromGPUReadback(grid, readback) {
+  if (!grid || !Number.isInteger(grid.count) || grid.count < 1) {
+    throw new TypeError("DDGI GPU readback requires a valid ProbeGrid.");
+  }
+  if (!readback || typeof readback !== "object") throw new TypeError("DDGI GPU readback is required.");
+  const irradianceBuffer = toArrayBuffer(readback.irradiance, "irradiance");
+  const stateBuffer = toArrayBuffer(readback.probeStates, "probeStates");
+  if (irradianceBuffer.byteLength !== grid.count * SH_WORDS_PER_PROBE * 4) {
+    throw new RangeError("DDGI irradiance readback byte length does not match the probe grid.");
+  }
+  if (stateBuffer.byteLength !== grid.count * STATE_WORDS * 4) {
+    throw new RangeError("DDGI probe-state readback byte length does not match the probe grid.");
+  }
+
+  const gpuSH = new Float32Array(irradianceBuffer);
+  const states = new Uint32Array(stateBuffer);
+  const coefficients = new Float32Array(grid.count * SH_CHANNEL_COUNT);
+  const validity = new Float32Array(grid.count);
+
+  for (let probe = 0; probe < grid.count; probe += 1) {
+    const gpuOffset = probe * SH_WORDS_PER_PROBE;
+    const targetOffset = probe * SH_CHANNEL_COUNT;
+    for (let coefficient = 0; coefficient < SH_COEFFICIENT_COUNT; coefficient += 1) {
+      for (let channel = 0; channel < 3; channel += 1) {
+        coefficients[targetOffset + coefficient * 3 + channel] =
+          gpuSH[gpuOffset + coefficient * 4 + channel];
+      }
+    }
+    const classification = states[probe * STATE_WORDS + 4];
+    validity[probe] = classification === DDGI_PROBE_CLASS.ACTIVE ? 1 : 0;
+  }
+
+  return new ProbeVolume(grid, { coefficients, validity });
+}
+
+export class DDGIMaterialBridge {
+  constructor() {
+    this.texture = new Data3DTexture(new Uint16Array(2 * 2 * 28 * 4), 2, 2, 28);
+    this.texture.format = RGBAFormat;
+    this.texture.type = HalfFloatType;
+    this.texture.minFilter = LinearFilter;
+    this.texture.magFilter = LinearFilter;
+    this.texture.wrapS = ClampToEdgeWrapping;
+    this.texture.wrapT = ClampToEdgeWrapping;
+    this.texture.wrapR = ClampToEdgeWrapping;
+    this.texture.generateMipmaps = false;
+    this.texture.unpackAlignment = 1;
+    this.texture.colorSpace = NoColorSpace;
+    this.texture.needsUpdate = true;
+
+    this.originUniform = uniform(new Vector3());
+    this.resolutionUniform = uniform(new Vector3(2, 2, 2));
+    this.spacingUniform = uniform(1);
+    this.intensityUniform = uniform(1);
+    this.intensity = 1;
+    this.grid = new ProbeGrid({ dimensions: [2, 2, 2] });
+    this.disposed = false;
+
+    this.irradianceNode = this.#createIrradianceNode();
+    this.contextNode = context({
+      getGI: (inputNode, { material }) => {
+        if (material?.transparent === true) return inputNode;
+        return inputNode !== null ? inputNode.add(this.irradianceNode) : this.irradianceNode;
+      }
+    });
+  }
+
+  #createIrradianceNode() {
+    const textureNode = texture3D(this.texture);
+    const resolution = this.resolutionUniform;
+    const uvw = positionWorld.sub(this.originUniform)
+      .div(this.spacingUniform)
+      .add(vec3(0.5))
+      .div(resolution);
+    const halfTexel = vec3(0.5).div(resolution);
+    const clampedUVW = uvw.clamp(halfTexel, halfTexel.oneMinus());
+    const paddedDepth = resolution.z.add(2);
+    const atlasDepth = paddedDepth.mul(PACKED_SH_SLICE_COUNT);
+    const baseZ = clampedUVW.z.mul(resolution.z).add(PADDING_SLICES);
+
+    const sampleSlice = (slice) => textureNode.sample(vec3(
+      clampedUVW.x,
+      clampedUVW.y,
+      baseZ.add(paddedDepth.mul(slice)).div(atlasDepth)
+    ));
+
+    const s0 = sampleSlice(0);
+    const s1 = sampleSlice(1);
+    const s2 = sampleSlice(2);
+    const s3 = sampleSlice(3);
+    const s4 = sampleSlice(4);
+    const s5 = sampleSlice(5);
+    const s6 = sampleSlice(6);
+    const coefficients = array([
+      s0.xyz,
+      vec3(s0.w, s1.xy),
+      vec3(s1.zw, s2.x),
+      s2.yzw,
+      s3.xyz,
+      vec3(s3.w, s4.xy),
+      vec3(s4.zw, s5.x),
+      s5.yzw,
+      s6.xyz
+    ]);
+
+    return getShIrradianceAt(normalWorld, coefficients)
+      .max(vec3(0))
+      .mul(this.intensityUniform);
+  }
+
+  setProbeVolume(volume, { intensity = this.intensity } = {}) {
+    this.#assertActive();
+    validateProbeVolume(volume);
+    if (!Number.isFinite(intensity) || intensity < 0 || intensity > 16) {
+      throw new RangeError("DDGI material intensity must be finite and in [0, 16].");
+    }
+    const packed = packDDGIProbeAtlas(volume);
+    this.texture.image = {
+      data: packed.data,
+      width: packed.width,
+      height: packed.height,
+      depth: packed.depth
+    };
+    this.texture.needsUpdate = true;
+    this.grid = volume.grid;
+    this.originUniform.value.set(...volume.grid.origin);
+    this.resolutionUniform.value.set(...volume.grid.dimensions);
+    this.spacingUniform.value = volume.grid.spacing;
+    this.intensity = intensity;
+    this.intensityUniform.value = intensity;
+    return this;
+  }
+
+  updateFromGPUReadback(grid, readback, options = {}) {
+    const volume = createProbeVolumeFromGPUReadback(grid, readback);
+    this.setProbeVolume(volume, options);
+    return volume;
+  }
+
+  #assertActive() {
+    if (this.disposed) throw new Error("DDGIMaterialBridge has been disposed.");
+  }
+
+  dispose() {
+    if (this.disposed) return;
+    this.texture.dispose();
+    this.disposed = true;
+  }
+}
