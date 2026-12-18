@@ -57,11 +57,23 @@ export class AtmosphereSkyViewLUT {
     }
   }
 
-  async generate(transmittanceTexture, width = 192, height = 108) {
+  setOptions(options = {}) {
+    this.#assertActive();
+    if (!options || typeof options !== "object" || Array.isArray(options)) {
+      throw new TypeError("Sky view options must be an object.");
+    }
+    this.options = createSkyViewParameters({ ...this.options, ...options });
+    return this.options;
+  }
+
+  async generate(transmittanceTexture, multiScatteringTexture, width = 192, height = 108) {
     this.#assertActive();
     await this.initialize();
     if (!transmittanceTexture?.createView || transmittanceTexture.format !== "rgba16float") {
       throw new TypeError("Sky view requires an rgba16float transmittance LUT.");
+    }
+    if (!multiScatteringTexture?.createView || multiScatteringTexture.format !== "rgba16float") {
+      throw new TypeError("Sky view requires an rgba16float multiple-scattering LUT.");
     }
     if (!Number.isInteger(width) || !Number.isInteger(height) || width < 16 || height < 8) {
       throw new RangeError("Sky view dimensions must be at least 16x8.");
@@ -77,7 +89,7 @@ export class AtmosphereSkyViewLUT {
       ...options.sunDirection, 0,
       model.groundRadius, model.atmosphereRadius, options.cameraAltitude, model.rayleighScaleHeight,
       ...model.rayleighScattering, model.mieScattering,
-      model.mieScaleHeight, options.solarIrradiance, options.mieG, 0
+      model.mieScaleHeight, options.solarIrradiance, options.mieG, options.groundAlbedo
     ]);
     new Uint32Array(uniformData, 64, 4).set([
       options.integrationSteps,
@@ -106,11 +118,12 @@ export class AtmosphereSkyViewLUT {
         { binding: 0, resource: this.texture.createView() },
         { binding: 1, resource: transmittanceTexture.createView() },
         { binding: 2, resource: { buffer: this.uniformBuffer } },
-        { binding: 3, resource: this.transmittanceSampler }
+        { binding: 3, resource: this.transmittanceSampler },
+        { binding: 4, resource: multiScatteringTexture.createView() }
       ]
     });
     const encoder = this.device.createCommandEncoder({ label: "GGE Atmosphere Sky View LUT" });
-    const pass = encoder.beginComputePass({ label: "Integrate Atmosphere Single Scattering" });
+    const pass = encoder.beginComputePass({ label: "Integrate Single and Approximate Multiple Scattering" });
     pass.setPipeline(this.pipeline);
     pass.setBindGroup(0, bindGroup);
     pass.dispatchWorkgroups(Math.ceil(width / WORKGROUP_SIZE), Math.ceil(height / WORKGROUP_SIZE));
