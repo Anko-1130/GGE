@@ -1,17 +1,20 @@
 import { LinearSRGBColorSpace, NoToneMapping, RenderPipeline } from "three/webgpu";
-import { Fn, float, luminance, mrt, output, pass, smoothstep } from "three/tsl";
+import { Fn, clamp, float, luminance, max, mrt, output, pass, vec4 } from "three/tsl";
 import { bloom } from "three/addons/tsl/display/BloomNode.js";
 import { createHDRPipelineConfig } from "./HDRPipelineConfig.js";
 import { createACES2OutputNode } from "../Color/ACES2OutputNode.js";
 
 const smoothHDRHighPass = Fn(({ input, threshold, smoothWidth }) => {
-  const sceneLuminance = luminance(input.rgb);
-  const contribution = smoothstep(
-    threshold,
-    threshold.add(smoothWidth),
-    sceneLuminance
-  );
-  return input.mul(contribution);
+  // A soft-knee threshold avoids a hard halo boundary while retaining a
+  // predictable scene-linear threshold in the pre-exposed HDR buffer.
+  const sceneLuminance = max(luminance(input.rgb), float(0));
+  const knee = max(smoothWidth, float(1e-4));
+  const soft = clamp(sceneLuminance.sub(threshold).add(knee), float(0), knee.mul(2));
+  const softContribution = soft.mul(soft).div(knee.mul(4));
+  const hardContribution = max(sceneLuminance.sub(threshold), float(0));
+  const contribution = max(hardContribution, softContribution)
+    .div(max(sceneLuminance, float(1e-6)));
+  return vec4(input.rgb.mul(contribution), float(0));
 });
 
 export class HDRPipeline {
@@ -22,7 +25,6 @@ export class HDRPipeline {
     if (!scene?.isScene || !camera?.isCamera) {
       throw new TypeError("HDRPipeline requires a Three.js Scene and Camera.");
     }
-
     this.renderer = renderer;
     this.previousRendererSettings = {
       toneMapping: renderer.toneMapping,
@@ -38,31 +40,21 @@ export class HDRPipeline {
     this.exposureUniform = null;
     this.aces2Parameters = null;
     this.disposed = false;
-
     this.#build();
   }
 
   #build() {
-    // ACES 2 is the only final rendering transform. Three.js must leave the
-    // scene-linear signal untouched before the custom output node.
     this.renderer.toneMapping = NoToneMapping;
     this.renderer.toneMappingExposure = 1;
     this.renderer.outputColorSpace = LinearSRGBColorSpace;
-
     this.scenePass = pass(this.scene, this.camera);
-    this.scenePass.setMRT(mrt({
-      output,
-      bloomIntensity: float(0)
-    }));
-
+    this.scenePass.setMRT(mrt({ output, bloomIntensity: float(0) }));
     const sceneColor = this.scenePass.getTextureNode("output");
     const bloomIntensity = this.scenePass.getTextureNode("bloomIntensity");
-
-    // Per-material MRT masks keep ordinary bright surfaces from blooming.
-    // Only materials that explicitly write bloomIntensity contribute.
     let outputNode = sceneColor;
+
     if (this.config.bloom.enabled) {
-      const bloomSource = sceneColor.mul(bloomIntensity);
+      const bloomSource = vec4(sceneColor.rgb.mul(bloomIntensity), float(0));
       this.bloomPass = bloom(
         bloomSource,
         this.config.bloom.strength,
@@ -72,7 +64,8 @@ export class HDRPipeline {
       this.bloomPass.highPassFn = smoothHDRHighPass;
       this.bloomPass.smoothWidth.value = this.config.bloom.smoothWidth;
       this.bloomPass.setResolutionScale(this.config.bloom.resolutionScale);
-      outputNode = sceneColor.add(this.bloomPass);
+      // Bloom is additive RGB radiance, not alpha. Preserve scene coverage.
+      outputNode = vec4(sceneColor.rgb.add(this.bloomPass.rgb), sceneColor.a);
     }
 
     const aces2 = createACES2OutputNode(outputNode, {
@@ -81,10 +74,7 @@ export class HDRPipeline {
     });
     this.exposureUniform = aces2.exposureUniform;
     this.aces2Parameters = aces2.parameters;
-
     this.renderPipeline = new RenderPipeline(this.renderer);
-    // The node performs ACES 2 and the selected display encoding. Disabling
-    // RenderOutput prevents a second tone map or transfer function.
     this.renderPipeline.outputColorTransform = false;
     this.renderPipeline.outputNode = aces2.outputNode;
     this.renderPipeline.needsUpdate = true;
