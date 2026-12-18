@@ -5,10 +5,10 @@
 - WebGPU is mandatory; unsupported devices fail explicitly. WebGL fallback is disabled.
 - WGSL is used for custom GPU work; TSL integrates custom nodes with Three.js.
 - Render passes declare resource reads/writes; transient resources receive lifetime plans.
-- The main view uses Three.js `RenderPipeline`: linear HDR scene rendering, selective HDR bloom composition, then the Academy ACES 2 Output Transform and one target display encoding.
+- The main view uses Three.js `RenderPipeline`: linear HDR scene rendering, selective HDR bloom composition, then the Academy ACES 2 Output Transform and one target BT.1886/PQ display encoding.
 - Bloom uses a per-material MRT intensity mask. Ordinary bright surfaces do not bloom unless a material explicitly opts in. Highlight extraction uses a smooth threshold transition, and the bloom pyramid renders at a configurable fraction of display resolution.
 - Bloom must remain before tone mapping; do not apply a second tone-map or sRGB conversion in an HDR effect.
-- The renderer uses `NoToneMapping` and `LinearSRGBColorSpace`; `HDRPipeline` owns exposure, ACES 2 tone/chroma/gamut compression, target peak clamp, and final sRGB/PQ encoding. Do not add another tone map or transfer conversion after this stage.
+- The renderer uses `NoToneMapping` and `LinearSRGBColorSpace`; `HDRPipeline` owns exposure, ACES 2 tone/chroma/gamut compression, target peak clamp, and final BT.1886/PQ encoding. Do not add another tone map or transfer conversion after this stage.
 - Atmosphere radiance is generated into a linear `rgba16float` sky-view LUT at 1024x512 with 64 integration steps.
 - The atmosphere sky is converted into a PMREM-prefiltered environment map for physically based specular IBL. Its equirectangular radiance is also projected to SH9 for diffuse-GI consumers through `engine.atmosphereDiffuseSH9`.
 - SH9 projection uses exact latitudinal texel solid angles and an allocation-free CPU accumulation loop to reduce initialization-time garbage collection.
@@ -21,7 +21,7 @@
 - CPU initialization in `src/graphics/Color/ACES2Parameters.js` generates AP0 input, AP1 Reach, and target limiting-gamut JMh matrices together with the Reach-M, hue-sorted Cusp, and Upper Hull Gamma tables.
 - Target presets: Rec.709 SDR 100 nit, P3-D65 HDR 1000 nit, and Rec.2020 HDR 1000 nit.
 - `HDRPipeline` applies exposure and bloom in linear HDR, then passes its output through `ACES2OutputNode`. Three.js tone mapping and output color conversion are disabled so ACES 2 is applied exactly once.
-- The output node follows Academy's order: AP0 clamp through AP1, JMh conversion, tonescale/chroma compression, limiting-gamut compression, limiting RGB conversion, target peak clamp, then sRGB or ST 2084 PQ display encoding.
+- The output node follows Academy's order: AP0 clamp through AP1, JMh conversion, tonescale/chroma compression, limiting-gamut compression, limiting RGB conversion, target peak clamp, then BT.1886 or ST 2084 PQ display encoding.
 - Optional Academy white scaling is disabled for these presets because their limiting and display primaries are identical.
 - `tests/fixtures/aces2-academy-reference.ctl` and `tools/aces2/compare-academy-ctl.py` compare CPU matrices and all 362 padded values in Reach-M, Cusp, and Upper Hull Gamma for all three targets against official Academy CTL. This comparison is a CI gate.
 - Browser/device image validation and HDR presentation surface validation are intentionally not included in this task.
