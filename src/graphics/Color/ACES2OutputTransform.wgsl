@@ -127,7 +127,7 @@ fn chromaNorm(h: f32) -> f32 {
 }
 fn sampleGamutCusp(h: f32) -> vec4<f32> {
   let wrapped = wrapHue(h);
-  var lo = 1u;
+  var lo = 0u;
   var hi = 361u;
   for (var iteration = 0u; iteration < 9u; iteration += 1u) {
     if (lo + 1u >= hi) { break; }
