@@ -36,13 +36,13 @@ void main(
   int selector = 0;
   for (int candidate = 0; candidate <= 6; candidate = candidate + 1) {
     float candidateValue = candidate;
-    if (abs(bIn - candidateValue / 6.0) < 0.0001) selector = candidate;
+    if (fabs(bIn - candidateValue / 6.0) < 0.0001) selector = candidate;
   }
 
   rOut = 0.0; gOut = 0.0; bOut = 0.0;
   for (int index = 0; index < 362; index = index + 1) {
     float indexValue = index;
-    if (abs(gIn - indexValue / 361.0) < 0.0001) {
+    if (fabs(gIn - indexValue / 361.0) < 0.0001) {
       if (selector >= 0 && selector <= 3 && index < 9) {
         int row = index / 3;
         int col = index - row * 3;
@@ -72,7 +72,6 @@ void main(
       } else if (selector == 6) {
         rOut = p.TABLE_upper_hull_gamma[index];
       }
-      break;
     }
   }
   aOut = aIn;
