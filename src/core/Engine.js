@@ -7,6 +7,8 @@ import { GPUResourceRegistry } from "./Resources/GPUResourceRegistry.js";
 import { RenderGraph } from "../graphics/RenderGraph/RenderGraph.js";
 import { HDRPipeline } from "../graphics/PostProcessing/HDRPipeline.js";
 import { createHDRPipelineConfig } from "../graphics/PostProcessing/HDRPipelineConfig.js";
+import { DDGIMaterialBridge } from "../graphics/GI/DDGIMaterialBridge.js";
+import { DDGIUpdatePass } from "../graphics/GI/DDGIUpdatePass.js";
 
 const MAX_DELTA_SECONDS = 0.1;
 
@@ -33,6 +35,8 @@ export class Engine {
     this.controls = null;
     this.renderGraph = null;
     this.hdrPipeline = null;
+    this.ddgiMaterialBridge = new DDGIMaterialBridge();
+    this.ddgiUpdatePasses = new Set();
     this.resizeObserver = null;
     this.frameHandle = 0;
     this.lastFrameTime = 0;
@@ -95,7 +99,9 @@ export class Engine {
     // stale tone-mapping settings over the newly activated ACES 2 pipeline.
     this.hdrPipeline?.dispose();
     this.hdrPipeline = null;
-    this.hdrPipeline = new HDRPipeline(this.renderer, this.scene, this.camera, this.hdrOptions);
+    this.hdrPipeline = new HDRPipeline(
+      this.renderer, this.scene, this.camera, this.hdrOptions, this.ddgiMaterialBridge
+    );
   }
 
   setHDRPipelineOptions(options = {}) {
@@ -110,6 +116,21 @@ export class Engine {
     this.hdrOptions = validated;
     if (this.renderer) this.#rebuildHDRPipeline();
     return validated;
+  }
+
+  setDDGIProbeVolume(volume, options = {}) {
+    return this.ddgiMaterialBridge.setProbeVolume(volume, options);
+  }
+
+  updateDDGIFromGPUReadback(grid, readback, options = {}) {
+    return this.ddgiMaterialBridge.updateFromGPUReadback(grid, readback, options);
+  }
+
+  createDDGIUpdatePass(options = {}) {
+    if (!this.device) throw new Error("Initialize GGE before creating a DDGI update pass.");
+    const updatePass = new DDGIUpdatePass(this.device, options);
+    this.ddgiUpdatePasses.add(updatePass);
+    return updatePass;
   }
 
   setHDRExposure(exposure) {
@@ -203,6 +224,9 @@ export class Engine {
     }
     this.hdrPipeline?.dispose();
     this.hdrPipeline = null;
+    for (const updatePass of this.ddgiUpdatePasses) updatePass.dispose();
+    this.ddgiUpdatePasses.clear();
+    this.ddgiMaterialBridge?.dispose();
     this.renderGraph?.dispose();
     this.world.dispose();
     this.resources.disposeAll();
