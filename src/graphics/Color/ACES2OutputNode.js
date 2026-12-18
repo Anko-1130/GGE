@@ -319,7 +319,10 @@ export function createACES2OutputNode(inputColorNode, { target = "rec709", expos
       let sceneAP1 = SRGB_TO_AP1 * sceneLinearSRGB;
       let sceneAP0 = AP1_TO_AP0 * sceneAP1;
       let outputLinear = aces2RenderingTransform(sceneAP0);
-      let encoded = displayEncode(outputLinear);
+      // Academy's output-transform wrappers clamp the linear limiting-gamut
+      // RGB to the configured peak before applying the display EOTF.
+      let peakClamped = clamp(outputLinear,vec3<f32>(0.0),vec3<f32>(PEAK_NITS/REF_LUMINANCE));
+      let encoded = displayEncode(peakClamped);
       return vec4<f32>(encoded,inputColor.a);
     }`, [include]);
   const exposureUniform = uniform(exposure);
