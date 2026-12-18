@@ -40,7 +40,7 @@ function createUniformData(parameters, width, height, inputIsAP1) {
   f32[140] = parameters.target.peakLuminance;
   f32[141] = 100;
   u32[142] = parameters.target.eotf === "PQ" ? 1 : 0;
-  u32[143] = 1;
+  // Matching limit and encoding primaries: Academy scale_white is false.\n  u32[143] = 0;
   u32[144] = width;
   u32[145] = height;
   u32[146] = inputIsAP1 ? 1 : 0;
