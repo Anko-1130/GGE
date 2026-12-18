@@ -315,3 +315,32 @@ test("Hi-Z occlusion is conservative across every tile covered by candidate boun
   assert.equal(isOccludedByHiZ(candidate, levels), false);
   assert.equal(isOccludedByHiZ({ minX: 0, minY: 0, maxX: 127, maxY: 127, closestDepth: 1, bias: 0 }, levels), true);
 });
+
+import {
+  createAtmosphereModel,
+  distanceToAtmosphereBoundary,
+  integrateAtmosphereTransmittance,
+  rayIntersectsGroundBeforeAtmosphere
+} from "../src/graphics/Environment/AtmosphereModel.js";
+
+test("atmosphere transmittance decreases with optical path length", () => {
+  const model = createAtmosphereModel();
+  const highSun = integrateAtmosphereTransmittance(model, 1, 1000);
+  const lowSun = integrateAtmosphereTransmittance(model, 0.15, 1000);
+  assert.ok(highSun.every((value) => value >= 0 && value <= 1));
+  assert.ok(lowSun.every((value, index) => value <= highSun[index]));
+});
+
+test("atmosphere ray intersection rejects ground-blocked directions", () => {
+  const model = createAtmosphereModel();
+  const distance = distanceToAtmosphereBoundary(model.groundRadius + 1000, -1, model.atmosphereRadius);
+  assert.ok(distance > 0);
+  assert.equal(rayIntersectsGroundBeforeAtmosphere(model, model.groundRadius + 1000, -1, distance), true);
+  assert.deepEqual(integrateAtmosphereTransmittance(model, -1, 1000), [0, 0, 0]);
+  assert.equal(rayIntersectsGroundBeforeAtmosphere(model, model.groundRadius + 1000, 1, distance), false);
+});
+
+test("atmosphere model rejects physically invalid scale heights and scattering", () => {
+  assert.throws(() => createAtmosphereModel({ rayleighScaleHeight: 0 }), /invalid/);
+  assert.throws(() => createAtmosphereModel({ rayleighScattering: [-1, 0, 0] }), /non-negative/);
+});

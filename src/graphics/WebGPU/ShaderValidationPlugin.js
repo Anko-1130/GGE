@@ -9,6 +9,7 @@ import taaResolve from "../../shaders/taa-resolve.wgsl?raw";
 import ssrHiZ from "../../shaders/ssr-hiz.wgsl?raw";
 import vsmBlur from "../../shaders/vsm-blur.wgsl?raw";
 import hizOcclusion from "../../shaders/hiz-occlusion-cull.wgsl?raw";
+import atmosphereTransmittance from "../../shaders/atmosphere-transmittance.wgsl?raw";
 
 const SHADER_SOURCES = Object.freeze([
   ["visibility-cull", visibilityCull],
@@ -21,7 +22,8 @@ const SHADER_SOURCES = Object.freeze([
   ["taa-resolve", taaResolve],
   ["ssr-hiz", ssrHiZ],
   ["vsm-blur", vsmBlur],
-  ["hiz-occlusion-cull", hizOcclusion]
+  ["hiz-occlusion-cull", hizOcclusion],
+  ["atmosphere-transmittance", atmosphereTransmittance]
 ]);
 
 const PIPELINE_ENTRY_POINTS = Object.freeze([
@@ -32,7 +34,8 @@ const PIPELINE_ENTRY_POINTS = Object.freeze([
   ["ssr-hiz", "main"],
   ["vsm-blur", "blurHorizontal"],
   ["vsm-blur", "blurVertical"],
-  ["hiz-occlusion-cull", "main"]
+  ["hiz-occlusion-cull", "main"],
+  ["atmosphere-transmittance", "main"]
 ]);
 
 export class ShaderValidationPlugin {
