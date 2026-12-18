@@ -31,6 +31,9 @@ async function boot() {
 
     showcase = createShowcaseScene(engine.renderer, engine.atmosphereBackgroundTexture);
     engine.setScene(showcase.scene, showcase.camera);
+    engine.atmosphereLighting = showcase.lighting;
+    engine.atmosphereRefreshEnvironment = showcase.refreshEnvironment;
+    engine.updateAtmosphereLighting?.();
     engine.setControls(showcase.controlsFactory(engine.renderer.domElement));
 
     const entity = engine.world.createEntity("showcase-rotor");
