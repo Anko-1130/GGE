@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Engine } from "../src/core/Engine.js";
+import { ProbeGrid } from "../src/graphics/GI/ProbeGrid.js";
 
 test("engine validates and retains HDR display configuration before GPU initialization", () => {
   const engine = new Engine({ viewport: {}, hdrOptions: { target: "p3", exposure: 1.25 } });
