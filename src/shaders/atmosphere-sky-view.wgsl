@@ -9,6 +9,7 @@ struct SkyViewParameters {
 @group(0) @binding(0) var skyViewOutput: texture_storage_2d<rgba16float, write>;
 @group(0) @binding(1) var transmittanceLUT: texture_2d<f32>;
 @group(0) @binding(2) var<uniform> parameters: SkyViewParameters;
+@group(0) @binding(3) var transmittanceSampler: sampler;
 
 const PI: f32 = 3.141592653589793;
 
@@ -28,15 +29,13 @@ fn distanceToGround(radius: f32, mu: f32, groundRadius: f32) -> f32 {
 }
 
 fn sampleTransmittance(mu: f32, altitude: f32, atmosphereHeight: f32) -> vec3<f32> {
-  let dimensions = textureDimensions(transmittanceLUT);
   let uv = vec2<f32>(
     clamp(mu * 0.5 + 0.5, 0.0, 1.0),
     clamp(altitude / atmosphereHeight, 0.0, 1.0)
   );
-  let coordinate = vec2<i32>(
-    clamp(vec2<u32>(uv * vec2<f32>(dimensions)), vec2<u32>(0), dimensions - vec2<u32>(1))
-  );
-  return max(textureLoad(transmittanceLUT, coordinate, 0).rgb, vec3<f32>(0.0));
+  // Linear filtering removes angular/altitude banding from the low-resolution
+  // transmittance LUT. Explicit LOD is valid in compute and avoids mip state.
+  return max(textureSampleLevel(transmittanceLUT, transmittanceSampler, uv, 0.0).rgb, vec3<f32>(0.0));
 }
 
 fn rayleighPhase(cosine: f32) -> f32 {
