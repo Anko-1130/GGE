@@ -239,8 +239,12 @@ fn aces2RenderingTransform(acesAP0: vec3<f32>) -> vec3<f32> {
   let mapped = gamutCompress(vec3<f32>(toneJ,M,jmh.z));
   return jmhToRgb(mapped,p.limitCam);
 }
-// The Academy forward ODT returns linear limiting-gamut RGB. It does not
-// apply an extra post-ODT RGB peak clamp or neutral-white multiplier.
+// The Academy output-transform wrappers clamp the linear target-gamut RGB
+// to the configured peak before display encoding. Neutral-white scaling is
+// disabled because the limiting and encoding primaries are identical.
+fn clampToPeak(linearLimitRgb: vec3<f32>) -> vec3<f32> {
+  return clamp(linearLimitRgb,vec3<f32>(0.0),vec3<f32>(p.peakNits/REF_LUMINANCE));
+}
 fn srgbEncode(x: f32) -> f32 {
   let v=clamp(x,0.0,1.0);
   return select(1.055*pow(v,1.0/2.4)-0.055,12.92*v,v<=0.0031308);
@@ -267,6 +271,7 @@ fn aces2Output(@builtin(global_invocation_id) gid: vec3<u32>) {
   // Academy Output Transform input is AP0. GGE's ACEScg working space is AP1.
   let acesAP0 = select(inputRGB,p.ap1ToAp0*inputRGB,p.inputIsAP1==1u);
   let rendered = aces2RenderingTransform(acesAP0);
-  let encoded = displayEncode(rendered);
+  let peakClamped = clampToPeak(rendered);
+  let encoded = displayEncode(peakClamped);
   textureStore(outputEncoded,vec2<i32>(gid.xy),vec4<f32>(encoded,1.0));
 }
