@@ -2,9 +2,11 @@ export const DEFAULT_HDR_PIPELINE_CONFIG = Object.freeze({
   exposure: 1,
   bloom: Object.freeze({
     enabled: true,
-    strength: 0.22,
-    radius: 0.42,
-    threshold: 1.05
+    strength: 0.42,
+    radius: 0.48,
+    threshold: 1.05,
+    smoothWidth: 0.08,
+    resolutionScale: 0.5
   })
 });
 
@@ -54,6 +56,18 @@ export function createHDRPipelineConfig(options = {}) {
       "Bloom threshold",
       0,
       64
+    ),
+    smoothWidth: finiteInRange(
+      bloomOptions.smoothWidth ?? DEFAULT_HDR_PIPELINE_CONFIG.bloom.smoothWidth,
+      "Bloom smoothWidth",
+      0.001,
+      8
+    ),
+    resolutionScale: finiteInRange(
+      bloomOptions.resolutionScale ?? DEFAULT_HDR_PIPELINE_CONFIG.bloom.resolutionScale,
+      "Bloom resolutionScale",
+      0.125,
+      1
     )
   });
 

@@ -11,6 +11,7 @@ import {
   SphereGeometry,
   TorusKnotGeometry
 } from "three/webgpu";
+import { float, mrt } from "three/tsl";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { createLighting } from "./Lighting/createLighting.js";
@@ -53,13 +54,14 @@ export function createShowcaseScene(renderer, skyBackgroundTexture = null) {
     model: "metallic-roughness PBR",
     environment: "PMREM-prefiltered linear radiance",
     diffuseProbe: "atmosphere SH9",
-    specularPrefilter: "PMREM"
+    specularPrefilter: "PMREM",
+    bloom: "selective per-material HDR emission mask"
   });
 
   const camera = new PerspectiveCamera(48, 1, 0.05, 500);
   camera.position.set(8.4, 5.8, 10.8);
   camera.lookAt(0, 1, 0);
-  createLighting(scene, { intensity: 3.6, shadowResolution: 2048 });
+  createLighting(scene, { intensity: 3.6, shadowResolution: 4096, shadowExtent: 24 });
 
   const floor = new Mesh(
     new PlaneGeometry(200, 200),
@@ -76,8 +78,12 @@ export function createShowcaseScene(renderer, skyBackgroundTexture = null) {
     roughness: 0.2,
     clearcoat: 0.8,
     clearcoatRoughness: 0.12,
+    emissive: new Color("#102c55"),
+    emissiveIntensity: 1.1,
     envMapIntensity: 1.15
   });
+  heroMaterial.mrtNode = mrt({ bloomIntensity: float(0.85) });
+
   const animatedObject = new Mesh(new TorusKnotGeometry(1.12, 0.34, 320, 40, 2, 3), heroMaterial);
   animatedObject.name = "Aether Hero Knot";
   animatedObject.position.set(0, 1.15, 0);
