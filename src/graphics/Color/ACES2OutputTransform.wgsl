@@ -216,13 +216,14 @@ fn aces2RenderingTransform(acesAP0: vec3<f32>) -> vec3<f32> {
   let mapped = gamutCompress(vec3<f32>(toneJ,M,jmh.z));
   return jmhToRgb(mapped,p.limitCam);
 }
-fn whiteLimit(rgb: vec3<f32>) -> vec3<f32> {
-  // ACES 2 white limiting: scale all channels together before display encoding
-  // so a channel does not independently clip and shift the creative white.
-  let peak = max(max(rgb.x,rgb.y),rgb.z);
+fn whiteLimit(displayLinearRgb: vec3<f32>) -> vec3<f32> {
+  // ACES 2 white limiting is applied after conversion to the calibrated
+  // display primaries. Scale RGB together so one channel cannot clip first
+  // and shift the creative-white chromaticity.
+  let peak = max(max(displayLinearRgb.x,displayLinearRgb.y),displayLinearRgb.z);
   let limit = p.peakNits/REF_LUMINANCE;
   let scale = min(1.0,limit/max(peak,1e-8));
-  return max(rgb,vec3<f32>(0.0))*scale;
+  return max(displayLinearRgb,vec3<f32>(0.0))*scale;
 }
 fn srgbEncode(x: f32) -> f32 {
   let v=max(x,0.0);
@@ -235,11 +236,13 @@ fn pqEncodeNits(nits: f32) -> f32 {
   return pow((c1+c2*y)/(1.0+c3*y),m2);
 }
 fn displayEncode(linearLimitRgb: vec3<f32>) -> vec3<f32> {
-  let displayLinear=max(p.displayRgbFromLimitRgb*linearLimitRgb,vec3<f32>(0.0));
+  let displayLinear = whiteLimit(p.displayRgbFromLimitRgb*linearLimitRgb);
+  // The Academy rendering transform is referenced to 100 cd/m2. PQ encodes
+  // absolute display luminance, so convert this normalized value back to nits.
   if (p.transfer==1u) {
-    return vec3<f32>(pqEncodeNits(displayLinear.x*p.paperWhiteNits),
-                     pqEncodeNits(displayLinear.y*p.paperWhiteNits),
-                     pqEncodeNits(displayLinear.z*p.paperWhiteNits));
+    return vec3<f32>(pqEncodeNits(displayLinear.x*REF_LUMINANCE),
+                     pqEncodeNits(displayLinear.y*REF_LUMINANCE),
+                     pqEncodeNits(displayLinear.z*REF_LUMINANCE));
   }
   return vec3<f32>(srgbEncode(displayLinear.x),srgbEncode(displayLinear.y),srgbEncode(displayLinear.z));
 }
@@ -248,7 +251,6 @@ fn aces2Output(@builtin(global_invocation_id) gid: vec3<u32>) {
   if (gid.x>=p.width || gid.y>=p.height) { return; }
   let aces = textureLoad(inputACES,vec2<i32>(gid.xy),0).rgb;
   let rendered = aces2RenderingTransform(aces);
-  let limited = whiteLimit(rendered);
-  let encoded = displayEncode(limited);
+  let encoded = displayEncode(rendered);
   textureStore(outputEncoded,vec2<i32>(gid.xy),vec4<f32>(encoded,1.0));
 }
