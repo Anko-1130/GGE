@@ -180,3 +180,19 @@ test("DDGI half-float atlas conversion preserves signed SH values", () => {
   }
   assert.throws(() => float32ToFloat16(Infinity), /finite/);
 });
+
+
+test("DDGI atlas applies fractional confidence to SH before renormalized filtering", () => {
+  const grid = new ProbeGrid({ dimensions: [1, 1, 1] });
+  const volume = new ProbeVolume(grid);
+  volume.coefficients.set(Array.from({ length: 27 }, (_, index) => index + 2));
+  volume.validity[0] = 0.5;
+  const packed = packDDGIProbeAtlas(volume);
+  const firstCoefficient = halfFloatToFloat(packed.data[4]);
+  assert.ok(Math.abs(firstCoefficient - 1) < 1e-6);
+  assert.equal(packed.validityData[0], 128);
+  assert.throws(() => {
+    volume.validity[0] = 1.1;
+    packDDGIProbeAtlas(volume);
+  }, /validity weights outside/);
+});
