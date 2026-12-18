@@ -14,7 +14,7 @@ export class GPUResourceRegistry {
     this.device = device;
   }
 
-  track(resource, { label = "unnamed-gpu-resource", bytes = 0, dispose = null } = {}) {
+  track(resource, { label = "unnamed-gpu-resource", bytes = null, dispose = null } = {}) {
     this.#assertActive();
     if (!resource) throw new TypeError("Cannot track an empty GPU resource.");
     const id = this.nextId++;
