@@ -281,3 +281,35 @@ test("VSM visibility separates lit receivers and reduces light bleeding", () => 
   assert.ok(visibility < 1);
   assert.equal(evaluateVSMVisibility(0.8, [0.4, 0.16], { minimumVariance: 0.00002, lightBleedReduction: 0.5 }), 0);
 });
+
+import { isOccludedByHiZ, packOcclusionCandidates, selectHiZMipForBounds } from "../src/graphics/WebGPU/HiZOcclusionMath.js";
+
+test("Hi-Z candidate packing preserves pixel bounds and float depth data", () => {
+  const packed = packOcclusionCandidates([
+    { minX: 4, minY: 5, maxX: 12, maxY: 18, closestDepth: 0.72, bias: 0.01 }
+  ], { width: 64, height: 64 });
+  const words = new Uint32Array(packed.buffer);
+  const floats = new Float32Array(packed.buffer);
+  assert.deepEqual([...words.slice(0, 4)], [4, 5, 12, 18]);
+  assert.equal(floats[4], 0.72);
+  assert.equal(floats[5], 0.01);
+  assert.throws(() => packOcclusionCandidates([{ minX: 0, minY: 0, maxX: 64, maxY: 1, closestDepth: 0.5 }], { width: 64, height: 64 }), /invalid/);
+});
+
+test("Hi-Z mip selection bounds the per-candidate depth samples", () => {
+  assert.equal(selectHiZMipForBounds(0, 0, 7, 7, 5), 0);
+  assert.equal(selectHiZMipForBounds(0, 0, 127, 127, 8), 4);
+});
+
+test("Hi-Z occlusion is conservative across every tile covered by candidate bounds", () => {
+  const levels = [
+    { width: 8, height: 8, data: new Float32Array(64).fill(0.2) },
+    { width: 4, height: 4, data: new Float32Array(16).fill(0.2) },
+    { width: 2, height: 2, data: new Float32Array(4).fill(0.2) },
+    { width: 1, height: 1, data: new Float32Array(1).fill(0.2) }
+  ];
+  assert.equal(isOccludedByHiZ({ minX: 1, minY: 1, maxX: 5, maxY: 5, closestDepth: 0.7, bias: 0.01 }, levels), true);
+  levels[1].data[5] = 0.9;
+  assert.equal(isOccludedByHiZ({ minX: 1, minY: 1, maxX: 5, maxY: 5, closestDepth: 0.7, bias: 0.01 }, levels), false);
+  assert.equal(isOccludedByHiZ({ minX: 0, minY: 0, maxX: 7, maxY: 7, closestDepth: 1, bias: 0 }, levels), true);
+});
