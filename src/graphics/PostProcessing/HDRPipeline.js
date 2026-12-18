@@ -60,6 +60,7 @@ export class HDRPipeline {
         this.config.bloom.threshold
       );
       this.bloomPass.highPassFn = smoothHDRHighPass;
+      this.bloomPass.smoothWidth.value = this.config.bloom.smoothWidth;
       this.bloomPass.setResolutionScale(this.config.bloom.resolutionScale);
       outputNode = sceneColor.add(this.bloomPass);
     }
