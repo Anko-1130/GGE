@@ -52,9 +52,10 @@ export function createEditor(root) {
       errorPanel.textContent = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
       gpuLabel.textContent = "GPU INITIALIZATION ERROR";
     },
-    setCapabilities(capabilities) {
+    setCapabilities(capabilities, computeValidation = null) {
       const info = capabilities.adapterInfo;
-      adapterLabel.textContent = info?.description || info?.device || "WEBGPU ADAPTER ACTIVE";
+      const adapterName = info?.description || info?.device || "WEBGPU ADAPTER ACTIVE";
+      adapterLabel.textContent = computeValidation?.passed ? `${adapterName} / GPU COMPUTE VERIFIED` : adapterName;
       gpuLabel.textContent = `WEBGPU / THREE r${capabilities.threeRevision} / ${capabilities.canvasFormat}`;
     },
     updateMetrics(frame) {

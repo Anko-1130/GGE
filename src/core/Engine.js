@@ -72,6 +72,7 @@ export class Engine {
       execute: () => this.renderer.render(this.scene, this.camera)
     });
     this.renderGraph.compile();
+    this.renderGraph.allocate(this.device);
 
     this.resizeObserver = new ResizeObserver(this._handleResize);
     this.resizeObserver.observe(this.viewport);

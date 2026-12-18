@@ -12,11 +12,13 @@ export class RenderGraph {
     this.resources = new Map();
     this.passes = [];
     this.compiled = null;
+    this.physicalResources = new Map();
+    this.ownedResources = new Set();
     this.frame = 0;
     this.disposed = false;
   }
 
-  createResource(name, descriptor, { transient = true } = {}) {
+  createResource(name, descriptor = {}, { transient = true } = {}) {
     this.#assertActive();
     this.#assertNewResource(name);
     this.resources.set(name, { name, descriptor: structuredClone(descriptor), transient: Boolean(transient), imported: false });
@@ -76,13 +78,10 @@ export class RenderGraph {
         if (pass.writes.includes(resource.name)) writers.push(index);
         if (pass.reads.includes(resource.name)) readers.push(index);
       });
-
       if (!resource.imported && readers.length > 0 && writers.length === 0) {
         throw new Error(`Read-before-write: transient resource "${resource.name}" has readers but no producer.`);
       }
-
       for (let index = 1; index < writers.length; index += 1) addEdge(writers[index - 1], writers[index]);
-
       for (const reader of readers) {
         const previousWriter = writers.filter((writer) => writer < reader).at(-1);
         const nextWriter = writers.find((writer) => writer > reader);
@@ -123,7 +122,6 @@ export class RenderGraph {
           lastUse = Math.max(lastUse, current);
         }
       }
-
       let aliasSlot = null;
       if (resource.transient && !resource.imported && lastUse >= 0) {
         const key = stableKey(resource.descriptor);
@@ -136,10 +134,7 @@ export class RenderGraph {
         }
         aliasSlot = slot.id;
       }
-      resources.push({
-        name: resource.name, descriptor: resource.descriptor,
-        firstUse, lastUse, aliasSlot, imported: resource.imported
-      });
+      resources.push({ name: resource.name, descriptor: resource.descriptor, firstUse, lastUse, aliasSlot, imported: resource.imported });
     }
 
     this.compiled = Object.freeze({
@@ -151,15 +146,64 @@ export class RenderGraph {
     return this.compiled;
   }
 
+  allocate(device, { externalResources = {} } = {}) {
+    this.#assertActive();
+    if (!device || typeof device.createTexture !== "function" || typeof device.createBuffer !== "function") {
+      throw new TypeError("RenderGraph allocation requires a GPUDevice-like object.");
+    }
+    this.releaseResources();
+    const plan = this.compiled || this.compile();
+    const allocations = new Map();
+    const resolved = new Map(Object.entries(externalResources));
+
+    try {
+      for (const resource of plan.resources) {
+        if (resource.imported || resource.lastUse < 0) continue;
+        const source = resource.descriptor;
+        const kind = source.kind;
+        const gpuDescriptor = source.gpuDescriptor;
+        if (!gpuDescriptor || typeof gpuDescriptor !== "object") {
+          throw new Error(`Resource "${resource.name}" requires an explicit gpuDescriptor for physical allocation.`);
+        }
+        const key = resource.aliasSlot === null ? `persistent:${resource.name}` : `transient:${resource.aliasSlot}`;
+        let physical = allocations.get(key);
+        if (!physical) {
+          if (kind === "texture") physical = device.createTexture({ ...gpuDescriptor, label: gpuDescriptor.label || `GGE ${resource.name}` });
+          else if (kind === "buffer") physical = device.createBuffer({ ...gpuDescriptor, label: gpuDescriptor.label || `GGE ${resource.name}` });
+          else throw new Error(`Resource "${resource.name}" has unsupported physical kind "${kind}".`);
+          allocations.set(key, physical);
+        }
+        resolved.set(resource.name, physical);
+      }
+    } catch (error) {
+      for (const resource of new Set(allocations.values())) resource.destroy?.();
+      throw error;
+    }
+
+    this.physicalResources = resolved;
+    this.ownedResources = new Set(allocations.values());
+    return this.physicalResources;
+  }
+
+  releaseResources() {
+    for (const resource of this.ownedResources) resource.destroy?.();
+    this.ownedResources.clear();
+    this.physicalResources.clear();
+  }
+
   execute(context = {}) {
     this.#assertActive();
     const plan = this.compiled || this.compile();
     this.frame += 1;
-    for (const pass of plan.passes) pass.execute(context, { frame: this.frame, pass: pass.name, resources: plan.resources });
+    const frameContext = { ...context, graphResources: this.physicalResources };
+    for (const pass of plan.passes) {
+      pass.execute(frameContext, { frame: this.frame, pass: pass.name, resources: plan.resources, gpuResources: this.physicalResources });
+    }
   }
 
   dispose() {
     if (this.disposed) return;
+    this.releaseResources();
     this.resources.clear();
     this.passes.length = 0;
     this.compiled = null;

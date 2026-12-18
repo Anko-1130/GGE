@@ -42,3 +42,35 @@ test("RenderGraph executes compiled passes in dependency order", () => {
   graph.execute();
   assert.deepEqual(result, ["source", "dependent"]);
 });
+test("RenderGraph physically aliases compatible transient textures and releases them once", () => {
+  const graph = new RenderGraph();
+  const gpuDescriptor = { size: [32, 32], format: "rgba8unorm", usage: 16 };
+  graph.createResource("first", { kind: "texture", gpuDescriptor });
+  graph.createResource("second", { kind: "texture", gpuDescriptor });
+  graph.addPass("write-first", { writes: ["first"] });
+  graph.addPass("read-first", { reads: ["first"] });
+  graph.addPass("write-second", { writes: ["second"] });
+
+  let creates = 0;
+  let destroys = 0;
+  const device = {
+    createTexture(descriptor) {
+      creates += 1;
+      return { descriptor, destroy() { destroys += 1; } };
+    },
+    createBuffer() { throw new Error("Unexpected buffer allocation."); }
+  };
+  const resources = graph.allocate(device);
+  assert.equal(creates, 1);
+  assert.equal(resources.get("first"), resources.get("second"));
+  graph.dispose();
+  assert.equal(destroys, 1);
+});
+
+test("RenderGraph resolves a producer declared after its consumer", () => {
+  const graph = new RenderGraph();
+  graph.createResource("color", { format: "rgba16float" });
+  graph.addPass("post-process", { reads: ["color"] });
+  graph.addPass("scene", { writes: ["color"] });
+  assert.deepEqual(graph.compile().passes.map((pass) => pass.name), ["scene", "post-process"]);
+});
