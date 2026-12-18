@@ -415,7 +415,7 @@ test("terrain tile geometry rejects invalid dimensions and non-finite heights", 
   assert.throws(() => createTerrainTileGeometry(tile, { skirtDepth: 0 }), /skirtDepth/);
 });
 
-import { calculateSolarDirection, createSkyViewParameters } from "../src/graphics/Environment/SkyViewConfig.js";
+import { calculateSolarDirection } from "../src/graphics/Environment/SkyViewConfig.js";
 
 test("solar ephemeris returns normalized day-night directions in east-up-north coordinates", () => {
   const noon = calculateSolarDirection(12, 35.68, 172);
