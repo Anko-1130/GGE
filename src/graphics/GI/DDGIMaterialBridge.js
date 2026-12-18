@@ -96,11 +96,19 @@ export function packDDGIProbeAtlas(volume) {
   const subvolumeDepth = probeDepth + PADDING_SLICES * 2;
   const depth = PACKED_SH_SLICE_COUNT * subvolumeDepth;
   const data = new Uint16Array(width * height * depth * 4);
+  const momentDepth = 5 * subvolumeDepth;
+  const momentsData = new Uint16Array(width * height * momentDepth * 4);
+  const relocationsData = new Uint16Array(width * height * probeDepth * 4);
   const validityData = new Uint8Array(volume.grid.count);
   const coefficients = volume.coefficients;
   const validity = volume.validity;
   for (let probe = 0; probe < validity.length; probe += 1) {
     validityData[probe] = Math.round(validity[probe] * 255);
+    const relocationOffset = probe * 4;
+    relocationsData[relocationOffset] = float32ToFloat16(volume.relocations[probe * 3]);
+    relocationsData[relocationOffset + 1] = float32ToFloat16(volume.relocations[probe * 3 + 1]);
+    relocationsData[relocationOffset + 2] = float32ToFloat16(volume.relocations[probe * 3 + 2]);
+    relocationsData[relocationOffset + 3] = 0x3c00;
   }
 
   for (let slice = 0; slice < PACKED_SH_SLICE_COUNT; slice += 1) {
@@ -130,7 +138,37 @@ export function packDDGIProbeAtlas(volume) {
     data.set(data.subarray(last, last + width * height * 4), trailingPadding);
   }
 
-  return Object.freeze({ data, validityData, width, height, depth, subvolumeDepth });
+  if (volume.visibilityMoments) {
+    for (let slice = 0; slice < 5; slice += 1) {
+      const sliceBase = slice * subvolumeDepth;
+      for (let z = 0; z < probeDepth; z += 1) {
+        for (let y = 0; y < height; y += 1) {
+          for (let x = 0; x < width; x += 1) {
+            const probeIndex = volume.grid.getIndex(x, y, z);
+            const source = probeIndex * 18 + slice * 4;
+            const target = (((sliceBase + z + PADDING_SLICES) * height + y) * width + x) * 4;
+            for (let channel = 0; channel < 4; channel += 1) {
+              momentsData[target + channel] = channel < 4
+                ? float32ToFloat16(volume.visibilityMoments[source + channel])
+                : 0;
+            }
+          }
+        }
+      }
+      const first = (sliceBase + PADDING_SLICES) * width * height * 4;
+      const last = (sliceBase + probeDepth) * width * height * 4;
+      const leadingPadding = sliceBase * width * height * 4;
+      const trailingPadding = (sliceBase + probeDepth + 1) * width * height * 4;
+      momentsData.set(momentsData.subarray(first, first + width * height * 4), leadingPadding);
+      momentsData.set(momentsData.subarray(last, last + width * height * 4), trailingPadding);
+    }
+  }
+
+  return Object.freeze({
+    data, momentsData, relocationsData, validityData,
+    width, height, depth, momentDepth, subvolumeDepth,
+    hasVisibilityMoments: volume.visibilityMoments !== null
+  });
 }
 
 function toArrayBuffer(value, name) {
@@ -217,6 +255,31 @@ export class DDGIMaterialBridge {
     this.validityTexture.unpackAlignment = 1;
     this.validityTexture.colorSpace = NoColorSpace;
     this.validityTexture.needsUpdate = true;
+    this.momentsTexture = new Data3DTexture(new Uint16Array(2 * 2 * 20 * 4), 2, 2, 20);
+    this.momentsTexture.format = RGBAFormat;
+    this.momentsTexture.type = HalfFloatType;
+    this.momentsTexture.minFilter = LinearFilter;
+    this.momentsTexture.magFilter = LinearFilter;
+    this.momentsTexture.wrapS = ClampToEdgeWrapping;
+    this.momentsTexture.wrapT = ClampToEdgeWrapping;
+    this.momentsTexture.wrapR = ClampToEdgeWrapping;
+    this.momentsTexture.generateMipmaps = false;
+    this.momentsTexture.unpackAlignment = 1;
+    this.momentsTexture.colorSpace = NoColorSpace;
+    this.momentsTexture.needsUpdate = true;
+    this.relocationTexture = new Data3DTexture(new Uint16Array(2 * 2 * 2 * 4), 2, 2, 2);
+    this.relocationTexture.format = RGBAFormat;
+    this.relocationTexture.type = HalfFloatType;
+    this.relocationTexture.minFilter = LinearFilter;
+    this.relocationTexture.magFilter = LinearFilter;
+    this.relocationTexture.wrapS = ClampToEdgeWrapping;
+    this.relocationTexture.wrapT = ClampToEdgeWrapping;
+    this.relocationTexture.wrapR = ClampToEdgeWrapping;
+    this.relocationTexture.generateMipmaps = false;
+    this.relocationTexture.unpackAlignment = 1;
+    this.relocationTexture.colorSpace = NoColorSpace;
+    this.relocationTexture.needsUpdate = true;
+    this.visibilityEnabledUniform = uniform(0);
 
     this.originUniform = uniform(new Vector3());
     this.resolutionUniform = uniform(new Vector3(2, 2, 2));
@@ -237,6 +300,8 @@ export class DDGIMaterialBridge {
   #createIrradianceNode() {
     const textureNode = texture3D(this.texture);
     const validityNode = texture3D(this.validityTexture);
+    const momentsNode = texture3D(this.momentsTexture);
+    const relocationNode = texture3D(this.relocationTexture);
     const resolution = this.resolutionUniform;
     const uvw = positionWorld.sub(this.originUniform)
       .div(this.spacingUniform)
@@ -277,10 +342,55 @@ export class DDGIMaterialBridge {
     // confidence weight so the remaining active probes are renormalized rather
     // than darkening the result near inactive cells.
     const activeWeight = validityNode.sample(clampedUVW).r.max(1e-4);
+    const nearestProbe = positionWorld.sub(this.originUniform)
+      .div(this.spacingUniform)
+      .add(vec3(0.5))
+      .floor()
+      .clamp(vec3(0), resolution.sub(vec3(1)));
+    const nearestUVW = nearestProbe.add(vec3(0.5)).div(resolution);
+    const relocation = relocationNode.sample(nearestUVW).xyz;
+    const probePosition = this.originUniform.add(nearestProbe.mul(this.spacingUniform)).add(relocation);
+    const probeToPoint = positionWorld.sub(probePosition);
+    const pointDistance = probeToPoint.length();
+    const direction = probeToPoint.div(pointDistance.max(1e-4));
+    const m0 = momentsNode.sample(vec3(clampedUVW.x, clampedUVW.y, baseZ.add(paddedDepth.mul(0)).div(atlasDepth)));
+    const m1 = momentsNode.sample(vec3(clampedUVW.x, clampedUVW.y, baseZ.add(paddedDepth.mul(1)).div(atlasDepth)));
+    const m2 = momentsNode.sample(vec3(clampedUVW.x, clampedUVW.y, baseZ.add(paddedDepth.mul(2)).div(atlasDepth)));
+    const m3 = momentsNode.sample(vec3(clampedUVW.x, clampedUVW.y, baseZ.add(paddedDepth.mul(3)).div(atlasDepth)));
+    const m4 = momentsNode.sample(vec3(clampedUVW.x, clampedUVW.y, baseZ.add(paddedDepth.mul(4)).div(atlasDepth)));
+    const meanCoefficients = array([m0.x, m0.z, m1.x, m1.z, m2.x, m2.z, m3.x, m3.z, m4.x]);
+    const secondCoefficients = array([m0.y, m0.w, m1.y, m1.w, m2.y, m2.w, m3.y, m3.w, m4.y]);
+    const basis = array([
+      float(0.2820947918),
+      direction.y.mul(0.4886025119),
+      direction.z.mul(0.4886025119),
+      direction.x.mul(0.4886025119),
+      direction.x.mul(direction.y).mul(1.0925484306),
+      direction.y.mul(direction.z).mul(1.0925484306),
+      direction.z.mul(direction.z).mul(3).sub(1).mul(0.3153915653),
+      direction.x.mul(direction.z).mul(1.0925484306),
+      direction.x.mul(direction.x).sub(direction.y.mul(direction.y)).mul(0.5462742153)
+    ]);
+    let meanDistance = float(0);
+    let meanSquaredDistance = float(0);
+    for (let coefficient = 0; coefficient < SH_COEFFICIENT_COUNT; coefficient += 1) {
+      meanDistance = meanDistance.add(meanCoefficients.element(coefficient).mul(basis.element(coefficient)));
+      meanSquaredDistance = meanSquaredDistance.add(secondCoefficients.element(coefficient).mul(basis.element(coefficient)));
+    }
+    meanDistance = meanDistance.max(0);
+    meanSquaredDistance = meanSquaredDistance.max(meanDistance.mul(meanDistance));
+    const variance = meanSquaredDistance.sub(meanDistance.mul(meanDistance)).max(1e-4);
+    const distanceDelta = pointDistance.sub(meanDistance).sub(0.02).max(0);
+    const chebyshev = variance.div(variance.add(distanceDelta.mul(distanceDelta)));
+    const directionalVisibility = meanDistance.add(0.02).greaterThanEqual(pointDistance)
+      .select(float(1), chebyshev.smoothstep(0.2, 1));
+    const visibility = this.visibilityEnabledUniform.greaterThan(0.5)
+      .select(directionalVisibility, float(1));
     return getShIrradianceAt(normalWorld, coefficients)
       .max(vec3(0))
       .div(activeWeight)
-      .mul(this.intensityUniform);
+      .mul(this.intensityUniform)
+      .mul(visibility);
   }
 
   setProbeVolume(volume, { intensity = this.intensity } = {}) {
@@ -297,6 +407,21 @@ export class DDGIMaterialBridge {
       depth: packed.depth
     };
     this.texture.needsUpdate = true;
+    this.momentsTexture.image = {
+      data: packed.momentsData,
+      width: packed.width,
+      height: packed.height,
+      depth: packed.momentDepth
+    };
+    this.momentsTexture.needsUpdate = true;
+    this.relocationTexture.image = {
+      data: packed.relocationsData,
+      width: packed.width,
+      height: packed.height,
+      depth: volume.grid.dimensions[2]
+    };
+    this.relocationTexture.needsUpdate = true;
+    this.visibilityEnabledUniform.value = packed.hasVisibilityMoments ? 1 : 0;
     this.validityTexture.image = {
       data: packed.validityData,
       width: packed.width,
@@ -345,6 +470,8 @@ export class DDGIMaterialBridge {
     if (this.disposed) return;
     this.texture.dispose();
     this.validityTexture.dispose();
+    this.momentsTexture.dispose();
+    this.relocationTexture.dispose();
     this.hasVolume = false;
     this.onActivationChanged = null;
     this.disposed = true;
