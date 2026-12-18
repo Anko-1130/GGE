@@ -12,7 +12,8 @@ export function createSkyViewParameters({
   solarIrradiance = 20,
   mieG = 0.8,
   integrationSteps = 48,
-  cameraAltitude = 1200
+  cameraAltitude = 1200,
+  groundAlbedo = 0.18
 } = {}) {
   const normalizedSunDirection = normalizeSunDirection(sunDirection);
   if (!Number.isFinite(solarIrradiance) || solarIrradiance < 0) {
@@ -27,12 +28,16 @@ export function createSkyViewParameters({
   if (!Number.isFinite(cameraAltitude) || cameraAltitude < 0) {
     throw new RangeError("Camera altitude must be non-negative.");
   }
+  if (!Number.isFinite(groundAlbedo) || groundAlbedo < 0 || groundAlbedo > 1) {
+    throw new RangeError("Ground albedo must be in [0, 1].");
+  }
   return Object.freeze({
     sunDirection: Object.freeze(normalizedSunDirection),
     solarIrradiance,
     mieG,
     integrationSteps,
-    cameraAltitude
+    cameraAltitude,
+    groundAlbedo
   });
 }
 
@@ -48,4 +53,28 @@ export function getSkyViewDirectionFromEquirectangularUV(u, v) {
     mu,
     horizontal * Math.sin(azimuth)
   ];
+}
+
+/** Solar direction in local east-up-north coordinates. */
+export function calculateSolarDirection(timeOfDayHours, latitudeDegrees = 35.68, dayOfYear = 172) {
+  if (!Number.isFinite(timeOfDayHours) || timeOfDayHours < 0 || timeOfDayHours >= 24) {
+    throw new RangeError("Time of day must be in [0, 24).");
+  }
+  if (!Number.isFinite(latitudeDegrees) || latitudeDegrees < -90 || latitudeDegrees > 90) {
+    throw new RangeError("Latitude must be in [-90, 90].");
+  }
+  if (!Number.isInteger(dayOfYear) || dayOfYear < 1 || dayOfYear > 366) {
+    throw new RangeError("Day of year must be an integer in [1, 366].");
+  }
+  const radians = Math.PI / 180;
+  const latitude = latitudeDegrees * radians;
+  const declination = 23.439281 * radians *
+    Math.sin((2 * Math.PI * (284 + dayOfYear)) / 365);
+  const hourAngle = (timeOfDayHours - 12) * Math.PI / 12;
+  const east = -Math.cos(declination) * Math.sin(hourAngle);
+  const up = Math.sin(latitude) * Math.sin(declination) +
+    Math.cos(latitude) * Math.cos(declination) * Math.cos(hourAngle);
+  const north = Math.cos(latitude) * Math.sin(declination) -
+    Math.sin(latitude) * Math.cos(declination) * Math.cos(hourAngle);
+  return normalizeSunDirection([east, up, north]);
 }
