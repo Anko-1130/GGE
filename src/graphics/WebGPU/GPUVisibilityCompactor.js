@@ -11,7 +11,8 @@ export class GPUVisibilityCompactor {
     this.indexBuffer = null;
     this.indirectBuffer = null;
     this.configBuffer = null;
-    this.bindGroup = null;
+    this.compactBindGroup = null;
+    this.finalizeBindGroup = null;
     this.capacity = 0;
     this.disposed = false;
   }
@@ -58,13 +59,13 @@ export class GPUVisibilityCompactor {
     encoder.clearBuffer(this.counterBuffer);
     const compactPass = encoder.beginComputePass({ label: "Compact Visible Instance IDs" });
     compactPass.setPipeline(this.pipeline);
-    compactPass.setBindGroup(0, this.bindGroup);
+    compactPass.setBindGroup(0, this.compactBindGroup);
     compactPass.dispatchWorkgroups(Math.ceil(itemCount / WORKGROUP_SIZE));
     compactPass.end();
 
     const finalizePass = encoder.beginComputePass({ label: "Build Indirect Draw Arguments" });
     finalizePass.setPipeline(this.finalizePipeline);
-    finalizePass.setBindGroup(0, this.bindGroup);
+    finalizePass.setBindGroup(0, this.finalizeBindGroup);
     finalizePass.dispatchWorkgroups(1);
     finalizePass.end();
 
@@ -108,12 +109,20 @@ export class GPUVisibilityCompactor {
     }
 
     // The source flags can change every frame or be replaced after culler growth.
-    this.bindGroup = this.device.createBindGroup({
+    this.compactBindGroup = this.device.createBindGroup({
       label: "GGE Visibility Compaction Bind Group",
       layout: this.pipeline.getBindGroupLayout(0),
       entries: [
         { binding: 0, resource: { buffer: visibilityBuffer } },
         { binding: 1, resource: { buffer: this.indexBuffer } },
+        { binding: 2, resource: { buffer: this.counterBuffer } },
+        { binding: 4, resource: { buffer: this.configBuffer } }
+      ]
+    });
+    this.finalizeBindGroup = this.device.createBindGroup({
+      label: "GGE Indirect Draw Finalization Bind Group",
+      layout: this.finalizePipeline.getBindGroupLayout(0),
+      entries: [
         { binding: 2, resource: { buffer: this.counterBuffer } },
         { binding: 3, resource: { buffer: this.indirectBuffer } },
         { binding: 4, resource: { buffer: this.configBuffer } }
@@ -171,7 +180,8 @@ export class GPUVisibilityCompactor {
     this.indexBuffer = null;
     this.indirectBuffer = null;
     this.configBuffer = null;
-    this.bindGroup = null;
+    this.compactBindGroup = null;
+    this.finalizeBindGroup = null;
     this.capacity = 0;
   }
 
