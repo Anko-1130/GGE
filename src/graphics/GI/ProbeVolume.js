@@ -20,7 +20,7 @@ export function evaluateSH9Irradiance(coefficients, normal) {
 }
 
 export class ProbeVolume {
-  constructor(grid, { coefficients = null, validity = null } = {}) {
+  constructor(grid, { coefficients = null, validity = null, visibilityMoments = null, relocations = null } = {}) {
     if (!grid || !Number.isInteger(grid.count) || grid.count < 1 || typeof grid.getIndex !== "function") {
       throw new TypeError("ProbeVolume requires a compatible ProbeGrid.");
     }
@@ -31,12 +31,26 @@ export class ProbeVolume {
     if (validity !== null && (!(validity instanceof Float32Array) || validity.length !== grid.count)) {
       throw new TypeError("Probe validity must contain one float32 value per probe.");
     }
+    if (visibilityMoments !== null &&
+        (!(visibilityMoments instanceof Float32Array) || visibilityMoments.length !== grid.count * 18)) {
+      throw new TypeError("Directional visibility moments must contain 18 float32 values per probe.");
+    }
+    if (relocations !== null &&
+        (!(relocations instanceof Float32Array) || relocations.length !== grid.count * 3)) {
+      throw new TypeError("Probe relocations must contain one float32 vec3 per probe.");
+    }
     this.grid = grid;
     this.coefficients = coefficients ? new Float32Array(coefficients) : new Float32Array(coefficientCount);
     this.validity = validity ? new Float32Array(validity) : new Float32Array(grid.count).fill(1);
+    this.visibilityMoments = visibilityMoments ? new Float32Array(visibilityMoments) : null;
+    this.relocations = relocations ? new Float32Array(relocations) : new Float32Array(grid.count * 3);
     this.validity.forEach((value) => {
-      if (!Number.isFinite(value) || value < 0) throw new RangeError("Probe validity weights must be finite and non-negative.");
+      if (!Number.isFinite(value) || value < 0 || value > 1) throw new RangeError("Probe validity weights must be finite and in [0, 1].");
     });
+    if (!this.relocations.every(Number.isFinite) ||
+        (this.visibilityMoments && !this.visibilityMoments.every(Number.isFinite))) {
+      throw new TypeError("Probe relocation and visibility moment values must be finite.");
+    }
   }
 
   setProbe(x, y, z, coefficients, validity = 1) {
@@ -44,7 +58,7 @@ export class ProbeVolume {
       throw new TypeError("Each probe requires 27 SH9 coefficients.");
     }
     if (!coefficients.every(Number.isFinite)) throw new TypeError("Probe coefficients must be finite.");
-    if (!Number.isFinite(validity) || validity < 0) throw new RangeError("Probe validity must be finite and non-negative.");
+    if (!Number.isFinite(validity) || validity < 0 || validity > 1) throw new RangeError("Probe validity must be in [0, 1].");
     const index = this.grid.getIndex(x, y, z);
     this.coefficients.set(coefficients, index * 27);
     this.validity[index] = validity;
@@ -86,8 +100,25 @@ export class ProbeVolume {
           const index = this.grid.getIndex(x, y, z);
           let visibility = 1;
           if (visibilitySampler) {
-            const ray = probeToPointVector(this.grid.getPosition(x, y, z), position);
-            const moments = visibilitySampler(index, ray.direction);
+            const probePosition = this.grid.getPosition(x, y, z);
+            probePosition[0] += this.relocations[index * 3];
+            probePosition[1] += this.relocations[index * 3 + 1];
+            probePosition[2] += this.relocations[index * 3 + 2];
+            const ray = probeToPointVector(probePosition, position);
+            let moments = visibilitySampler?.(index, ray.direction) ?? null;
+            if (!visibilitySampler && this.visibilityMoments) {
+              const offset = index * 18;
+              const basis = evaluateSH9Basis(ray.direction);
+              let meanDistance = 0;
+              let meanSquaredDistance = 0;
+              for (let coefficient = 0; coefficient < 9; coefficient += 1) {
+                meanDistance += this.visibilityMoments[offset + coefficient * 2] * basis[coefficient];
+                meanSquaredDistance += this.visibilityMoments[offset + coefficient * 2 + 1] * basis[coefficient];
+              }
+              meanDistance = Math.max(0, meanDistance);
+              meanSquaredDistance = Math.max(meanDistance * meanDistance, meanSquaredDistance);
+              moments = { meanDistance, meanSquaredDistance };
+            }
             if (!moments) continue;
             visibility = evaluateProbeVisibility({
               distance: ray.distance,
