@@ -262,7 +262,8 @@ fn displayEncode(linearLimitRgb: vec3<f32>) -> vec3<f32> {
                      pqEncodeNits(displayLinear.y*REF_LUMINANCE),
                      pqEncodeNits(displayLinear.z*REF_LUMINANCE));
   }
-  return vec3<f32>(srgbEncode(displayLinear.x),srgbEncode(displayLinear.y),srgbEncode(displayLinear.z));
+  // Rec.709 SDR Academy ODT: BT.1886 inverse EOTF, gamma 2.4.
+  return pow(clamp(displayLinear,vec3<f32>(0.0),vec3<f32>(1.0)),vec3<f32>(1.0/2.4));
 }
 @compute @workgroup_size(8,8,1)
 fn aces2Output(@builtin(global_invocation_id) gid: vec3<u32>) {
