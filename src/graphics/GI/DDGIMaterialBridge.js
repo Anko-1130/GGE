@@ -145,12 +145,14 @@ export function packDDGIProbeAtlas(volume) {
         for (let y = 0; y < height; y += 1) {
           for (let x = 0; x < width; x += 1) {
             const probeIndex = volume.grid.getIndex(x, y, z);
-            const source = probeIndex * 18 + slice * 4;
             const target = (((sliceBase + z + PADDING_SLICES) * height + y) * width + x) * 4;
             for (let channel = 0; channel < 4; channel += 1) {
-              momentsData[target + channel] = channel < 4
-                ? float32ToFloat16(volume.visibilityMoments[source + channel])
+              const coefficient = slice * 2 + Math.floor(channel / 2);
+              const component = channel % 2;
+              const value = coefficient < SH_COEFFICIENT_COUNT
+                ? volume.visibilityMoments[probeIndex * 18 + coefficient * 2 + component]
                 : 0;
+              momentsData[target + channel] = float32ToFloat16(value);
             }
           }
         }
