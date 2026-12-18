@@ -121,6 +121,10 @@ export class HDRPipeline {
   dispose() {
     if (this.disposed) return;
     this.renderPipeline?.dispose();
+    // GTAONode r187 owns these resources but does not expose a public dispose().
+    this.contactShadowPass?._aoRenderTarget?.dispose();
+    this.contactShadowPass?._noiseTexture?.dispose();
+    this.contactShadowPass?._material?.dispose();
     this.contactShadowPass?.dispose?.();
     this.depthNormalPass?.dispose?.();
     this.bloomPass?.dispose?.();
