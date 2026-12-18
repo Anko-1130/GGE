@@ -8,7 +8,6 @@ import { RenderGraph } from "../graphics/RenderGraph/RenderGraph.js";
 import { HDRPipeline } from "../graphics/PostProcessing/HDRPipeline.js";
 import { createHDRPipelineConfig } from "../graphics/PostProcessing/HDRPipelineConfig.js";
 import { DDGIMaterialBridge } from "../graphics/GI/DDGIMaterialBridge.js";
-import { DDGIUpdatePass } from "../graphics/GI/DDGIUpdatePass.js";
 
 const MAX_DELTA_SECONDS = 0.1;
 
@@ -126,8 +125,9 @@ export class Engine {
     return this.ddgiMaterialBridge.updateFromGPUReadback(grid, readback, options);
   }
 
-  createDDGIUpdatePass(options = {}) {
+  async createDDGIUpdatePass(options = {}) {
     if (!this.device) throw new Error("Initialize GGE before creating a DDGI update pass.");
+    const { DDGIUpdatePass } = await import("../graphics/GI/DDGIUpdatePass.js");
     const updatePass = new DDGIUpdatePass(this.device, options);
     this.ddgiUpdatePasses.add(updatePass);
     return updatePass;
