@@ -57,7 +57,8 @@ export function createEditor(root) {
       const adapterName = info?.description || info?.device || "WEBGPU ADAPTER ACTIVE";
       const gpuComputeStatus = computeValidation?.passed && clusteredValidation?.passed && shaderValidation?.passed ? "GPU CULL + LIGHT BIN + SH9 GI + WGSL VERIFIED" : computeValidation?.passed ? "GPU CULL VERIFIED" : "";
       adapterLabel.textContent = gpuComputeStatus ? `${adapterName} / ${gpuComputeStatus}` : adapterName;
-      gpuLabel.textContent = `WEBGPU / THREE r${capabilities.threeRevision} / ${capabilities.canvasFormat}`;
+      const shaderStats = shaderValidation?.passed ? ` / WGSL ${shaderValidation.shaderCount} / PIPELINES ${shaderValidation.computePipelineCount}` : "";
+      gpuLabel.textContent = `WEBGPU / THREE r${capabilities.threeRevision} / ${capabilities.canvasFormat}${shaderStats}`;
     },
     updateMetrics(frame) {
       fps.textContent = String(Math.round(frame.fps));

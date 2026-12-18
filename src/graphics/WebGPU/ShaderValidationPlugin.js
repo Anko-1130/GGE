@@ -77,7 +77,7 @@ export class ShaderValidationPlugin {
     this.validationResult = Object.freeze({
       passed: true,
       shaderCount: results.length,
-      computePipelineCount: pipelineResults.length + 4,
+      computePipelineCount: pipelineResults.length + 5,
       warningCount: warnings.length,
       warnings: Object.freeze(warnings)
     });
