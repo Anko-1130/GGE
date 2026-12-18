@@ -44,13 +44,14 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
   let ndc = vec4<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, sourceDepth, 1.0);
   let viewHomogeneous = parameters.inverseProjection * ndc;
   let viewPosition = viewHomogeneous.xyz / viewHomogeneous.w;
-  let normal = normalize(textureLoad(viewNormals, pixel, 0).xyz);
+  let normalInput = textureLoad(viewNormals, pixel, 0).xyz;
   let roughness = clamp(textureLoad(roughnessTexture, pixel, 0).x, 0.0, 1.0);
   let roughnessCutoff = parameters.march.w;
-  if (roughness >= roughnessCutoff || dot(normal, normal) < 0.5) {
+  if (roughness >= roughnessCutoff || dot(normalInput, normalInput) < 0.5) {
     textureStore(reflectionOutput, pixel, miss());
     return;
   }
+  let normal = normalize(normalInput);
 
   let incident = normalize(viewPosition);
   let reflectionDirection = normalize(reflect(incident, normal));
