@@ -11,6 +11,7 @@ import vsmBlur from "../../shaders/vsm-blur.wgsl?raw";
 import hizOcclusion from "../../shaders/hiz-occlusion-cull.wgsl?raw";
 import atmosphereTransmittance from "../../shaders/atmosphere-transmittance.wgsl?raw";
 import atmosphereSkyView from "../../shaders/atmosphere-sky-view.wgsl?raw";
+import ddgiUpdate from "../GI/DDGIUpdate.wgsl?raw";
 
 const SHADER_SOURCES = Object.freeze([
   ["visibility-cull", visibilityCull],
@@ -25,7 +26,8 @@ const SHADER_SOURCES = Object.freeze([
   ["vsm-blur", vsmBlur],
   ["hiz-occlusion-cull", hizOcclusion],
   ["atmosphere-transmittance", atmosphereTransmittance],
-  ["atmosphere-sky-view", atmosphereSkyView]
+  ["atmosphere-sky-view", atmosphereSkyView],
+  ["ddgi-update", ddgiUpdate]
 ]);
 
 const PIPELINE_ENTRY_POINTS = Object.freeze([
@@ -38,7 +40,8 @@ const PIPELINE_ENTRY_POINTS = Object.freeze([
   ["vsm-blur", "blurVertical"],
   ["hiz-occlusion-cull", "main"],
   ["atmosphere-transmittance", "main"],
-  ["atmosphere-sky-view", "main"]
+  ["atmosphere-sky-view", "main"],
+  ["ddgi-update", "updateProbe"]
 ]);
 
 export class ShaderValidationPlugin {
