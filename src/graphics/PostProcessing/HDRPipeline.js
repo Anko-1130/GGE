@@ -1,5 +1,6 @@
 import { LinearSRGBColorSpace, NoToneMapping, RenderPipeline } from "three/webgpu";
-import { Fn, clamp, float, luminance, max, mrt, output, pass, vec4 } from "three/tsl";
+import { Fn, builtinAOContext, clamp, context, float, luminance, max, mrt, normalView, output, pass, screenUV, vec4 } from "three/tsl";
+import { ao } from "three/addons/tsl/display/GTAONode.js";
 import { bloom } from "three/addons/tsl/display/BloomNode.js";
 import { createHDRPipelineConfig } from "./HDRPipelineConfig.js";
 import { createACES2OutputNode } from "../Color/ACES2OutputNode.js";
@@ -19,7 +20,7 @@ const smoothHDRHighPass = Fn(({ input, threshold, smoothWidth }) => {
 });
 
 export class HDRPipeline {
-  constructor(renderer, scene, camera, options = {}) {
+  constructor(renderer, scene, camera, options = {}, ddgiMaterialBridge = null) {
     if (!renderer?.isRenderer || renderer.backend?.isWebGPUBackend !== true) {
       throw new TypeError("HDRPipeline requires an initialized Three.js WebGPU renderer.");
     }
@@ -34,8 +35,11 @@ export class HDRPipeline {
     };
     this.scene = scene;
     this.camera = camera;
+    this.ddgiMaterialBridge = ddgiMaterialBridge;
     this.config = createHDRPipelineConfig(options);
     this.renderPipeline = null;
+    this.depthNormalPass = null;
+    this.contactShadowPass = null;
     this.scenePass = null;
     this.bloomPass = null;
     this.exposureUniform = null;
@@ -48,7 +52,27 @@ export class HDRPipeline {
     this.renderer.toneMapping = NoToneMapping;
     this.renderer.toneMappingExposure = 1;
     this.renderer.outputColorSpace = LinearSRGBColorSpace;
+    // GTAO supplies short-range screen-space contact occlusion. CSM remains the
+    // directional shadow system; AO is applied only to indirect lighting.
+    this.depthNormalPass = pass(this.scene, this.camera);
+    this.depthNormalPass.setMRT(mrt({ output: normalView }));
+    this.contactShadowPass = ao(
+      this.depthNormalPass.getTextureNode("depth"),
+      this.depthNormalPass.getTextureNode("output"),
+      this.camera
+    );
+    this.contactShadowPass.resolutionScale = 0.5;
+    this.contactShadowPass.samples.value = 16;
+    this.contactShadowPass.radius.value = 0.22;
+    this.contactShadowPass.thickness.value = 1;
+    this.contactShadowPass.scale.value = 1;
+
     this.scenePass = pass(this.scene, this.camera);
+    this.scenePass.contextNode = context({
+      ...builtinAOContext(this.contactShadowPass.getTextureNode().sample(screenUV).r).value,
+      getGI: (inputNode, frameContext) =>
+        this.ddgiMaterialBridge?.getGI(inputNode, frameContext) ?? inputNode
+    });
     this.scenePass.setMRT(mrt({ output, bloomIntensity: float(0) }));
     const sceneColor = this.scenePass.getTextureNode("output");
     const bloomIntensity = this.scenePass.getTextureNode("bloomIntensity");
@@ -97,8 +121,12 @@ export class HDRPipeline {
   dispose() {
     if (this.disposed) return;
     this.renderPipeline?.dispose();
+    this.contactShadowPass?.dispose?.();
+    this.depthNormalPass?.dispose?.();
     this.bloomPass?.dispose?.();
     this.renderPipeline = null;
+    this.depthNormalPass = null;
+    this.contactShadowPass = null;
     this.scenePass = null;
     this.bloomPass = null;
     this.exposureUniform = null;
