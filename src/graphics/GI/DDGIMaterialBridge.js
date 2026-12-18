@@ -162,6 +162,7 @@ export function createProbeVolumeFromGPUReadback(grid, readback) {
 
   const gpuSH = new Float32Array(irradianceBuffer);
   const states = new Uint32Array(stateBuffer);
+  const stateFloats = new Float32Array(stateBuffer);
   const gpuMoments = new Float32Array(momentBuffer);
   const coefficients = new Float32Array(grid.count * SH_CHANNEL_COUNT);
   const visibilityMoments = new Float32Array(grid.count * MOMENT_WORDS_PER_PROBE);
@@ -180,11 +181,7 @@ export function createProbeVolumeFromGPUReadback(grid, readback) {
     const stateOffset = probe * STATE_WORDS;
     const classification = states[stateOffset + 4];
     validity[probe] = classification === DDGI_PROBE_CLASS.ACTIVE ? 1 : 0;
-    relocations.set(states.subarray(stateOffset, stateOffset + 3).map((value) => {
-      const buffer = new ArrayBuffer(4);
-      new Uint32Array(buffer)[0] = value;
-      return new Float32Array(buffer)[0];
-    }), probe * 3);
+    relocations.set(stateFloats.subarray(stateOffset, stateOffset + 3), probe * 3);
     visibilityMoments.set(
       gpuMoments.subarray(probe * MOMENT_WORDS_PER_PROBE, (probe + 1) * MOMENT_WORDS_PER_PROBE),
       probe * MOMENT_WORDS_PER_PROBE
