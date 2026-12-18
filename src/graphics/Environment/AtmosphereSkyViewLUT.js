@@ -13,6 +13,7 @@ export class AtmosphereSkyViewLUT {
     this.pipeline = null;
     this.pipelinePromise = null;
     this.uniformBuffer = null;
+    this.transmittanceSampler = null;
     this.texture = null;
     this.width = 0;
     this.height = 0;
@@ -37,6 +38,14 @@ export class AtmosphereSkyViewLUT {
         label: "GGE Atmosphere Sky View Parameters",
         size: 80,
         usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
+      });
+      this.transmittanceSampler = this.device.createSampler({
+        label: "GGE Atmosphere Transmittance Bilinear Sampler",
+        addressModeU: "clamp-to-edge",
+        addressModeV: "clamp-to-edge",
+        magFilter: "linear",
+        minFilter: "linear",
+        mipmapFilter: "nearest"
       });
       return this;
     })();
@@ -96,7 +105,8 @@ export class AtmosphereSkyViewLUT {
       entries: [
         { binding: 0, resource: this.texture.createView() },
         { binding: 1, resource: transmittanceTexture.createView() },
-        { binding: 2, resource: { buffer: this.uniformBuffer } }
+        { binding: 2, resource: { buffer: this.uniformBuffer } },
+        { binding: 3, resource: this.transmittanceSampler }
       ]
     });
     const encoder = this.device.createCommandEncoder({ label: "GGE Atmosphere Sky View LUT" });
@@ -151,6 +161,7 @@ export class AtmosphereSkyViewLUT {
     this.uniformBuffer?.destroy();
     this.texture = null;
     this.uniformBuffer = null;
+    this.transmittanceSampler = null;
     this.pipeline = null;
     this.pipelinePromise = null;
     this.disposed = true;
