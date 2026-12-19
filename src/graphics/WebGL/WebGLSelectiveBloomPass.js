@@ -9,7 +9,8 @@ import {
   PlaneGeometry,
   Mesh,
   Scene,
-  OrthographicCamera
+  OrthographicCamera,
+  Vector2
 } from "three";
 
 export const WEBGL_BLOOM_LAYER = 1;
@@ -166,7 +167,7 @@ export class WebGLSelectiveBloomPass {
       glslVersion: GLSL3,
       uniforms: {
         tInput: { value: null },
-        uDirection: { value: [1, 0] },
+        uDirection: { value: new Vector2(1, 0) },
         uSpread: { value: 1 }
       },
       vertexShader: FULLSCREEN_VERTEX,
@@ -255,15 +256,11 @@ export class WebGLSelectiveBloomPass {
     const spread = 1 + this.options.radius * 5;
     this.blurMaterial.uniforms.uSpread.value = spread;
     this.blurMaterial.uniforms.tInput.value = this.highPassTarget.texture;
-    this.blurMaterial.uniforms.uDirection.value.set
-      ? this.blurMaterial.uniforms.uDirection.value.set(1 / this.highPassTarget.width, 0)
-      : (this.blurMaterial.uniforms.uDirection.value = [1 / this.highPassTarget.width, 0]);
+    this.blurMaterial.uniforms.uDirection.value.set(1 / this.highPassTarget.width, 0);
     this.#drawFullscreen(renderer, this.blurMaterial, this.blurTarget);
 
     this.blurMaterial.uniforms.tInput.value = this.blurTarget.texture;
-    this.blurMaterial.uniforms.uDirection.value.set
-      ? this.blurMaterial.uniforms.uDirection.value.set(0, 1 / this.highPassTarget.height)
-      : (this.blurMaterial.uniforms.uDirection.value = [0, 1 / this.highPassTarget.height]);
+    this.blurMaterial.uniforms.uDirection.value.set(0, 1 / this.highPassTarget.height);
     this.#drawFullscreen(renderer, this.blurMaterial, this.highPassTarget);
     return this.highPassTarget.texture;
   }
