@@ -29,8 +29,27 @@ export async function createStrictWebGPURenderer({
   onGpuError = () => {}
 } = {}) {
   if (!globalThis.navigator?.gpu) throw new Error("WebGPU is unavailable. GGE does not fall back to WebGL.");
-  const adapter = await navigator.gpu.requestAdapter({ powerPreference });
-  if (!adapter) throw new Error("The browser could not provide a WebGPU adapter.");
+  // Prefer the discrete/high-performance adapter, but retry the browser's
+  // default selection before declaring WebGPU unavailable. Some mobile and
+  // hybrid-GPU browsers expose WebGPU but return null for this preference.
+  let adapter = null;
+  let preferredAdapterError = null;
+  try {
+    adapter = await navigator.gpu.requestAdapter({ powerPreference });
+  } catch (error) {
+    preferredAdapterError = error;
+  }
+  if (!adapter) {
+    try {
+      adapter = await navigator.gpu.requestAdapter();
+    } catch (error) {
+      if (!preferredAdapterError) preferredAdapterError = error;
+    }
+  }
+  if (!adapter) {
+    const detail = preferredAdapterError?.message ? ` Browser detail: ${preferredAdapterError.message}` : "";
+    throw new Error(`No WebGPU adapter is available to this browser/device. Try a current browser on a WebGPU-supported operating system and GPU.${detail} GGE intentionally does not fall back to WebGL.`);
+  }
   const missing = requiredFeatures.filter((feature) => !adapter.features.has(feature));
   if (missing.length) throw new Error(`Required WebGPU features are unavailable: ${missing.join(", ")}`);
 
