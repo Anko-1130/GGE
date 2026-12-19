@@ -163,3 +163,10 @@ test("engine exposes the froxel light-injection factory only after WebGPU initia
   assert.equal(engine.froxelLightingInjectionPasses.size, 0);
   await engine.dispose();
 });
+
+test("engine exposes the scene TLAS ray-query factory only after WebGPU initialization", async () => {
+  const engine = new Engine({ viewport: {} });
+  await assert.rejects(engine.createSceneBVHRayQueryPass(), /Initialize GGE/);
+  assert.equal(engine.sceneBVHRayQueryPasses.size, 0);
+  await engine.dispose();
+});
