@@ -125,7 +125,7 @@ function chooseSAHSplit(triangles, indices, bounds, binCount) {
   return best;
 }
 
-function makeTriangle(positions, indices, triangleIndex) {
+function makeTriangle(positions, indices, triangleIndex, attributes = {}) {
   const base = triangleIndex * 3;
   const vertexIndices = [
     indices[base],
@@ -150,7 +150,14 @@ function makeTriangle(positions, indices, triangleIndex) {
       (vertices[0][1] + vertices[1][1] + vertices[2][1]) / 3,
       (vertices[0][2] + vertices[1][2] + vertices[2][2]) / 3
     ],
-    originalIndex: triangleIndex
+    originalIndex: triangleIndex,
+    materialId: attributes.materialIds?.[triangleIndex] ?? 0,
+    normals: attributes.normals
+      ? vertexIndices.map(vertexIndex => readVec3(attributes.normals, vertexIndex * 3))
+      : null,
+    uvs: attributes.uvs
+      ? vertexIndices.map(vertexIndex => [attributes.uvs[vertexIndex * 2], attributes.uvs[vertexIndex * 2 + 1]])
+      : null
   };
 }
 
@@ -194,7 +201,10 @@ function validateGeometry(positions, sourceIndices) {
 export function buildTriangleBVH(positions, indices = null, {
   maxLeafTriangles = 4,
   binCount = 12,
-  maxDepth = 48
+  maxDepth = 48,
+  normals = null,
+  uvs = null,
+  materialIds = null
 } = {}) {
   if (!Number.isSafeInteger(maxLeafTriangles) || maxLeafTriangles < 1 || maxLeafTriangles > 64) {
     throw new RangeError("BVH maxLeafTriangles must be an integer in [1, 64].");
@@ -208,8 +218,25 @@ export function buildTriangleBVH(positions, indices = null, {
 
   const geometryIndices = validateGeometry(positions, indices);
   const triangleCount = geometryIndices.length / 3;
+  const vertexCount = positions.length / 3;
+  if (normals !== null && (!ArrayBuffer.isView(normals) && !Array.isArray(normals) ||
+      normals.length !== vertexCount * 3 ||
+      Array.from(normals).some(value => !Number.isFinite(value) || !Number.isFinite(Math.fround(value))))) {
+    throw new TypeError("BVH normals must contain one finite float32 vec3 per vertex.");
+  }
+  if (uvs !== null && (!ArrayBuffer.isView(uvs) && !Array.isArray(uvs) ||
+      uvs.length !== vertexCount * 2 ||
+      Array.from(uvs).some(value => !Number.isFinite(value) || !Number.isFinite(Math.fround(value))))) {
+    throw new TypeError("BVH UVs must contain one finite float32 vec2 per vertex.");
+  }
+  if (materialIds !== null && (!ArrayBuffer.isView(materialIds) && !Array.isArray(materialIds) ||
+      materialIds.length !== triangleCount ||
+      Array.from(materialIds).some(value => !Number.isSafeInteger(value) || value < 0 || value > 0xffffffff))) {
+    throw new TypeError("BVH material IDs must contain one uint32 value per triangle.");
+  }
+  const attributes = { normals, uvs, materialIds };
   const triangles = Array.from({ length: triangleCount }, (_, index) =>
-    makeTriangle(positions, geometryIndices, index)
+    makeTriangle(positions, geometryIndices, index, attributes)
   );
   const nodes = [];
   const orderedTriangles = [];
@@ -290,7 +317,10 @@ export function buildTriangleBVH(positions, indices = null, {
     }))),
     triangles: Object.freeze(orderedTriangles.map((triangle) => Object.freeze({
       vertices: Object.freeze(triangle.vertices.map((vertex) => Object.freeze(vertex))),
-      originalIndex: triangle.originalIndex
+      originalIndex: triangle.originalIndex,
+      materialId: triangle.materialId,
+      normals: triangle.normals ? Object.freeze(triangle.normals.map(vertex => Object.freeze([...vertex]))) : null,
+      uvs: triangle.uvs ? Object.freeze(triangle.uvs.map(uv => Object.freeze([...uv]))) : null
     }))),
     triangleCount,
     maximumDepth,
@@ -328,6 +358,23 @@ export function packTriangleBVH(bvh) {
     triangleFloats.set(triangle.vertices[1], offset + 4);
     triangleFloats.set(triangle.vertices[2], offset + 8);
     triangleWords[offset + 12] = triangle.originalIndex;
+    triangleWords[offset + 13] = triangle.materialId ?? 0;
+  });
+  const attributeWords = new Uint32Array(bvh.triangles.length * 16);
+  const attributeFloats = new Float32Array(attributeWords.buffer);
+  bvh.triangles.forEach((triangle, index) => {
+    const offset = index * 16;
+    if (triangle.normals) {
+      attributeFloats.set(triangle.normals[0], offset);
+      attributeFloats.set(triangle.normals[1], offset + 3);
+      attributeFloats.set(triangle.normals[2], offset + 6);
+    }
+    if (triangle.uvs) {
+      attributeFloats.set(triangle.uvs[0], offset + 9);
+      attributeFloats.set(triangle.uvs[1], offset + 11);
+      attributeFloats.set(triangle.uvs[2], offset + 13);
+    }
+    attributeWords[offset + 15] = triangle.materialId ?? 0;
   });
 
   return Object.freeze({
@@ -335,6 +382,8 @@ export function packTriangleBVH(bvh) {
     triangleWords,
     nodeStrideBytes: 48,
     triangleStrideBytes: 64,
+    attributeWords,
+    attributeStrideBytes: 64,
     nodeCount: bvh.nodes.length,
     triangleCount: bvh.triangles.length,
     maximumDepth: bvh.maximumDepth
@@ -409,7 +458,20 @@ function intersectTriangle(origin, direction, triangle, tMin, tMax) {
     normal[1] /= normalLength;
     normal[2] /= normalLength;
   }
-  return { distance, barycentrics: [u, v], normal };
+  const weights = [1 - u - v, u, v];
+  const shadingNormal = triangle.normals
+    ? [0, 1, 2].map(axis => triangle.normals.reduce((sum, vertex, index) => sum + vertex[axis] * weights[index], 0))
+    : normal;
+  const shadingLength = Math.hypot(...shadingNormal);
+  if (shadingLength > EPSILON) {
+    shadingNormal[0] /= shadingLength;
+    shadingNormal[1] /= shadingLength;
+    shadingNormal[2] /= shadingLength;
+  }
+  const uv = triangle.uvs
+    ? [0, 1].map(axis => triangle.uvs.reduce((sum, vertex, index) => sum + vertex[axis] * weights[index], 0))
+    : null;
+  return { distance, barycentrics: [u, v], normal, shadingNormal, uv, materialId: triangle.materialId ?? 0 };
 }
 
 export function intersectRayTriangleBVH(bvh, ray, {
@@ -448,7 +510,10 @@ export function intersectRayTriangleBVH(bvh, ray, {
           closestDistance = hit.distance;
           closestHit = {
             ...hit,
-            triangleIndex: triangle.originalIndex
+            triangleIndex: triangle.originalIndex,
+            materialId: hit.materialId,
+            shadingNormal: hit.shadingNormal,
+            uv: hit.uv
           };
         }
       }
