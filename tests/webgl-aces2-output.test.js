@@ -13,15 +13,20 @@ for (const target of ["rec709", "p3", "rec2020"]) {
     const tables = packACES2GLSLTables(parameters);
     assert.equal(tables.gamut.length, 362 * 4);
     assert.equal(tables.reach.length, 362 * 4);
-    assert.deepEqual(
-      [...tables.gamut.slice(0, 4)],
-      [
-        parameters.cuspTable[0][2],
-        parameters.cuspTable[0][0],
-        parameters.cuspTable[0][1],
-        parameters.upperGamma[0]
-      ]
-    );
+    const expectedFirstEntry = [
+      parameters.cuspTable[0][2],
+      parameters.cuspTable[0][0],
+      parameters.cuspTable[0][1],
+      parameters.upperGamma[0]
+    ];
+    expectedFirstEntry.forEach((expected, channel) => {
+      const actual = tables.gamut[channel];
+      const tolerance = Math.max(1, Math.abs(expected)) * 2e-7;
+      assert.ok(
+        Math.abs(actual - expected) <= tolerance,
+        `Float32 table channel ${channel} differs by more than ${tolerance}`
+      );
+    });
     assert.equal(tables.gamut.every(Number.isFinite), true);
     assert.equal(tables.reach.every(Number.isFinite), true);
   });
