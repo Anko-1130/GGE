@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DataTexture, RGBAFormat, FloatType } from "three";
+import { DataTexture, RGBAFormat, FloatType, HalfFloatType } from "three";
 import {
   WEBGL_TAA_FRAGMENT_SHADER,
   WEBGL_TAA_VERTEX_SHADER,
@@ -112,7 +112,7 @@ test("WebGL TAA invalidates history on full-resolution resize and validates inpu
   );
   assert.equal(taa.resize(32, 16), true);
   assert.equal(taa.historyValid, false);
-  assert.equal(taa.historyTargets[0].texture.type, FloatType === 1015 ? FloatType : taa.historyTargets[0].texture.type);
+  assert.equal(taa.historyTargets[0].texture.type, HalfFloatType);
   taa.dispose();
   current.dispose();
   motion.dispose();
