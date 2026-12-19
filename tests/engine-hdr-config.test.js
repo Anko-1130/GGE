@@ -177,3 +177,29 @@ test("engine exposes an end-to-end ReSTIR DI pipeline factory before GPU initial
   assert.equal(engine.restirDIPipelines.size, 0);
   await engine.dispose();
 });
+
+test("engine merges nested physical optical options without losing existing camera controls", () => {
+  const engine = new Engine({
+    viewport: {},
+    hdrOptions: {
+      optics: {
+        camera: { focalLengthMm: 85, fNumber: 1.8 },
+        dof: { enabled: true, bokehScale: 1.2 }
+      }
+    }
+  });
+  const updated = engine.setHDRPipelineOptions({
+    optics: {
+      camera: { focusDistanceMeters: 3 },
+      airy: { enabled: true, wavelengthsNm: [620, 530, 460] }
+    }
+  });
+  assert.equal(updated.optics.camera.focalLengthMm, 85);
+  assert.equal(updated.optics.camera.fNumber, 1.8);
+  assert.equal(updated.optics.camera.focusDistanceMeters, 3);
+  assert.equal(updated.optics.dof.enabled, true);
+  assert.equal(updated.optics.dof.bokehScale, 1.2);
+  assert.equal(updated.optics.airy.enabled, true);
+  assert.deepEqual(updated.optics.airy.wavelengthsNm, [620, 530, 460]);
+  engine.ddgiMaterialBridge.dispose();
+});
