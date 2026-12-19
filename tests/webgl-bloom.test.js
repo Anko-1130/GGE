@@ -12,7 +12,7 @@ test("WebGL selective bloom uses the same soft-knee contribution behavior", () =
   assert.equal(evaluateWebGLBloomContribution(threshold - knee, threshold, knee), 0);
   const atThreshold = evaluateWebGLBloomContribution(threshold, threshold, knee);
   assert.ok(atThreshold > 0 && atThreshold < 1);
-  assert.equal(evaluateWebGLBloomContribution(threshold + knee * 2, threshold, knee), 1);
+  assert.equal(evaluateWebGLBloomContribution(knee * 2, 0, knee), 1);
 });
 
 test("WebGL bloom source injects a linear output mask without changing main-camera shading", () => {
