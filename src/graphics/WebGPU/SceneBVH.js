@@ -281,8 +281,8 @@ export function packSceneBVH(scene) {
       adjusted[8] += triangleBase;
       meshNodes.push(...adjusted);
     }
-    meshTriangles.push(...packed.triangleWords);
-    meshAttributes.push(...packed.attributeWords);
+    for (const word of packed.triangleWords) meshTriangles.push(word);
+    for (const word of packed.attributeWords) meshAttributes.push(word);
     const wordOffset = index * 36;
     instanceFloats.set(instance.worldToLocal, wordOffset);
     instanceFloats.set(instance.localToWorld, wordOffset + 16);
