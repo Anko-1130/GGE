@@ -64,7 +64,7 @@ export function createEditor(root) {
       <div class="panel-splitter splitter-bottom" data-split="bottom"></div>
       <section class="bottom-dock">
         <section class="editor-panel project-panel" data-panel="Project">
-          <div class="panel-heading"><strong>PROJECT</strong></div>
+          <div class="panel-heading"><strong>PROJECT</strong><button class="panel-collapse" data-collapse="Project" title="Collapse Project" aria-label="Collapse Project">${icon("minus")}</button></div>
           <div class="panel-toolbar"><label class="search-box">${icon("search")}<input id="project-search" type="search" placeholder="Search project" autocomplete="off"></label></div>
           <div class="project-tree" id="project-tree"></div>
         </section>
@@ -76,7 +76,7 @@ export function createEditor(root) {
         </section>
         <div class="bottom-splitter console-splitter" data-split="console" role="separator" aria-label="Resize Console panel"></div>
         <section class="editor-panel console-panel" data-panel="Console">
-          <div class="panel-heading"><strong>CONSOLE</strong><button class="small-action" data-action="clear-console">Clear</button></div>
+          <div class="panel-heading"><strong>CONSOLE</strong><div class="panel-heading-actions"><button class="small-action" data-action="clear-console">Clear</button><button class="panel-collapse" data-collapse="Console" title="Collapse Console" aria-label="Collapse Console">${icon("minus")}</button></div></div>
           <div class="console-output" id="console-output" aria-live="polite"></div>
         </section>
       </section>
