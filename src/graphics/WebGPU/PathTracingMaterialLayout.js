@@ -1,0 +1,50 @@
+export const PATH_MATERIAL_STRIDE_BYTES = 80;
+
+function finiteVector(value, count, label, { minimum = -1e20, maximum = 1e20 } = {}) {
+  if ((!Array.isArray(value) && !ArrayBuffer.isView(value)) || value.length !== count ||
+      Array.from(value).some(component => !Number.isFinite(component) ||
+        component < minimum || component > maximum || !Number.isFinite(Math.fround(component)))) {
+    throw new TypeError(label + " must contain " + count + " finite float32 values in range.");
+  }
+  return Array.from(value);
+}
+
+export function packPathTracingMaterials(materials) {
+  if (!Array.isArray(materials) || materials.length < 1) {
+    throw new TypeError("Path tracing requires at least one material record.");
+  }
+  const records = new Float32Array(materials.length * 20);
+  materials.forEach((material, index) => {
+    if (!material || typeof material !== "object") {
+      throw new TypeError("Path tracing material " + index + " must be an object.");
+    }
+    const albedo = finiteVector(material.albedo ?? [0.8, 0.8, 0.8], 3, "Material albedo", { minimum: 0, maximum: 1e4 });
+    const emission = finiteVector(material.emission ?? [0, 0, 0], 3, "Material emission", { minimum: 0, maximum: 1e12 });
+    const sigmaA = finiteVector(material.sigmaA ?? [0, 0, 0], 3, "Subsurface absorption", { minimum: 0, maximum: 1e6 });
+    const sigmaS = finiteVector(material.sigmaS ?? [0, 0, 0], 3, "Subsurface scattering", { minimum: 0, maximum: 1e6 });
+    const roughness = material.roughness ?? 0.5;
+    const metalness = material.metalness ?? 0;
+    const ior = material.ior ?? 1.3;
+    const anisotropy = material.anisotropy ?? 0;
+    const subsurface = material.subsurface === true;
+    const thickness = material.thickness ?? 1;
+    for (const [label, value, minimum, maximum] of [
+      ["roughness", roughness, 0.02, 1],
+      ["metalness", metalness, 0, 1],
+      ["IOR", ior, 1.001, 2.5],
+      ["anisotropy", anisotropy, -0.95, 0.95],
+      ["thickness", thickness, 0, 1e5]
+    ]) {
+      if (!Number.isFinite(value) || value < minimum || value > maximum || !Number.isFinite(Math.fround(value))) {
+        throw new RangeError("Path tracing material " + label + " is outside its physical range.");
+      }
+    }
+    const offset = index * 20;
+    records.set([...albedo, roughness], offset);
+    records.set([...emission, metalness], offset + 4);
+    records.set([...sigmaA, ior], offset + 8);
+    records.set([...sigmaS, anisotropy], offset + 12);
+    records.set([subsurface ? 1 : 0, thickness, 0, 0], offset + 16);
+  });
+  return records;
+}
