@@ -23,6 +23,7 @@ import {
   createSkyViewParameters
 } from "../Environment/SkyViewConfig.js";
 import { solarSpectrumToLinearSRGB } from "../Color/SpectralColorimetry.js";
+import { WebGLSH9Projector } from "./WebGLSH9Projector.js";
 import {
   ATMOSPHERE_FULLSCREEN_VERTEX,
   ATMOSPHERE_TRANSMITTANCE_FRAGMENT,
@@ -148,6 +149,7 @@ export class WebGLAtmospherePipeline {
     this.disposed = false;
     this.initialized = false;
     this.lastGeneration = null;
+    this.diffuseSH9 = null;
     this.transmittanceTarget = null;
     this.multiScatteringTarget = null;
     this.skyViewTarget = null;
@@ -359,6 +361,7 @@ export class WebGLAtmospherePipeline {
   }
 
   #renderSkyView() {
+    this.diffuseSH9 = null;
     this.skyViewMaterial.uniforms.tTransmittance.value = this.transmittanceTarget.texture;
     this.skyViewMaterial.uniforms.tMultiScattering.value = this.multiScatteringTarget.texture;
     this.#updateSkyUniforms();
@@ -444,6 +447,25 @@ export class WebGLAtmospherePipeline {
       solarSpectrum,
       ...(moonPhase === undefined ? {} : { moonPhase })
     });
+  }
+
+  async projectDiffuseSH9() {
+    this.#assertActive();
+    if (!this.lastGeneration) await this.generate();
+    if (this.diffuseSH9) return this.diffuseSH9;
+    const projector = new WebGLSH9Projector(
+      this.renderer,
+      this.skyViewTarget.width,
+      this.skyViewTarget.height
+    );
+    try {
+      this.diffuseSH9 = await projector.project(this.skyViewTarget);
+      return this.diffuseSH9;
+    } finally {
+      // SH projection is on demand. Release its large temporary reduction
+      // chain immediately; the final 9 RGB coefficients remain CPU-resident.
+      projector.dispose();
+    }
   }
 
   get skyTexture() {
