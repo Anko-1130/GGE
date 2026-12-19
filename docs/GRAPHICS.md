@@ -1,9 +1,13 @@
 # Graphics
 
 - ECS owns entities and simulation systems.
-- Three.js `0.187.0` supplies scene, material, and WebGPU renderer primitives.
-- WebGPU is mandatory; unsupported devices fail explicitly. WebGL fallback is disabled.
-- WGSL is used for custom GPU work; TSL integrates custom nodes with Three.js.
+- Three.js `0.187.0` supplies shared scene data and backend-specific renderer primitives.
+- GGE has two independent graphics backends: WebGPU and WebGL 2. They are peers with separate renderers, GPU resource lifecycles, shaders, render paths and capability profiles. WebGL is not a migration target, port, or replacement for WebGPU.
+- WebGPU uses WGSL compute/render pipelines and TSL integration where appropriate. WebGL 2 uses its own GLSL programs, raster passes, render-to-texture data paths and WebGL-native synchronization/resource management.
+- Backend selection must choose a fully initialized backend; capability detection alone is insufficient. A backend must not be reported ready until its active scene and mandatory presentation pipeline are initialized.
+- Both backends target the same scene-linear/HDR, color, pixel-resolution, material, lighting, temporal-stability and motion-quality requirements. A missing WebGL compute feature must be addressed by an independent WebGL algorithm, not by silently disabling or reducing the feature.
+- See [GRAPHICS_BACKENDS.md](./GRAPHICS_BACKENDS.md) for backend independence, quality invariants, performance methodology and validation gates.
+
 - Render passes declare resource reads/writes; transient resources receive lifetime plans.
 - The main view uses Three.js `RenderPipeline`: linear HDR scene rendering, selective HDR bloom composition, then the Academy ACES 2 Output Transform and one target BT.1886/PQ display encoding.
 - Bloom uses a per-material MRT intensity mask. Ordinary bright surfaces do not bloom unless a material explicitly opts in. Highlight extraction uses a scene-linear soft-knee threshold, avoiding a hard halo boundary. Bloom contributes RGB radiance only; scene alpha is preserved.
