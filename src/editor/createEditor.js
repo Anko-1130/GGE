@@ -31,9 +31,9 @@ function icon(name, className = "icon") { return '<svg class="' + className + '"
 export function createEditor(root) {
   root.innerHTML = `
   <main class="app-shell">
-    <header class="topbar"><a class="wordmark" href="/" aria-label="Graphics Game Engine"><span class="wordmark__copy"><strong>GRAPHICS GAME ENGINE</strong><small>REAL-TIME 3D EDITOR</small></span></a>
-      <div class="topbar__right"><i class="status-dot" id="engine-status-dot"></i><span id="engine-status">INITIALIZING</span><span class="version-label">GGE / 0.1.0</span></div></header>
-    <nav class="menubar"><div class="menu-group"><button data-menu="project">Project</button><button data-menu="edit">Edit</button><button data-menu="view">View</button><button data-menu="help">Help</button></div><span class="menu-context" id="project-name">UNTITLED PROJECT</span><div class="menu-actions"><button data-action="save">SAVE</button><button data-action="open-project">OPEN</button></div><div class="menu-popover" id="menu-popover" hidden></div></nav>
+    <header class="topbar"><a class="wordmark" href="/" aria-label="Graphics Game Engine"><span class="wordmark__copy"><strong>GRAPHICS GAME ENGINE</strong></span></a>
+      <div class="topbar__right"><i class="status-dot" id="engine-status-dot"></i><span id="engine-status">STARTING</span><span class="version-label">0.1.0</span></div></header>
+    <nav class="menubar"><div class="menu-group"><button data-menu="project">Project</button><button data-menu="edit">Edit</button><button data-menu="view">View</button><button data-menu="help">Help</button></div><span class="menu-context" id="project-name">UNTITLED PROJECT</span><div class="menu-actions"><button data-action="save" title="Save project">${icon("save")}<span>Save</span></button><button data-action="open-project" title="Open project">${icon("open")}<span>Open</span></button></div><div class="menu-popover" id="menu-popover" hidden></div></nav>
     <div class="toolbar">
       <div class="toolbar-scroll">
         <div class="tool-group" aria-label="Scene tools">
@@ -86,7 +86,7 @@ export function createEditor(root) {
       const children=o.children.filter(isPickable);
       const expanded=!!query||expandedNodes.has(o.uuid);
       const arrow=children.length?'<button class="tree-expander" data-expand="'+o.uuid+'" aria-expanded="'+expanded+'" aria-label="'+(expanded?"Collapse":"Expand")+' '+esc(label(o))+'">'+icon(expanded?"chevronDown":"chevronRight")+"</button>":'<span class="tree-expander-spacer"></span>';
-      const row='<div class="tree-entry" style="--depth:'+depth+'">'+arrow+'<button class="tree-row '+(o===selected?"selected":"")'" data-uuid="'+o.uuid+'">'+icon(o.isMesh?"cube":o.isGroup?"folder":o.isLight?"light":o.isCamera?"camera":"object","tree-icon")+'<span class="tree-name">'+esc(label(o))+'</span><small>'+esc(o.type)+'</small></button></div>';
+      const row='<div class="tree-entry" style="--depth:'+depth+'">'+arrow+'<button class="tree-row '+(o===selected?"selected":"")+"\" data-uuid="'+o.uuid+'">'+icon(o.isMesh?"cube":o.isGroup?"folder":o.isLight?"light":o.isCamera?"camera":"object","tree-icon")+'<span class="tree-name">'+esc(label(o))+'</span><small>'+esc(o.type)+'</small></button></div>';
       return '<div class="tree-node">'+row+(children.length&&expanded?'<div class="tree-children">'+render(o,depth+1)+'</div>':"")+'</div>';
     }).join("");
     const rows=render(scene);
