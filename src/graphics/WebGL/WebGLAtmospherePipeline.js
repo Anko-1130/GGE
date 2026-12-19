@@ -140,10 +140,19 @@ export class WebGLAtmospherePipeline {
     const maximumTextureSize = Number(gl.getParameter(gl.MAX_TEXTURE_SIZE)) || 0;
     this.quality = validateWebGLAtmosphereQuality(quality, maximumTextureSize);
     this.model = validateModel(createAtmosphereModel(atmosphereModel));
-    this.options = createSkyViewParameters({
+    const initialSkyOptions = {
       integrationSteps: this.quality.skyView.integrationSteps,
-      solarSpectrum: solarSpectrumToLinearSRGB({ solarElevationRadians: Math.asin(0.92) }),
       ...skyOptions
+    };
+    const initialSunDirection = normalizeSunDirection(
+      initialSkyOptions.sunDirection ?? [0, 0.92, 0.392]
+    );
+    this.options = createSkyViewParameters({
+      ...initialSkyOptions,
+      solarSpectrum: initialSkyOptions.solarSpectrum ??
+        solarSpectrumToLinearSRGB({
+          solarElevationRadians: Math.asin(initialSunDirection[1])
+        })
     });
     this.renderer = renderer;
     this.disposed = false;
