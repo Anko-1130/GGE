@@ -125,6 +125,10 @@ The first independent WebGL graphics path is being built as its own stack. The f
 - `WebGLPhysicalMaterial`: constructs native `MeshPhysicalMaterial` instances through Three.js' WebGL GLSL renderer path, including supported metallic-roughness, IOR, clearcoat, sheen, anisotropy, iridescence and transmission properties.
 - `createWebGLLighting`: uses the WebGL-native CSM addon with practical cascades, fade, shadow-map sizing and texel-stabilized cascade fitting.
 - `createWebGLShowcaseScene`: assembles a separate WebGL showcase using native WebGL materials, PMREM and CSM. It does not import WebGPU NodeMaterials or CSMShadowNode.
+
+- `WebGLSelectiveBloomPass`: isolates opt-in bloom objects on a dedicated object layer, injects a per-material GLSL radiance contribution scalar, extracts highlights with the same scene-linear soft-knee function, performs separable Gaussian blur into RGBA16F targets, and combines bloom before the GLSL ACES 2 transform. The main scene remains full viewport resolution; the auxiliary bloom target follows the existing HDR configuration's bloom resolution scale.
+- The WebGL showcase marks its hero material with a 0.85 bloom contribution, matching the existing showcase's material-level bloom intent.
+- `createWebGLLighting` now caches camera world/projection matrices and skips redundant CSM cascade updates while the camera remains unchanged. Shadow-map resolution and cascade count are preserved.
 - CPU-only snow/ice geometry constructors are shared independently of either renderer; they do not contain backend GPU logic.
 
 ### Explicitly not yet integrated on WebGL
