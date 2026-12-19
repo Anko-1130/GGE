@@ -59,6 +59,8 @@ export class Engine {
     this.pathTracingBinding = null;
     this.sceneBVHUploads = new Set();
     this.pathTracingMaterialUploads = new Set();
+    this.sceneBVHUploads = new Set();
+    this.pathTracingMaterialUploads = new Set();
     this.softwareBVHRayQueryPasses = new Set();
     this.sceneBVHRayQueryPasses = new Set();
     this.sdfRayMarchPasses = new Set();
