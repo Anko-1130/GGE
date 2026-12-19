@@ -36,7 +36,7 @@ export class AtmosphereSkyViewLUT {
       });
       this.uniformBuffer = this.device.createBuffer({
         label: "GGE Atmosphere Sky View Parameters",
-        size: 144,
+        size: 160,
         usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
       });
       this.transmittanceSampler = this.device.createSampler({
@@ -84,8 +84,8 @@ export class AtmosphereSkyViewLUT {
 
     const model = this.model;
     const options = this.options;
-    const uniformData = new ArrayBuffer(144);
-    new Float32Array(uniformData, 0, 32).set([
+    const uniformData = new ArrayBuffer(160);
+    new Float32Array(uniformData, 0, 36).set([
       ...options.sunDirection, 0,
       model.groundRadius, model.atmosphereRadius, options.cameraAltitude, model.rayleighScaleHeight,
       ...model.rayleighScattering, model.mieScattering,
@@ -93,9 +93,10 @@ export class AtmosphereSkyViewLUT {
       ...model.ozoneAbsorption, 0,
       model.ozonePeakAltitude, model.ozoneHalfWidth, model.mieAbsorption, 0,
       options.moonPhase, options.airglowIntensity, options.auroraIntensity, options.lightPollution,
-      options.starIntensity, options.galacticIntensity, options.zodiacalIntensity, options.timeSeconds
+      options.starIntensity, options.galacticIntensity, options.zodiacalIntensity, options.timeSeconds,
+      ...options.solarSpectrum, 0
     ]);
-    new Uint32Array(uniformData, 128, 4).set([
+    new Uint32Array(uniformData, 144, 4).set([
       options.integrationSteps,
       transmittanceTexture.width,
       transmittanceTexture.height,

@@ -39,7 +39,8 @@ export function createSkyViewParameters({
   starIntensity = 1,
   galacticIntensity = 1,
   zodiacalIntensity = 0.035,
-  timeSeconds = 0
+  timeSeconds = 0,
+  solarSpectrum = [1, 1, 1]
 } = {}) {
   const normalizedSunDirection = normalizeSunDirection(sunDirection);
   const ranges = [
@@ -61,6 +62,10 @@ export function createSkyViewParameters({
       throw new RangeError(name + " must be finite and in [" + min + ", " + max + "].");
     }
   }
+  if (!Array.isArray(solarSpectrum) || solarSpectrum.length !== 3 ||
+      solarSpectrum.some(value => !Number.isFinite(value) || value < 0 || value > 4)) {
+    throw new RangeError("Solar spectrum must be a finite non-negative linear RGB triplet in [0, 4].");
+  }
   if (!Number.isInteger(integrationSteps) || integrationSteps < 4 || integrationSteps > 256) {
     throw new RangeError("Sky view integrationSteps must be from 4 to 256.");
   }
@@ -78,7 +83,8 @@ export function createSkyViewParameters({
     starIntensity,
     galacticIntensity,
     zodiacalIntensity,
-    timeSeconds
+    timeSeconds,
+    solarSpectrum: Object.freeze([...solarSpectrum])
   });
 }
 

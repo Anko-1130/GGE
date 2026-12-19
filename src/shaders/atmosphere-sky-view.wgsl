@@ -7,6 +7,7 @@ struct SkyViewParameters {
   ozoneProfile: vec4<f32>,
   nightSky: vec4<f32>, // lunar phase, airglow, aurora, light pollution
   nightSkyEffects: vec4<f32>, // stars, Milky Way, zodiacal light, time seconds
+  solarSpectrum: vec4<f32>, // linear RGB solar spectral radiance
   integration: vec4<u32>,
 };
 
@@ -81,6 +82,7 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
   let galacticIntensity = parameters.nightSkyEffects.y;
   let zodiacalIntensity = parameters.nightSkyEffects.z;
   let timeSeconds = parameters.nightSkyEffects.w;
+  let solarSpectrum = max(parameters.solarSpectrum.xyz, vec3<f32>(0.0));
   let stepCount = max(parameters.integration.x, 1u);
 
   let uv = (vec2<f32>(global_id.xy) + vec2<f32>(0.5)) / vec2<f32>(outputSize);
@@ -105,8 +107,8 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
   var opticalDepthMie = 0.0;
   var opticalDepthOzone = 0.0;
   var radiance = vec3<f32>(0.0);
-  let sunRayleigh = betaRayleigh * (rayleighPhase(cosineScattering) * solarIrradiance);
-  let sunMie = vec3<f32>(betaMie * miePhase(cosineScattering, mieG) * solarIrradiance);
+  let sunRayleigh = betaRayleigh * (rayleighPhase(cosineScattering) * solarIrradiance) * solarSpectrum;
+  let sunMie = vec3<f32>(betaMie * miePhase(cosineScattering, mieG) * solarIrradiance) * solarSpectrum;
 
   for (var stepIndex = 0u; stepIndex < stepCount; stepIndex += 1u) {
     let distance = (f32(stepIndex) + 0.5) * stepLength;
@@ -152,7 +154,7 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
     if (groundSunMu > 0.0) {
       let groundSunTransmittance = sampleTransmittance(groundSunMu, 0.0, atmosphereHeight);
       let groundRadiance = vec3<f32>(groundAlbedo / PI) *
-        solarIrradiance * groundSunMu * groundSunTransmittance;
+        solarIrradiance * groundSunMu * groundSunTransmittance * solarSpectrum;
       let viewTransmittance = exp(-betaRayleigh * opticalDepthRayleigh -
         vec3<f32>((betaMie + mieAbsorption) * opticalDepthMie) -
         betaOzone * opticalDepthOzone);
@@ -167,7 +169,7 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
   let solarEdge = smoothstep(cos(solarAngularRadius + 0.0015), cos(solarAngularRadius - 0.0015), solarCosine);
   let solarDisc = min(solarIrradiance / (PI * solarAngularRadius * solarAngularRadius), 60000.0);
   let solarVisible = select(0.0, 1.0, sunDirection.y > 0.0 && mu > 0.0 && groundDistance > topDistance);
-  radiance += vec3<f32>(solarDisc * solarEdge * solarVisible);
+  radiance += solarSpectrum * solarDisc * solarEdge * solarVisible;
 
   let nightFactor = 1.0 - smoothstep(-0.18, 0.02, sunDirection.y);
   let aboveHorizon = smoothstep(-0.025, 0.025, mu);

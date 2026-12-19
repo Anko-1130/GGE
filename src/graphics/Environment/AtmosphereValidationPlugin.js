@@ -1,7 +1,8 @@
 import { AtmosphereTransmittanceLUT } from "./AtmosphereTransmittanceLUT.js";
 import { AtmosphereSkyViewLUT } from "./AtmosphereSkyViewLUT.js";
 import { AtmosphereMultiScatteringLUT } from "./AtmosphereMultiScatteringLUT.js";
-import { calculateSolarDirection, calculateMoonDirection, createSkyViewParameters } from "./SkyViewConfig.js";
+import { calculateSolarDirection, calculateMoonDirection, normalizeSunDirection, createSkyViewParameters } from "./SkyViewConfig.js";
+import { solarSpectrumToLinearSRGB } from "../Color/SpectralColorimetry.js";
 import { projectEquirectangularToSH9 } from "../GI/EquirectangularSH9.js";
 import {
   Color,
@@ -10,6 +11,7 @@ import {
   EquirectangularReflectionMapping,
   HalfFloatType,
   LinearFilter,
+  LinearSRGBColorSpace,
   NoColorSpace,
   RepeatWrapping,
   RGBAFormat
@@ -110,7 +112,8 @@ export class AtmosphereValidationPlugin {
     validateSkyPixels(multiSamples, MULTI_WIDTH, MULTI_HEIGHT);
 
     this.skyView = new AtmosphereSkyViewLUT(device, {}, {
-      integrationSteps: SKY_VIEW_INTEGRATION_STEPS
+      integrationSteps: SKY_VIEW_INTEGRATION_STEPS,
+      solarSpectrum: solarSpectrumToLinearSRGB({ solarElevationRadians: Math.asin(0.92) })
     });
     const skyTexture = await this.skyView.generate(
       this.transmittanceTexture,
@@ -197,8 +200,10 @@ export class AtmosphereValidationPlugin {
     const solarScale = solarIrradiance / 20;
     const day = smoothstep(-0.12, 0.1, elevation);
     const night = 1 - smoothstep(-0.2, -0.04, elevation);
-    const solarColor = new Color(0xff8754)
-      .lerp(new Color(0xffe8c9), smoothstep(-0.08, 0.25, elevation));
+    const solarColor = new Color().setRGB(
+      ...this.skyView.options.solarSpectrum,
+      LinearSRGBColorSpace
+    );
     engine.atmosphereLighting.setSunDirection(
       sunDirection,
       3.6 * day * solarScale,
@@ -221,7 +226,14 @@ export class AtmosphereValidationPlugin {
       const previousSH9 = this.diffuseSH9;
       const previousPublishedSH9 = this.engine.atmosphereDiffuseSH9;
       try {
-        const validated = this.skyView.setOptions(options);
+        const updateOptions = { ...options };
+        if (updateOptions.sunDirection !== undefined && updateOptions.solarSpectrum === undefined) {
+          const direction = normalizeSunDirection(updateOptions.sunDirection);
+          updateOptions.solarSpectrum = solarSpectrumToLinearSRGB({
+            solarElevationRadians: Math.asin(direction[1])
+          });
+        }
+        const validated = this.skyView.setOptions(updateOptions);
         const multiScatteringChanged =
           validated.solarIrradiance !== previousMultiOptions.solarIrradiance ||
           validated.mieG !== previousMultiOptions.mieG;
