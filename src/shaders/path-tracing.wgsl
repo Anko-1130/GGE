@@ -432,8 +432,8 @@ fn randomWalkSubsurface(entry: Hit, entryRay: Ray, material: Material,
   let sigmaS = max(material.sigmaSAndG.rgb, vec3<f32>(0.0));
   let sigmaT = sigmaA + sigmaS;
   let meanSigmaT = (sigmaT.r + sigmaT.g + sigmaT.b) / 3.0;
-  let meanSigmaS = (sigmaS.r + sigmaS.g + sigmaS.b) / 3.0;
-  if (meanSigmaT <= 1e-6 || meanSigmaS <= 1e-6 || entry.instanceIndex == INVALID_INDEX) {
+  if (meanSigmaT <= 1e-6 || max(sigmaS.r, max(sigmaS.g, sigmaS.b)) <= 1e-6 ||
+      entry.instanceIndex == INVALID_INDEX) {
     return SSSResult(entry.position, entry.normal, entryRay.direction, vec3<f32>(0.0), 0u);
   }
 
@@ -473,7 +473,7 @@ fn randomWalkSubsurface(entry: Hit, entryRay: Ray, material: Material,
       }
     } else {
       let attenuation = exp((vec3<f32>(meanSigmaT) - sigmaT) * freeDistance);
-      throughput *= attenuation * sigmaS / max(meanSigmaS, 1e-6);
+      throughput *= attenuation * sigmaS / max(meanSigmaT, 1e-6);
       origin += direction * freeDistance;
       direction = sampleHenyeyGreenstein(direction, material.sigmaSAndG.w, rng);
     }
