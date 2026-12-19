@@ -1,4 +1,5 @@
 import {
+  NoToneMapping,
   PCFSoftShadowMap,
   SRGBColorSpace,
   WebGLRenderer
@@ -60,7 +61,7 @@ export function createStrictWebGLRenderer({
     renderer.outputColorSpace = SRGBColorSpace;
     // The backend's HDR/output pipeline owns display rendering. Do not apply
     // a second renderer tone map before that pipeline.
-    renderer.toneMapping = 0;
+    renderer.toneMapping = NoToneMapping;
     renderer.toneMappingExposure = 1;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = PCFSoftShadowMap;
