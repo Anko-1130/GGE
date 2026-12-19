@@ -1,7 +1,6 @@
 import {
   ClampToEdgeWrapping,
   EquirectangularReflectionMapping,
-  FloatType,
   GLSL3,
   HalfFloatType,
   LinearFilter,
@@ -383,6 +382,10 @@ export class WebGLAtmospherePipeline {
       throw new TypeError("WebGL atmosphere updates require an options object.");
     }
     await this.initialize();
+    // A parameter update may be the first public call. Ensure the static
+    // transmittance and multiple-scattering dependencies exist before the
+    // update path attempts to reuse them.
+    if (!this.lastGeneration) await this.generate();
     const previous = this.options;
     const nextOptions = createSkyViewParameters({ ...previous, ...options });
     const multipleScatteringChanged =
