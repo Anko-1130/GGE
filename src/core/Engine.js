@@ -55,6 +55,8 @@ export class Engine {
     this.froxelVolumePasses = new Set();
     this.froxelPipelines = new Set();
     this.froxelBinding = null;
+    this.pathTracingPipelines = new Set();
+    this.pathTracingBinding = null;
     this.softwareBVHRayQueryPasses = new Set();
     this.sceneBVHRayQueryPasses = new Set();
     this.sdfRayMarchPasses = new Set();
@@ -124,7 +126,7 @@ export class Engine {
     this.hdrPipeline?.dispose();
     this.hdrPipeline = null;
     this.hdrPipeline = new HDRPipeline(
-      this.renderer, this.scene, this.camera, this.hdrOptions, this.ddgiMaterialBridge, this.froxelBinding
+      this.renderer, this.scene, this.camera, this.hdrOptions, this.ddgiMaterialBridge, this.froxelBinding, this.pathTracingBinding
     );
   }
 
@@ -261,6 +263,49 @@ export class Engine {
     const pipeline = new RestirDIPipeline(this.device, options);
     this.restirDIPipelines.add(pipeline);
     return pipeline;
+  }
+
+  async createPathTracingPipeline(options = {}) {
+    if (!this.device) throw new Error("Initialize GGE before creating a path tracing pipeline.");
+    if (this.disposed) throw new Error("Cannot create a path tracing pipeline on a disposed GGE Engine.");
+    const { PathTracingPipeline } = await import("../graphics/WebGPU/PathTracingPipeline.js");
+    if (this.disposed) throw new Error("Cannot create a path tracing pipeline on a disposed GGE Engine.");
+    const pipeline = new PathTracingPipeline(this.device, options);
+    this.pathTracingPipelines.add(pipeline);
+    return pipeline;
+  }
+
+  async updatePathTracing(pipeline, options = {}) {
+    if (!this.device || !this.renderer) throw new Error("Initialize GGE before updating path tracing.");
+    if (this.disposed) throw new Error("Cannot update path tracing on a disposed GGE Engine.");
+    if (!this.pathTracingPipelines.has(pipeline)) {
+      throw new TypeError("updatePathTracing requires a PathTracingPipeline owned by this Engine.");
+    }
+    const width = options.width ?? Math.max(1, this.renderer.domElement.width);
+    const height = options.height ?? Math.max(1, this.renderer.domElement.height);
+    const result = await pipeline.render({
+      ...options,
+      camera: options.camera ?? this.camera,
+      width,
+      height
+    });
+    if (!this.pathTracingBinding || this.pathTracingBinding.texture !== result.radianceTexture ||
+        this.pathTracingBinding.width !== result.width || this.pathTracingBinding.height !== result.height) {
+      this.pathTracingBinding = Object.freeze({
+        texture: result.radianceTexture,
+        width: result.width,
+        height: result.height
+      });
+      this.#rebuildHDRPipeline();
+    }
+    return result;
+  }
+
+  clearPathTracing() {
+    if (this.disposed) throw new Error("Cannot clear path tracing on a disposed GGE Engine.");
+    if (!this.pathTracingBinding) return;
+    this.pathTracingBinding = null;
+    if (this.renderer) this.#rebuildHDRPipeline();
   }
 
   async createFroxelPipeline(grid) {
@@ -476,6 +521,9 @@ export class Engine {
     for (const pipeline of this.froxelPipelines) pipeline.dispose();
     this.froxelPipelines.clear();
     this.froxelBinding = null;
+    for (const pipeline of this.pathTracingPipelines) pipeline.dispose();
+    this.pathTracingPipelines.clear();
+    this.pathTracingBinding = null;
     for (const rayQueryPass of this.softwareBVHRayQueryPasses) rayQueryPass.dispose();
     this.softwareBVHRayQueryPasses.clear();
     for (const rayQueryPass of this.sceneBVHRayQueryPasses) rayQueryPass.dispose();
