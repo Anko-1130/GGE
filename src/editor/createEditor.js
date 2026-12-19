@@ -176,7 +176,7 @@ export function createEditor(root) {
       return '<button class="project-folder-toggle" data-project-toggle="'+key+'" aria-expanded="'+expanded+'">'+icon(expanded?"chevronDown":"chevronRight","project-chevron")+icon(iconName,"project-icon")+'<span>'+title+'</span><small>'+count+'</small></button>';
     };
     const group=(key,title,items,type)=>{
-      if(!items.length&&!query)return "";
+      if(!items.length)return "";
       const expanded=projectExpanded.has(key)||!!query;
       const rows=items.map(({asset,index})=>'<button class="project-item" data-project-asset="'+index+'">'+icon(type==="MODEL"?"cube":"image","project-icon")+'<span title="'+esc(asset.name)+'">'+esc(asset.name)+'</span></button>').join("");
       return '<div class="project-subfolder">'+toggle(key,title,"folder",items.length)+(expanded?'<div class="project-folder-items">'+(rows||'<div class="project-empty">No matching files</div>')+'</div>':"")+'</div>';
