@@ -1,6 +1,7 @@
 import sdfShader from "../../shaders/sdf-ray-march.wgsl?raw";
 
 export const SDF_PRIMITIVE_STRIDE_BYTES = 64;
+export const SDF_NODE_STRIDE_BYTES = 48;
 export const SDF_RAY_STRIDE_BYTES = 32;
 export const SDF_HIT_STRIDE_BYTES = 32;
 
@@ -56,9 +57,11 @@ export class SDFRayMarchPass {
 
   async dispatch({
     primitiveBuffer,
+    hierarchyBuffer,
     rayBuffer,
     hitBuffer,
     primitiveCount,
+    nodeCount,
     rayCount,
     maxSteps = 256,
     epsilon = 0.001,
@@ -70,6 +73,9 @@ export class SDFRayMarchPass {
     this.#assertActive();
     if (!Number.isSafeInteger(primitiveCount) || primitiveCount < 1 || primitiveCount > 0xffffffff) {
       throw new RangeError("SDF primitiveCount must be a positive uint32.");
+    }
+    if (!Number.isSafeInteger(nodeCount) || nodeCount < 1 || nodeCount > 0xffffffff) {
+      throw new RangeError("SDF nodeCount must be a positive uint32.");
     }
     if (!Number.isSafeInteger(rayCount) || rayCount < 1 || rayCount > 0xffffffff) {
       throw new RangeError("SDF rayCount must be a positive uint32.");
@@ -84,6 +90,7 @@ export class SDFRayMarchPass {
     }
     const sizes = [
       ["primitive", primitiveBuffer, primitiveCount * SDF_PRIMITIVE_STRIDE_BYTES],
+      ["hierarchy", hierarchyBuffer, nodeCount * SDF_NODE_STRIDE_BYTES],
       ["ray", rayBuffer, rayCount * SDF_RAY_STRIDE_BYTES],
       ["hit", hitBuffer, rayCount * SDF_HIT_STRIDE_BYTES]
     ];
@@ -102,7 +109,7 @@ export class SDFRayMarchPass {
     const parameterBytes = new ArrayBuffer(32);
     const uints = new Uint32Array(parameterBytes);
     const floats = new Float32Array(parameterBytes);
-    uints.set([rayCount, primitiveCount, maxSteps, 0]);
+    uints.set([rayCount, primitiveCount, nodeCount, maxSteps]);
     floats[4] = epsilon;
     floats[5] = stepScale;
     floats[6] = minStep;
@@ -112,9 +119,10 @@ export class SDFRayMarchPass {
       layout: this.pipeline.getBindGroupLayout(0),
       entries: [
         { binding: 0, resource: { buffer: primitiveBuffer } },
-        { binding: 1, resource: { buffer: rayBuffer } },
-        { binding: 2, resource: { buffer: hitBuffer } },
-        { binding: 3, resource: { buffer: this.parameterBuffer } }
+        { binding: 1, resource: { buffer: hierarchyBuffer } },
+        { binding: 2, resource: { buffer: rayBuffer } },
+        { binding: 3, resource: { buffer: hitBuffer } },
+        { binding: 4, resource: { buffer: this.parameterBuffer } }
       ]
     });
     const encoder = this.device.createCommandEncoder({ label: "GGE SDF Ray March" });
