@@ -57,6 +57,8 @@ export class Engine {
     this.froxelBinding = null;
     this.pathTracingPipelines = new Set();
     this.pathTracingBinding = null;
+    this.sceneBVHUploads = new Set();
+    this.pathTracingMaterialUploads = new Set();
     this.softwareBVHRayQueryPasses = new Set();
     this.sceneBVHRayQueryPasses = new Set();
     this.sdfRayMarchPasses = new Set();
@@ -308,6 +310,24 @@ export class Engine {
     if (this.renderer) this.#rebuildHDRPipeline();
   }
 
+  async uploadSceneBVH(scene, options = {}) {
+    if (!this.device) throw new Error("Initialize GGE before uploading a scene BVH.");
+    if (this.disposed) throw new Error("Cannot upload a scene BVH on a disposed GGE Engine.");
+    const { uploadSceneBVH } = await import("../graphics/WebGPU/SceneBVH.js");
+    const uploaded = uploadSceneBVH(this.device, scene, options);
+    this.sceneBVHUploads.add(uploaded);
+    return uploaded;
+  }
+
+  async uploadPathTracingMaterials(materials, options = {}) {
+    if (!this.device) throw new Error("Initialize GGE before uploading path tracing materials.");
+    if (this.disposed) throw new Error("Cannot upload path tracing materials on a disposed GGE Engine.");
+    const { uploadPathTracingMaterials } = await import("../graphics/WebGPU/PathTracingMaterialLayout.js");
+    const uploaded = uploadPathTracingMaterials(this.device, materials, options);
+    this.pathTracingMaterialUploads.add(uploaded);
+    return uploaded;
+  }
+
   async createFroxelPipeline(grid) {
     if (!this.device) throw new Error("Initialize GGE before creating a Froxel pipeline.");
     if (this.disposed) throw new Error("Cannot create a Froxel pipeline on a disposed GGE Engine.");
@@ -524,6 +544,10 @@ export class Engine {
     for (const pipeline of this.pathTracingPipelines) pipeline.dispose();
     this.pathTracingPipelines.clear();
     this.pathTracingBinding = null;
+    for (const uploaded of this.sceneBVHUploads) uploaded.dispose();
+    this.sceneBVHUploads.clear();
+    for (const uploaded of this.pathTracingMaterialUploads) uploaded.dispose();
+    this.pathTracingMaterialUploads.clear();
     for (const rayQueryPass of this.softwareBVHRayQueryPasses) rayQueryPass.dispose();
     this.softwareBVHRayQueryPasses.clear();
     for (const rayQueryPass of this.sceneBVHRayQueryPasses) rayQueryPass.dispose();
