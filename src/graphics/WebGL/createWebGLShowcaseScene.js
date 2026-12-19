@@ -1,6 +1,7 @@
 import {
   Color,
   IcosahedronGeometry,
+  LinearSRGBColorSpace,
   Mesh,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
@@ -16,6 +17,10 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { createWebGLLighting } from "./createWebGLLighting.js";
 import { createWebGLPhysicalMaterial } from "./WebGLPhysicalMaterial.js";
 import { configureWebGLBloomSource } from "./WebGLSelectiveBloomPass.js";
+import {
+  WebGLAtmospherePipeline,
+  WEBGL_ATMOSPHERE_QUALITY
+} from "./WebGLAtmospherePipeline.js";
 import { evaluateSnowACEScg, evaluateIceACEScg, evaluateIceRefractiveIndex } from "../Environment/CryosphereOptics.js";
 import { createSnowCrystalGeometry, createIceCrystalGeometry } from "../Materials/SnowCrystalGeometry.js";
 
@@ -83,18 +88,44 @@ function disposeSceneResources(scene) {
  * addon. It deliberately does not construct WebGPU NodeMaterials, TSL nodes,
  * CSMShadowNodes or WGSL resources.
  */
-export function createWebGLShowcaseScene(renderer, skyBackgroundTexture = null, options = {}) {
+export async function createWebGLShowcaseScene(renderer, skyBackgroundTexture = null, options = {}) {
   if (!renderer?.isWebGLRenderer) {
     throw new TypeError("Create the WebGL showcase only with an initialized WebGLRenderer.");
   }
-  const quality = validateOptions(options);
-  const pmremGenerator = new PMREMGenerator(renderer);
+  const {
+    atmosphereModel = {},
+    atmosphereOptions = {},
+    atmosphereQuality,
+    atmosphere: enableAtmosphere = true,
+    ...sceneOptions
+  } = options;
+  const quality = validateOptions(sceneOptions);
+  let activeSkyBackgroundTexture = skyBackgroundTexture;
+  let atmospherePipeline = null;
   let roomEnvironment = null;
   let environmentTarget = null;
+
+  if (!activeSkyBackgroundTexture && enableAtmosphere) {
+    atmospherePipeline = new WebGLAtmospherePipeline(
+      renderer,
+      atmosphereModel,
+      atmosphereOptions,
+      atmosphereQuality
+    );
+    try {
+      await atmospherePipeline.generate();
+      activeSkyBackgroundTexture = atmospherePipeline.skyTexture;
+    } catch (error) {
+      atmospherePipeline.dispose();
+      throw error;
+    }
+  }
+
+  const pmremGenerator = new PMREMGenerator(renderer);
   try {
     pmremGenerator.compileEquirectangularShader();
-    if (skyBackgroundTexture) {
-      environmentTarget = pmremGenerator.fromEquirectangular(skyBackgroundTexture);
+    if (activeSkyBackgroundTexture) {
+      environmentTarget = pmremGenerator.fromEquirectangular(activeSkyBackgroundTexture);
     } else {
       roomEnvironment = new RoomEnvironment();
       environmentTarget = pmremGenerator.fromScene(
@@ -102,14 +133,28 @@ export function createWebGLShowcaseScene(renderer, skyBackgroundTexture = null, 
         { size: quality.roomEnvironmentSize }
       );
     }
+  } catch (error) {
+    atmospherePipeline?.dispose();
+    roomEnvironment?.dispose?.();
+    throw error;
   } finally {
     pmremGenerator.dispose();
   }
 
   const scene = new Scene();
-  scene.background = skyBackgroundTexture || new Color("#080b11");
+  scene.background = activeSkyBackgroundTexture || new Color("#080b11");
   scene.environment = environmentTarget.texture;
   scene.environmentIntensity = quality.environmentIntensity;
+  if (atmospherePipeline) {
+    scene.userData.ggeAtmosphere = Object.freeze({
+      backend: "webgl2",
+      transmittance: WEBGL_ATMOSPHERE_QUALITY.transmittance,
+      multipleScattering: WEBGL_ATMOSPHERE_QUALITY.multipleScattering,
+      skyView: WEBGL_ATMOSPHERE_QUALITY.skyView,
+      cpuReadback: false,
+      diffuseSH9: "not-yet-integrated"
+    });
+  }
   scene.userData.ggeLighting = Object.freeze({
     backend: "webgl2",
     model: "native GLSL metallic-roughness physical material",
@@ -130,6 +175,36 @@ export function createWebGLShowcaseScene(renderer, skyBackgroundTexture = null, 
     shadowFar: quality.shadowFar,
     cascadeFade: quality.cascadeFade
   });
+
+  function updateAtmosphereLighting() {
+    if (!atmospherePipeline) return false;
+    const state = atmospherePipeline.lightingState;
+    const elevation = state.sunDirection[1];
+    const solarScale = state.solarIrradiance / 20;
+    const day = smoothstep(-0.12, 0.1, elevation);
+    const night = 1 - smoothstep(-0.2, -0.04, elevation);
+    const solarColor = new Color().setRGB(
+      state.solarSpectrum[0],
+      state.solarSpectrum[1],
+      state.solarSpectrum[2],
+      LinearSRGBColorSpace
+    );
+    lighting.setSunDirection(
+      state.sunDirection,
+      quality.sunIntensity * day * solarScale,
+      0.06 * night * (0.5 - 0.5 * Math.cos(state.moonPhase * Math.PI * 2)),
+      state.moonDirection,
+      solarColor
+    );
+    return true;
+  }
+
+  function smoothstep(edge0, edge1, value) {
+    const t = Math.max(0, Math.min(1, (value - edge0) / (edge1 - edge0)));
+    return t * t * (3 - 2 * t);
+  }
+
+  updateAtmosphereLighting();
 
   const floor = new Mesh(
     new PlaneGeometry(200, 200),
@@ -313,12 +388,12 @@ export function createWebGLShowcaseScene(renderer, skyBackgroundTexture = null, 
   };
 
   function refreshEnvironment() {
-    if (!skyBackgroundTexture) return false;
+    if (!activeSkyBackgroundTexture) return false;
     const generator = new PMREMGenerator(renderer);
     let replacement;
     try {
       generator.compileEquirectangularShader();
-      replacement = generator.fromEquirectangular(skyBackgroundTexture);
+      replacement = generator.fromEquirectangular(activeSkyBackgroundTexture);
     } catch (error) {
       replacement?.dispose();
       throw error;
@@ -327,9 +402,32 @@ export function createWebGLShowcaseScene(renderer, skyBackgroundTexture = null, 
     }
     const previous = environmentTarget;
     environmentTarget = replacement;
+    scene.background = activeSkyBackgroundTexture;
     scene.environment = replacement.texture;
     previous?.dispose();
     return true;
+  }
+
+  async function setAtmosphereParameters(nextOptions = {}) {
+    if (!atmospherePipeline) {
+      throw new Error("This WebGL showcase does not own an atmosphere pipeline.");
+    }
+    await atmospherePipeline.update(nextOptions);
+    activeSkyBackgroundTexture = atmospherePipeline.skyTexture;
+    refreshEnvironment();
+    updateAtmosphereLighting();
+    return atmospherePipeline.options;
+  }
+
+  async function setAtmosphereTimeOfDay(hours, timeOptions = {}) {
+    if (!atmospherePipeline) {
+      throw new Error("This WebGL showcase does not own an atmosphere pipeline.");
+    }
+    await atmospherePipeline.setTimeOfDay(hours, timeOptions);
+    activeSkyBackgroundTexture = atmospherePipeline.skyTexture;
+    refreshEnvironment();
+    updateAtmosphereLighting();
+    return atmospherePipeline.options;
   }
 
   return {
@@ -337,8 +435,11 @@ export function createWebGLShowcaseScene(renderer, skyBackgroundTexture = null, 
     camera,
     animatedObject,
     lighting,
+    atmospherePipeline,
     controlsFactory,
     refreshEnvironment,
+    setAtmosphereParameters,
+    setAtmosphereTimeOfDay,
     update() {
       lighting.update();
     },
@@ -346,6 +447,7 @@ export function createWebGLShowcaseScene(renderer, skyBackgroundTexture = null, 
       scene.environment = null;
       lighting.dispose();
       environmentTarget?.dispose();
+      atmospherePipeline?.dispose();
       disposeSceneResources(scene);
       if (roomEnvironment) {
         disposeSceneResources(roomEnvironment);
