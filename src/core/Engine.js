@@ -142,7 +142,7 @@ export class Engine {
     }
     if (options.optics && typeof options.optics === "object" && !Array.isArray(options.optics)) {
       merged.optics = { ...this.hdrOptions.optics, ...options.optics };
-      for (const key of ["camera", "dof", "airy", "lensFlare", "chromaticAberration"]) {
+      for (const key of ["camera", "dof", "airy", "lensFlare", "chromaticAberration", "lensSystem"]) {
         if (options.optics[key] && typeof options.optics[key] === "object" && !Array.isArray(options.optics[key])) {
           merged.optics[key] = { ...this.hdrOptions.optics[key], ...options.optics[key] };
         }
