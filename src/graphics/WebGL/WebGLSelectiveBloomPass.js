@@ -60,11 +60,11 @@ export function configureWebGLBloomSource(object, intensity = 1, {
       }
       shader.fragmentShader = shader.fragmentShader.replace(
         mainToken,
-        "uniform float ggeBloomMaskIntensity;\\n" + mainToken
+        "uniform float ggeBloomMaskIntensity;\n" + mainToken
       );
       shader.fragmentShader = shader.fragmentShader.replace(
         outputChunk,
-        outputChunk + "\\ngl_FragColor.rgb *= ggeBloomMaskIntensity;"
+        outputChunk + "\ngl_FragColor.rgb *= ggeBloomMaskIntensity;"
       );
       shader.uniforms.ggeBloomMaskIntensity = { value: 1 };
       shaderSet.add(shader);
