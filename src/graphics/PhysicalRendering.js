@@ -66,3 +66,9 @@ export {
   packFroxelLightRecords
 } from "./Volumetrics/FroxelMath.js";
 export { FroxelLightingInjectionPass } from "./Volumetrics/FroxelLightingInjectionPass.js";
+
+export {
+  buildSceneBVH,
+  intersectRaySceneBVH,
+  packSceneBVH
+} from "./WebGPU/SceneBVH.js";
