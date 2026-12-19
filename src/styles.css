@@ -593,3 +593,61 @@ button:focus-visible, input:focus-visible, select:focus-visible {
   .mobile-panel-label { display: none; }
   .mobile-panel-select { width: 92px; flex-basis: 92px; height: 34px; padding: 4px 5px; font-size: 9px; }
 }
+
+
+/* Keep every Project tree icon inside its row; folder toggles must not use SVG's intrinsic size. */
+.project-tree .project-icon {
+  display: block;
+  width: 14px;
+  height: 14px;
+  min-width: 14px;
+  max-width: 14px;
+  flex: 0 0 14px;
+  overflow: visible;
+}
+.project-folder-toggle .project-icon {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+}
+.project-folder-toggle .project-chevron {
+  display: block;
+  width: 12px;
+  height: 12px;
+  flex: 0 0 12px;
+}
+.project-root,
+.project-folder-toggle,
+.project-item {
+  box-sizing: border-box;
+  line-height: 1.25;
+}
+.project-folder-toggle > span,
+.project-root > strong,
+.project-item > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Consistent icon geometry and alignment across the editor controls. */
+.tool-button,
+.menu-actions button,
+.small-action,
+.panel-collapse {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.tool-button .icon,
+.menu-actions button .icon,
+.small-action .icon,
+.panel-collapse .icon {
+  display: block;
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+}
+.tool-button { gap: 6px; }
+.menu-actions button { gap: 6px; }
