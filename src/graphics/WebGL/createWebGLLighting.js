@@ -75,6 +75,9 @@ export function createWebGLLighting(scene, {
   });
   csm.fade = cascadeFade;
   for (const light of csm.lights) {
+    // Keep the lights visible to both the main camera and the selective
+    // bloom camera, without removing them from the default scene layer.
+    light.layers.enable(1);
     light.color.set(0xffe8c9);
     light.shadow.normalBias = normalBias;
     light.shadow.bias = depthBias;
@@ -84,6 +87,7 @@ export function createWebGLLighting(scene, {
   csm.updateFrustums();
   const moon = new DirectionalLight(0x9dbbff, 0);
   moon.name = "GGE WebGL Lunar Fill";
+  moon.layers.enable(1);
   moon.castShadow = false;
   moon.position.set(...direction).multiplyScalar(-80);
   moon.target.position.set(0, 0, 0);
