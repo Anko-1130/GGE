@@ -55,11 +55,15 @@ function cauchyCoefficients(iorD, abbeNumber) {
   return [a, b];
 }
 
-export function evaluateLensRefractiveIndex(surface, wavelengthNm) {
+export function evaluateLensRefractiveIndex(surface, wavelengthNm, side = "after") {
   if (!surface || typeof surface !== "object") throw new TypeError("A lens surface is required.");
+  if (side !== "before" && side !== "after") throw new RangeError("Lens medium side must be before or after.");
   finiteRange(wavelengthNm, "Optical wavelength", 360, 830);
   const wavelengthUm = wavelengthNm * 0.001;
-  const [a, b] = cauchyCoefficients(surface.iorAfter, surface.abbeNumber);
+  const ior = side === "before" ? surface.iorBefore : surface.iorAfter;
+  const abbeNumber = side === "before" ? surface.abbeBefore : surface.abbeAfter;
+  if (ior === 1) return AIR_IOR;
+  const [a, b] = cauchyCoefficients(ior, abbeNumber);
   return a + b / (wavelengthUm * wavelengthUm);
 }
 
@@ -205,8 +209,8 @@ function interact(ray, surface, nIncident, nTransmitted, wavelengthNm, mode, med
   };
 }
 
-function beforeSurfaceIor(surfaces, index, wavelengthNm) {
-  return index === 0 ? AIR_IOR : evaluateLensRefractiveIndex(surfaces[index - 1], wavelengthNm);
+function surfaceMedium(surface, wavelengthNm, side) {
+  return evaluateLensRefractiveIndex(surface, wavelengthNm, side);
 }
 
 /**
@@ -261,22 +265,22 @@ export function traceLensGhostRay(lensSystem, sensorUV, pairIndex, wavelengthNm,
 
   // Reverse-transmit through the image-side elements to the first ghost interface.
   for (let index = surfaces.length - 1; index >= backIndex; index -= 1) {
-    const nFrom = evaluateLensRefractiveIndex(surfaces[index], wavelengthNm);
-    const nTo = beforeSurfaceIor(surfaces, index, wavelengthNm);
+    const nFrom = surfaceMedium(surfaces[index], wavelengthNm, "after");
+    const nTo = surfaceMedium(surfaces[index], wavelengthNm, "before");
     if (!apply(index, nFrom, nTo, "transmit", index)) return null;
   }
   // First internal reflection: approach the scene-side element from within glass.
-  const frontN = evaluateLensRefractiveIndex(surfaces[frontIndex], wavelengthNm);
-  const frontBeforeN = beforeSurfaceIor(surfaces, frontIndex, wavelengthNm);
-  if (!apply(frontIndex, frontN, frontBeforeN, "reflect", frontIndex)) return null;
+  const frontAfterN = surfaceMedium(surfaces[frontIndex], wavelengthNm, "after");
+  const frontBeforeN = surfaceMedium(surfaces[frontIndex], wavelengthNm, "before");
+  if (!apply(frontIndex, frontAfterN, frontBeforeN, "reflect", frontIndex)) return null;
   // The reflected ray returns to the image-side element and is reflected again.
-  const backN = evaluateLensRefractiveIndex(surfaces[backIndex], wavelengthNm);
-  const backBeforeN = beforeSurfaceIor(surfaces, backIndex, wavelengthNm);
-  if (!apply(backIndex, backBeforeN, backN, "reflect", frontIndex)) return null;
+  const backBeforeN = surfaceMedium(surfaces[backIndex], wavelengthNm, "before");
+  const backAfterN = surfaceMedium(surfaces[backIndex], wavelengthNm, "after");
+  if (!apply(backIndex, backBeforeN, backAfterN, "reflect", frontIndex)) return null;
   // It now exits through the scene-side element and the remaining front group.
   for (let index = frontIndex; index >= 0; index -= 1) {
-    const nFrom = evaluateLensRefractiveIndex(surfaces[index], wavelengthNm);
-    const nTo = beforeSurfaceIor(surfaces, index, wavelengthNm);
+    const nFrom = surfaceMedium(surfaces[index], wavelengthNm, "after");
+    const nTo = surfaceMedium(surfaces[index], wavelengthNm, "before");
     if (!apply(index, nFrom, nTo, "transmit", index)) return null;
   }
 
@@ -307,8 +311,10 @@ export function createLensSystem(options = {}) {
     const vertexZ = finiteRange(value.vertexZ, "Lens vertexZ", -1e5, 1e5);
     const curvatureRadius = finiteRange(value.curvatureRadius ?? 0, "Lens curvature radius", -1e6, 1e6);
     const apertureRadius = finiteRange(value.apertureRadius, "Lens aperture radius", 0.1, 100);
-    const iorAfter = finiteRange(value.iorAfter ?? 1, "Lens refractive index", 1, 2.5);
-    const abbeNumber = finiteRange(value.abbeNumber ?? 60, "Lens Abbe number", 5, 200);
+    const iorBefore = finiteRange(value.iorBefore ?? 1, "Lens incident-medium refractive index", 1, 2.5);
+    const iorAfter = finiteRange(value.iorAfter ?? iorBefore, "Lens transmitted-medium refractive index", 1, 2.5);
+    const abbeBefore = finiteRange(value.abbeBefore ?? value.abbeNumber ?? 60, "Lens incident-medium Abbe number", 5, 200);
+    const abbeAfter = finiteRange(value.abbeAfter ?? value.abbeNumber ?? 60, "Lens transmitted-medium Abbe number", 5, 200);
     const conicConstant = finiteRange(value.conicConstant ?? 0, "Lens conic constant", -10, 10);
     const asphereA4 = finiteRange(value.asphereA4 ?? 0, "Lens asphere A4", -1e-3, 1e-3);
     const asphereA6 = finiteRange(value.asphereA6 ?? 0, "Lens asphere A6", -1e-5, 1e-5);
@@ -319,7 +325,8 @@ export function createLensSystem(options = {}) {
       { nonNegative: true }
     ));
     return Object.freeze({
-      vertexZ, curvatureRadius, apertureRadius, iorAfter, abbeNumber,
+      vertexZ, curvatureRadius, apertureRadius, iorBefore, iorAfter,
+      abbeBefore, abbeAfter, abbeNumber: abbeAfter,
       conicConstant, asphereA4, asphereA6, coatingReflectance, absorptionPerMm
     });
   });
