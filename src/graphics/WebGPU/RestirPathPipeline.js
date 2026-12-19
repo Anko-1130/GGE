@@ -189,6 +189,7 @@ export class RestirPathPipeline {
     lightBuffer,
     lightCount = 0,
     materialBuffer,
+    materialTextureArray = null,
     materialCount,
     sceneBVH,
     reprojectedPixelBuffer,
@@ -212,7 +213,7 @@ export class RestirPathPipeline {
     const pixelCount = width * height;
     const candidateCount = pixelCount * this.candidatesPerPixel;
     requireBuffer(this.device, surfaceBuffer, pixelCount * SURFACE_STRIDE_BYTES, "surface input");
-    requireBuffer(this.device, materialBuffer, materialCount * 80, "material table");
+    requireBuffer(this.device, materialBuffer, materialCount * 96, "material table");
     if (lightCount > 0) requireBuffer(this.device, lightBuffer, lightCount * 64, "light table");
     requireBuffer(this.device, reprojectedPixelBuffer, pixelCount * 4, "reprojection map");
     requireBuffer(this.device, spatialNeighborBuffer, pixelCount * 16, "spatial neighbor map");
@@ -241,6 +242,7 @@ export class RestirPathPipeline {
     await this.pathPass.dispatch({
       sceneBVH,
       materialBuffer,
+      materialTextureArray,
       lightBuffer,
       lightCount,
       rayBuffer: resources.candidateRayBuffer,
