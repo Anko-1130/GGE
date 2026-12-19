@@ -117,3 +117,15 @@ export {
   createLensGhostTextures,
   createPhysicalLensGhostNode
 } from "./Optics/PhysicalLensGhostNode.js";
+
+export { RestirPathPipeline } from "./WebGPU/RestirPathPipeline.js";
+export { RestirPathCandidateRayPass } from "./WebGPU/RestirPathCandidateRayPass.js";
+export { RestirPathCandidateEvalPass } from "./WebGPU/RestirPathCandidateEvalPass.js";
+export {
+  RestirPathReservoirSelectPass,
+  RESTIR_PATH_CANDIDATE_STRIDE_BYTES,
+  RESTIR_PATH_RESERVOIR_STRIDE_BYTES
+} from "./WebGPU/RestirPathReservoirSelectPass.js";
+export { RestirPathTemporalSpatialPass } from "./WebGPU/RestirPathTemporalSpatialPass.js";
+export { RestirPathVisibilityPass } from "./WebGPU/RestirPathVisibilityPass.js";
+export { RestirPathResolvePass } from "./WebGPU/RestirPathResolvePass.js";
