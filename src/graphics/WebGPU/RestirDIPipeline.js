@@ -1,5 +1,6 @@
 import { RestirDirectCandidatePass } from "./RestirDirectCandidatePass.js";
-import { RestirReservoirPass, RESTIR_RESERVOIR_STRIDE_BYTES } from "./RestirReservoirPass.js";
+import { RestirReservoirPass } from "./RestirReservoirPass.js";
+import { RESTIR_RESERVOIR_STRIDE_BYTES } from "./RestirReservoirLayout.js";
 import { RestirTemporalSpatialPass } from "./RestirTemporalSpatialPass.js";
 import { RestirShadowRayPass } from "./RestirShadowRayPass.js";
 import { SceneBVHRayQueryPass, SCENE_BVH_RAY_STRIDE_BYTES, SCENE_BVH_HIT_STRIDE_BYTES } from "./SceneBVHRayQueryPass.js";
