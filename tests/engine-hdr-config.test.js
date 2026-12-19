@@ -219,6 +219,6 @@ test("engine exposes ReSTIR GI and PT factories and indirect lighting controls",
   await assert.rejects(engine.createRestirPTPipeline(), /Initialize GGE/);
   await assert.rejects(engine.updateRestirPath({}, {}), /Initialize GGE/);
   assert.equal(engine.restirPathPipelines.size, 0);
-  assert.equal(engine.indirectLightingBinding, null);
+  assert.equal(engine.indirectLightingBindings.size, 0);
   await engine.dispose();
 });

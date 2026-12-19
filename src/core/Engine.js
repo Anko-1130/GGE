@@ -58,7 +58,7 @@ export class Engine {
     this.pathTracingPipelines = new Set();
     this.pathTracingBinding = null;
     this.restirPathPipelines = new Set();
-    this.indirectLightingBinding = null;
+    this.indirectLightingBindings = new Map();
     this.sceneBVHUploads = new Set();
     this.pathTracingMaterialUploads = new Set();
     this.pathTracingTextureUploads = new Set();
@@ -132,7 +132,7 @@ export class Engine {
     this.hdrPipeline = null;
     this.hdrPipeline = new HDRPipeline(
       this.renderer, this.scene, this.camera, this.hdrOptions, this.ddgiMaterialBridge, this.froxelBinding, this.pathTracingBinding,
-      this.indirectLightingBinding
+      Array.from(this.indirectLightingBindings.values())
     );
   }
 
@@ -280,16 +280,17 @@ export class Engine {
     const width = options.width ?? Math.max(1, this.renderer.domElement.width);
     const height = options.height ?? Math.max(1, this.renderer.domElement.height);
     const result = await pipeline.render({ ...options, width, height });
-    if (!this.indirectLightingBinding ||
-        this.indirectLightingBinding.texture !== result.radianceTexture ||
-        this.indirectLightingBinding.width !== result.width ||
-        this.indirectLightingBinding.height !== result.height) {
-      this.indirectLightingBinding = Object.freeze({
+    const previousBinding = this.indirectLightingBindings.get(pipeline);
+    if (!previousBinding ||
+        previousBinding.texture !== result.radianceTexture ||
+        previousBinding.width !== result.width ||
+        previousBinding.height !== result.height) {
+      this.indirectLightingBindings.set(pipeline, Object.freeze({
         texture: result.radianceTexture,
         width: result.width,
         height: result.height,
         mode: result.mode
-      });
+      }));
       this.#rebuildHDRPipeline();
     }
     return result;
@@ -324,25 +325,32 @@ export class Engine {
     const width = options.width ?? Math.max(1, this.renderer.domElement.width);
     const height = options.height ?? Math.max(1, this.renderer.domElement.height);
     const result = await pipeline.render({ ...options, width, height });
-    if (!this.indirectLightingBinding ||
-        this.indirectLightingBinding.texture !== result.radianceTexture ||
-        this.indirectLightingBinding.width !== result.width ||
-        this.indirectLightingBinding.height !== result.height) {
-      this.indirectLightingBinding = Object.freeze({
+    const previousBinding = this.indirectLightingBindings.get(pipeline);
+    if (!previousBinding ||
+        previousBinding.texture !== result.radianceTexture ||
+        previousBinding.width !== result.width ||
+        previousBinding.height !== result.height) {
+      this.indirectLightingBindings.set(pipeline, Object.freeze({
         texture: result.radianceTexture,
         width: result.width,
         height: result.height,
         mode: result.mode
-      });
+      }));
       this.#rebuildHDRPipeline();
     }
     return result;
   }
 
+  clearRestirLighting(pipeline) {
+    if (this.disposed) throw new Error("Cannot clear ReSTIR lighting on a disposed GGE Engine.");
+    if (!this.indirectLightingBindings.delete(pipeline)) return;
+    if (this.renderer) this.#rebuildHDRPipeline();
+  }
+
   clearRestirPathLighting() {
     if (this.disposed) throw new Error("Cannot clear ReSTIR path lighting on a disposed GGE Engine.");
-    if (!this.indirectLightingBinding) return;
-    this.indirectLightingBinding = null;
+    if (this.indirectLightingBindings.size === 0) return;
+    this.indirectLightingBindings.clear();
     if (this.renderer) this.#rebuildHDRPipeline();
   }
 
@@ -634,7 +642,7 @@ export class Engine {
     this.pathTracingBinding = null;
     for (const pathPipeline of this.restirPathPipelines) pathPipeline.dispose();
     this.restirPathPipelines.clear();
-    this.indirectLightingBinding = null;
+    this.indirectLightingBindings.clear();
     for (const uploaded of this.sceneBVHUploads) uploaded.dispose();
     this.sceneBVHUploads.clear();
     for (const uploaded of this.pathTracingMaterialUploads) uploaded.dispose();

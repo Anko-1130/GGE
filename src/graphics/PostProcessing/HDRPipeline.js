@@ -30,7 +30,7 @@ const smoothHDRHighPass = Fn(({ input, threshold, smoothWidth }) => {
 });
 
 export class HDRPipeline {
-  constructor(renderer, scene, camera, options = {}, ddgiMaterialBridge = null, froxelBinding = null, pathTracingBinding = null, indirectLightingBinding = null) {
+  constructor(renderer, scene, camera, options = {}, ddgiMaterialBridge = null, froxelBinding = null, pathTracingBinding = null, indirectLightingBindings = []) {
     if (!renderer?.isRenderer || renderer.backend?.isWebGPUBackend !== true) {
       throw new TypeError("HDRPipeline requires an initialized Three.js WebGPU renderer.");
     }
@@ -48,9 +48,12 @@ export class HDRPipeline {
     this.ddgiMaterialBridge = ddgiMaterialBridge;
     this.froxelBinding = froxelBinding;
     this.pathTracingBinding = pathTracingBinding;
-    this.indirectLightingBinding = indirectLightingBinding;
+    this.indirectLightingBindings = Array.isArray(indirectLightingBindings)
+      ? indirectLightingBindings
+      : indirectLightingBindings ? [indirectLightingBindings] : [];
     this.froxelTexture = null;
     this.pathTracingTexture = null;
+    this.indirectLightingTextures = [];
     this.config = createHDRPipelineConfig(options);
     this.renderPipeline = null;
     this.depthNormalPass = null;
@@ -119,24 +122,27 @@ export class HDRPipeline {
       outputNode = texture(pathTexture).sample(screenUV);
     }
 
-    if (this.indirectLightingBinding) {
-      const { texture: gpuTexture, width: sourceWidth, height: sourceHeight } = this.indirectLightingBinding;
-      if (!gpuTexture || !Number.isSafeInteger(sourceWidth) || sourceWidth < 1 ||
-          !Number.isSafeInteger(sourceHeight) || sourceHeight < 1) {
-        throw new TypeError("HDRPipeline indirect-lighting binding requires a valid HDR texture and dimensions.");
+    if (this.indirectLightingBindings.length > 0) {
+      let combinedIndirectRadiance = vec3(0, 0, 0);
+      for (const binding of this.indirectLightingBindings) {
+        const { texture: gpuTexture, width: sourceWidth, height: sourceHeight } = binding;
+        if (!gpuTexture || !Number.isSafeInteger(sourceWidth) || sourceWidth < 1 ||
+            !Number.isSafeInteger(sourceHeight) || sourceHeight < 1) {
+          throw new TypeError("HDRPipeline indirect-lighting binding requires a valid HDR texture and dimensions.");
+        }
+        const indirectTexture = new ExternalTexture(gpuTexture);
+        indirectTexture.image = { data: null, width: sourceWidth, height: sourceHeight };
+        indirectTexture.format = RGBAFormat;
+        indirectTexture.type = HalfFloatType;
+        indirectTexture.colorSpace = NoColorSpace;
+        indirectTexture.minFilter = LinearFilter;
+        indirectTexture.magFilter = LinearFilter;
+        indirectTexture.wrapS = ClampToEdgeWrapping;
+        indirectTexture.wrapT = ClampToEdgeWrapping;
+        this.indirectLightingTextures.push(indirectTexture);
+        combinedIndirectRadiance = combinedIndirectRadiance.add(texture(indirectTexture).sample(screenUV).rgb);
       }
-      const indirectTexture = new ExternalTexture(gpuTexture);
-      indirectTexture.image = { data: null, width: sourceWidth, height: sourceHeight };
-      indirectTexture.format = RGBAFormat;
-      indirectTexture.type = HalfFloatType;
-      indirectTexture.colorSpace = NoColorSpace;
-      indirectTexture.minFilter = LinearFilter;
-      indirectTexture.magFilter = LinearFilter;
-      indirectTexture.wrapS = ClampToEdgeWrapping;
-      indirectTexture.wrapT = ClampToEdgeWrapping;
-      this.indirectLightingTexture = indirectTexture;
-      const indirectRadiance = texture(indirectTexture).sample(screenUV);
-      outputNode = vec4(outputNode.rgb.add(indirectRadiance.rgb), outputNode.a);
+      outputNode = vec4(outputNode.rgb.add(combinedIndirectRadiance), outputNode.a);
     }
 
     if (this.froxelBinding) {
@@ -327,7 +333,7 @@ export class HDRPipeline {
     for (const texture of this.lensGhostTextures) texture.dispose();
     this.froxelTexture?.dispose();
     this.pathTracingTexture?.dispose();
-    this.indirectLightingTexture?.dispose();
+    for (const texture of this.indirectLightingTextures) texture.dispose();
     // GTAONode r187 owns these resources but does not expose a public dispose().
     this.contactShadowPass?._aoRenderTarget?.dispose();
     this.contactShadowPass?._noiseTexture?.dispose();
