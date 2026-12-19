@@ -24,11 +24,9 @@ function matrix3(values) {
       !values.every(Number.isFinite)) {
     throw new TypeError("ACES 2 GLSL matrix must contain nine finite values.");
   }
-  return new Matrix3().set(
-    values[0], values[1], values[2],
-    values[3], values[4], values[5],
-    values[6], values[7], values[8]
-  );
+  // Academy matrices are exported as transposed row-major values so their
+  // column-major GPU representation matches the WGSL implementation.
+  return new Matrix3().fromArray(values);
 }
 
 function createLookupTexture(data, label) {
