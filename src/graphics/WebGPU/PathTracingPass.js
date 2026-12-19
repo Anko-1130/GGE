@@ -44,6 +44,7 @@ export class PathTracingPass {
     this.pipeline = null;
     this.pipelinePromise = null;
     this.parameterBuffer = null;
+    this.emptyLightBuffer = null;
     this.disposed = false;
   }
 
@@ -114,6 +115,17 @@ export class PathTracingPass {
       throw new RangeError("Path tracing frameIndex must be a uint32.");
     }
     const environment = this.#validateRadiance(environmentRadiance);
+    if (lightCount === 0) {
+      if (!this.emptyLightBuffer) {
+        this.emptyLightBuffer = this.device.createBuffer({
+          label: "GGE Empty Path Tracing Light Table",
+          size: 64,
+          usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST
+        });
+        this.device.queue.writeBuffer(this.emptyLightBuffer, 0, new Uint32Array(16));
+      }
+      lightBuffer = this.emptyLightBuffer;
+    }
     if (!sceneBVH || typeof sceneBVH !== "object") {
       throw new TypeError("Path tracing requires a packed scene TLAS/BLAS buffer set.");
     }
@@ -184,6 +196,8 @@ export class PathTracingPass {
     if (this.disposed) return;
     this.parameterBuffer?.destroy();
     this.parameterBuffer = null;
+    this.emptyLightBuffer?.destroy();
+    this.emptyLightBuffer = null;
     this.pipeline = null;
     this.pipelinePromise = null;
     this.device = null;
