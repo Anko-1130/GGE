@@ -7,7 +7,8 @@ import {
   spectralReflectanceToACEScg,
   blackbodyToACEScg,
   evaluateRayleighScattering,
-  createRayleighRGB
+  createRayleighRGB,
+  solarSpectrumToLinearSRGB
 } from "../src/graphics/Color/SpectralColorimetry.js";
 
 test("CIE 1931 matching functions reproduce the photopic green peak", () => {
