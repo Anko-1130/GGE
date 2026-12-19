@@ -166,7 +166,9 @@ test("froxel source records pack one scene-linear in-scattering and extinction v
     { sourceRadiance: [1, 2, 3], extinctionCoefficient: 0.2 },
     { sourceRadiance: [0, 0.5, 1], extinctionCoefficient: 0 }
   ], 2);
-  assert.deepEqual([...packed], [1, 2, 3, 0.2, 0, 0.5, 1, 0]);
+  assert.deepEqual([...packed.slice(0, 3)], [1, 2, 3]);
+  assert.ok(Math.abs(packed[3] - 0.2) < 1e-7);
+  assert.deepEqual([...packed.slice(4)], [0, 0.5, 1, 0]);
   assert.throws(() => packFroxelSourceRecords([
     { sourceRadiance: [1, 2], extinctionCoefficient: 0.2 }
   ]), /RGB triplet/);
