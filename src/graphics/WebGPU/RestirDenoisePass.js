@@ -90,9 +90,6 @@ export class RestirDenoisePass {
       }
       requireBuffer(buffer, bytes, label);
     }
-    this.device.queue.writeBuffer(this.parameterBuffer, 0, new Uint32Array([
-      width, height, frameIndex, 0
-    ]));
     const parameters = new ArrayBuffer(16);
     const uints = new Uint32Array(parameters);
     const floats = new Float32Array(parameters);
