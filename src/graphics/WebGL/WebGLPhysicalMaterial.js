@@ -4,6 +4,7 @@ import {
   MeshPhysicalMaterial
 } from "three";
 import { createPhysicalMaterialConfig } from "../Materials/PhysicalMaterialConfig.js";
+import { installWebGLParallaxOcclusion } from "./WebGLParallaxOcclusion.js";
 
 const MAP_PROPERTIES = Object.freeze({
   albedo: "map",
@@ -22,6 +23,7 @@ const MAP_PROPERTIES = Object.freeze({
   transmission: "transmissionMap",
   thickness: "thicknessMap"
 });
+const AUXILIARY_MAPS = new Set(["height", "microColor", "microRoughness"]);
 
 function linearColor(values) {
   return new Color().setRGB(values[0], values[1], values[2], LinearSRGBColorSpace);
@@ -33,7 +35,7 @@ function validateMaps(maps = {}) {
   }
   const output = {};
   for (const [name, texture] of Object.entries(maps)) {
-    if (!Object.hasOwn(MAP_PROPERTIES, name)) {
+    if (!Object.hasOwn(MAP_PROPERTIES, name) && !AUXILIARY_MAPS.has(name)) {
       throw new RangeError(
         "WebGL physical material map '" + name +
         "' requires a dedicated backend implementation and cannot be silently ignored."
@@ -47,23 +49,64 @@ function validateMaps(maps = {}) {
   return output;
 }
 
+function validateMicroDetail(options, maps) {
+  if (options === undefined || options === null) {
+    if (maps.microColor || maps.microRoughness) {
+      throw new TypeError("WebGL microdetail maps require microDetail settings.");
+    }
+    return null;
+  }
+  if (!options || typeof options !== "object" || Array.isArray(options)) {
+    throw new TypeError("WebGL microDetail must be an object.");
+  }
+  const micro = {
+    uvScale: options.uvScale ?? 8,
+    colorStrength: options.colorStrength ?? 0.2,
+    roughnessStrength: options.roughnessStrength ?? 0.35
+  };
+  if (!Number.isFinite(micro.uvScale) || micro.uvScale <= 0 || micro.uvScale > 256) {
+    throw new RangeError("WebGL microdetail uvScale must be in (0, 256].");
+  }
+  for (const [name, value] of [["colorStrength", micro.colorStrength], ["roughnessStrength", micro.roughnessStrength]]) {
+    if (!Number.isFinite(value) || value < 0 || value > 1) {
+      throw new RangeError("WebGL microdetail " + name + " must be in [0, 1].");
+    }
+  }
+  if (micro.colorStrength > 0 && !maps.microColor) {
+    throw new TypeError("WebGL microdetail colorStrength requires maps.microColor.");
+  }
+  if (micro.roughnessStrength > 0 && !maps.microRoughness) {
+    throw new TypeError("WebGL microdetail roughnessStrength requires maps.microRoughness.");
+  }
+  return Object.freeze(micro);
+}
+
 /**
  * WebGL 2 physical material construction using Three.js' WebGL GLSL material
- * pipeline. It is independent from the WebGPU NodeMaterial/TSL factory.
+ * pipeline. POM and microdetail are separate GLSL material extensions; they do
+ * not route through or reuse the WebGPU NodeMaterial/TSL implementation.
  */
 export function createWebGLPhysicalMaterial(options = {}) {
   if (!options || typeof options !== "object" || Array.isArray(options)) {
     throw new TypeError("WebGL physical material options must be an object.");
   }
-  if (options.parallax !== undefined && options.parallax !== null) {
-    throw new Error("WebGL parallax occlusion mapping requires its dedicated GLSL pass and is not yet integrated.");
-  }
-  if (options.microDetail !== undefined && options.microDetail !== null) {
-    throw new Error("WebGL microdetail blending requires its dedicated GLSL material path and is not yet integrated.");
-  }
 
   const config = createPhysicalMaterialConfig(options);
   const maps = validateMaps(options.maps);
+  const microDetail = validateMicroDetail(options.microDetail, maps);
+  const parallax = options.parallax ?? null;
+  if (parallax !== null) {
+    if (!parallax || typeof parallax !== "object" || Array.isArray(parallax)) {
+      throw new TypeError("WebGL parallax settings must be an object or null.");
+    }
+    if (!maps.height) throw new TypeError("WebGL POM requires maps.height.");
+    if (!["albedo", "normal", "roughness", "metalness"].some(name => maps[name])) {
+      throw new TypeError("WebGL POM requires at least one aligned albedo, normal, roughness or metalness map.");
+    }
+  } else if (maps.height) {
+    throw new TypeError("WebGL maps.height is accepted only when parallax settings are enabled.");
+  }
+
   const material = new MeshPhysicalMaterial({
     color: linearColor(config.color),
     metalness: config.metalness,
@@ -92,6 +135,16 @@ export function createWebGLPhysicalMaterial(options = {}) {
     if (maps[name]) material[property] = maps[name];
   }
 
+  if (parallax !== null) {
+    installWebGLParallaxOcclusion(material, {
+      heightMap: maps.height,
+      options: parallax,
+      microDetail,
+      microColorMap: maps.microColor,
+      microRoughnessMap: maps.microRoughness
+    });
+  }
+
   material.envMapIntensity = 1;
   material.userData.ggeBackend = "webgl2";
   material.userData.ggePhysicalMaterial = Object.freeze({
@@ -107,6 +160,8 @@ export function createWebGLPhysicalMaterial(options = {}) {
       transmission: config.transmission > 0
     }),
     maps: Object.freeze(Object.keys(maps)),
+    parallaxOcclusion: parallax !== null,
+    microDetail: Boolean(microDetail),
     subsurfaceProfile: config.sss
       ? Object.freeze({
         sigmaA: config.sss.sigmaA,
