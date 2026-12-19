@@ -51,7 +51,7 @@ async function boot() {
     engine.start();
   } catch (error) {
     console.error("[GGE] Startup failed:", error);
-    editor.setStatus("INITIALIZATION FAILED", "error");
+    editor.setStatus("WEBGPU UNAVAILABLE", "error");
     editor.showError(error);
   }
 }
