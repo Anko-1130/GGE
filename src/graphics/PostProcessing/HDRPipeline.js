@@ -2,7 +2,7 @@ import {
   ClampToEdgeWrapping, ExternalTexture, HalfFloatType, LinearFilter,
   LinearSRGBColorSpace, NoColorSpace, NoToneMapping, RenderPipeline, RGBAFormat
 } from "three/webgpu";
-import { Fn, abs, builtinAOContext, clamp, context, float, log, luminance, max, mrt, normalView, output, pass, screenUV, texture3D, vec2, vec3, vec4 } from "three/tsl";
+import { Fn, abs, builtinAOContext, clamp, context, float, log, luminance, max, mrt, normalView, output, pass, screenUV, texture, texture3D, vec2, vec3, vec4 } from "three/tsl";
 import { ao } from "three/addons/tsl/display/GTAONode.js";
 import { bloom } from "three/addons/tsl/display/BloomNode.js";
 import { dof } from "three/addons/tsl/display/DepthOfFieldNode.js";
@@ -28,7 +28,7 @@ const smoothHDRHighPass = Fn(({ input, threshold, smoothWidth }) => {
 });
 
 export class HDRPipeline {
-  constructor(renderer, scene, camera, options = {}, ddgiMaterialBridge = null, froxelBinding = null) {
+  constructor(renderer, scene, camera, options = {}, ddgiMaterialBridge = null, froxelBinding = null, pathTracingBinding = null) {
     if (!renderer?.isRenderer || renderer.backend?.isWebGPUBackend !== true) {
       throw new TypeError("HDRPipeline requires an initialized Three.js WebGPU renderer.");
     }
@@ -45,7 +45,9 @@ export class HDRPipeline {
     this.camera = camera;
     this.ddgiMaterialBridge = ddgiMaterialBridge;
     this.froxelBinding = froxelBinding;
+    this.pathTracingBinding = pathTracingBinding;
     this.froxelTexture = null;
+    this.pathTracingTexture = null;
     this.config = createHDRPipelineConfig(options);
     this.renderPipeline = null;
     this.depthNormalPass = null;
@@ -56,7 +58,9 @@ export class HDRPipeline {
     this.lensFlarePass = null;
     this.airyKernelTexture = null;
     this.froxelTexture = null;
+    this.pathTracingTexture = null;
     this.froxelBinding = null;
+    this.pathTracingBinding = null;
     this.exposureUniform = null;
     this.aces2Parameters = null;
     this.disposed = false;
@@ -94,6 +98,24 @@ export class HDRPipeline {
     const width = Math.max(1, this.renderer.domElement?.width || 1);
     const height = Math.max(1, this.renderer.domElement?.height || 1);
     let outputNode = sceneColor;
+
+    if (this.pathTracingBinding) {
+      const { texture: gpuTexture, width: sourceWidth, height: sourceHeight } = this.pathTracingBinding;
+      if (!gpuTexture || sourceWidth !== width || sourceHeight !== height) {
+        throw new TypeError("HDRPipeline path tracing binding must match the active viewport dimensions.");
+      }
+      const pathTexture = new ExternalTexture(gpuTexture);
+      pathTexture.image = { data: null, width: sourceWidth, height: sourceHeight };
+      pathTexture.format = RGBAFormat;
+      pathTexture.type = HalfFloatType;
+      pathTexture.colorSpace = NoColorSpace;
+      pathTexture.minFilter = LinearFilter;
+      pathTexture.magFilter = LinearFilter;
+      pathTexture.wrapS = ClampToEdgeWrapping;
+      pathTexture.wrapT = ClampToEdgeWrapping;
+      this.pathTracingTexture = pathTexture;
+      outputNode = texture(pathTexture).sample(screenUV);
+    }
 
     if (this.froxelBinding) {
       const { texture: gpuTexture, grid } = this.froxelBinding;
@@ -137,8 +159,8 @@ export class HDRPipeline {
       );
       const integrated = volume.sample(volumeUV);
       outputNode = vec4(
-        integrated.rgb.add(sceneColor.rgb.mul(clamp(integrated.a, float(0), float(1)))),
-        sceneColor.a
+        integrated.rgb.add(outputNode.rgb.mul(clamp(integrated.a, float(0), float(1)))),
+        outputNode.a
       );
     }
 
@@ -177,7 +199,8 @@ export class HDRPipeline {
 
     const flareEnabled = this.config.optics.lensFlare.enabled;
     if (this.config.bloom.enabled || flareEnabled) {
-      const bloomSource = vec4(outputNode.rgb.mul(bloomIntensity), float(0));
+      const bloomMask = this.pathTracingBinding ? float(1) : bloomIntensity;
+      const bloomSource = vec4(outputNode.rgb.mul(bloomMask), float(0));
       this.bloomPass = bloom(
         bloomSource,
         this.config.bloom.enabled ? this.config.bloom.strength : 1,
@@ -252,6 +275,7 @@ export class HDRPipeline {
     this.lensFlarePass?.dispose?.();
     this.airyKernelTexture?.dispose();
     this.froxelTexture?.dispose();
+    this.pathTracingTexture?.dispose();
     // GTAONode r187 owns these resources but does not expose a public dispose().
     this.contactShadowPass?._aoRenderTarget?.dispose();
     this.contactShadowPass?._noiseTexture?.dispose();
