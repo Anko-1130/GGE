@@ -90,3 +90,4 @@ export {
   packRestirSpatialNeighbors,
   RESTIR_INVALID_PIXEL
 } from "./WebGPU/RestirCandidateLayout.js";
+export { FroxelPipeline } from "./Volumetrics/FroxelPipeline.js";
