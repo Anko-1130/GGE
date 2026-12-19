@@ -1,5 +1,7 @@
 # Graphics
 
+- Extended physical-rendering specification: see [GRAPHICS_PHYSICS_ROADMAP.md](./GRAPHICS_PHYSICS_ROADMAP.md) for the ReSTIR, hybrid ray representations, froxel volumetrics, layered materials and physical-camera direction. The first reservoir, froxel-math and camera-model foundations are not yet connected to the main rendering path.
+
 - ECS owns entities and simulation systems.
 - Three.js `0.187.0` supplies scene, material, and WebGPU renderer primitives.
 - WebGPU is mandatory; unsupported devices fail explicitly. WebGL fallback is disabled.

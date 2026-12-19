@@ -13,6 +13,7 @@ import atmosphereTransmittance from "../../shaders/atmosphere-transmittance.wgsl
 import atmosphereSkyView from "../../shaders/atmosphere-sky-view.wgsl?raw";
 import ddgiUpdate from "../GI/DDGIUpdate.wgsl?raw";
 import atmosphereMultiScattering from "../../shaders/atmosphere-multi-scattering.wgsl?raw";
+import restirReservoir from "../../shaders/restir-reservoir.wgsl?raw";
 
 const SHADER_SOURCES = Object.freeze([
   ["visibility-cull", visibilityCull],
@@ -29,7 +30,8 @@ const SHADER_SOURCES = Object.freeze([
   ["atmosphere-transmittance", atmosphereTransmittance],
   ["atmosphere-sky-view", atmosphereSkyView],
   ["ddgi-update", ddgiUpdate],
-  ["atmosphere-multi-scattering", atmosphereMultiScattering]
+  ["atmosphere-multi-scattering", atmosphereMultiScattering],
+  ["restir-reservoir", restirReservoir]
 ]);
 
 const PIPELINE_ENTRY_POINTS = Object.freeze([
@@ -44,7 +46,8 @@ const PIPELINE_ENTRY_POINTS = Object.freeze([
   ["atmosphere-transmittance", "main"],
   ["atmosphere-sky-view", "main"],
   ["ddgi-update", "updateProbe"],
-  ["atmosphere-multi-scattering", "main"]
+  ["atmosphere-multi-scattering", "main"],
+  ["restir-reservoir", "main"]
 ]);
 
 export class ShaderValidationPlugin {
