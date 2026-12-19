@@ -16,6 +16,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { createWebGLLighting } from "./createWebGLLighting.js";
 import { createWebGLPhysicalMaterial } from "./WebGLPhysicalMaterial.js";
+import { ensureWebGLParallaxOcclusionHook } from "./WebGLParallaxOcclusion.js";
 import { configureWebGLBloomSource } from "./WebGLSelectiveBloomPass.js";
 import {
   WebGLAtmospherePipeline,
@@ -400,7 +401,10 @@ export async function createWebGLShowcaseScene(renderer, skyBackgroundTexture = 
     const materials = Array.isArray(object.material)
       ? object.material
       : object.material ? [object.material] : [];
-    for (const material of materials) lighting.csm.setupMaterial(material);
+    for (const material of materials) {
+      lighting.csm.setupMaterial(material);
+      ensureWebGLParallaxOcclusionHook(material);
+    }
   });
   // Preserve the material-specific bloom contribution from the WebGPU
   // showcase while using a dedicated WebGL GLSL output-mask uniform.
