@@ -92,8 +92,8 @@ export function packRestirReprojectionMap(indices, pixelCount = indices?.length)
   }
   return new Uint32Array(Array.from(indices, (value, index) => {
     if (value === null || value === undefined || value === RESTIR_INVALID_PIXEL) return RESTIR_INVALID_PIXEL;
-    if (!Number.isSafeInteger(value) || value < 0 || value > 0xffffffff) {
-      throw new RangeError("ReSTIR reprojection map entry " + index + " must be a uint32 or invalid sentinel.");
+    if (!Number.isSafeInteger(value) || value < 0 || value >= pixelCount) {
+      throw new RangeError("ReSTIR reprojection map entry " + index + " must address the previous frame.");
     }
     return value;
   }));
@@ -114,6 +114,9 @@ export function packRestirSpatialNeighbors(neighbors, pixelCount = neighbors?.le
       if (value !== RESTIR_INVALID_PIXEL &&
           (!Number.isSafeInteger(value) || value < 0 || value >= pixelCount)) {
         throw new RangeError("ReSTIR spatial neighbor index is outside the current frame.");
+      }
+      if (value === pixel) {
+        throw new RangeError("ReSTIR spatial neighbor set cannot reference its own pixel.");
       }
       packed[pixel * 4 + index] = value;
     }
