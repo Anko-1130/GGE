@@ -112,3 +112,31 @@ GGE's reference point is not "good enough for a fallback." It is the highest qua
 When a quality/performance conflict appears, first investigate the algorithm, data structures, scheduling, memory traffic, shader work and backend-specific implementation. Do not lower the visual target by default. Record the constraint, quantify it and continue engineering toward the full target.
 
 **The goal is not to make one backend smaller so the other looks stronger. The goal is to make both stronger, independently, while preserving one uncompromising graphics ambition.**
+
+## 8. Current WebGL implementation status
+
+The first independent WebGL graphics path is being built as its own stack. The following code exists on the working PR branch; "implemented" here does not mean visually validated or production-ready.
+
+### Implemented foundations
+- `StrictWebGLRenderer`: creates and owns an actual WebGL 2 context, validates the renderer backend, handles context-loss events and disposes its context.
+- `WebGLCapabilities`: reports texture/renderbuffer limits and checks optional float-render-target, anisotropic-filtering, timer-query and shader-compilation extensions.
+- `WebGLHDRPipeline`: renders the scene to an RGBA16F scene-linear target and refuses to substitute an 8-bit target when `EXT_color_buffer_float` is unavailable. Multisample count is bounded by the context's reported maximum; viewport dimensions are not reduced.
+- `ACES2OutputTransformGLSL`: separate GLSL 3.00 fragment implementation of the Academy ACES 2 transform. It uses the same CPU-generated target parameters and padded 362-entry cusp, upper-hull and Reach-M data, uploaded through WebGL float textures and fetched explicitly. It has Rec.709, P3-D65 and Rec.2020 target support in the parameter path.
+- `WebGLPhysicalMaterial`: constructs native `MeshPhysicalMaterial` instances through Three.js' WebGL GLSL renderer path, including supported metallic-roughness, IOR, clearcoat, sheen, anisotropy, iridescence and transmission properties.
+- `createWebGLLighting`: uses the WebGL-native CSM addon with practical cascades, fade, shadow-map sizing and texel-stabilized cascade fitting.
+- `createWebGLShowcaseScene`: assembles a separate WebGL showcase using native WebGL materials, PMREM and CSM. It does not import WebGPU NodeMaterials or CSMShadowNode.
+- CPU-only snow/ice geometry constructors are shared independently of either renderer; they do not contain backend GPU logic.
+
+### Explicitly not yet integrated on WebGL
+- POM and microdetail material shader paths. The WebGL material factory throws when these paths are requested rather than silently omitting them.
+- A raster SSS implementation. Physical `sigmaA`, `sigmaS`, phase and thickness metadata is retained, but the current WebGL material reports raster SSS as not integrated.
+- Selective HDR bloom with a per-material intensity mask.
+- Temporal AA/history, Hi-Z SSR, DDGI material publication, ReSTIR, path tracing, GPU visibility compaction, atmosphere compute LUT generation, froxel volumetrics, physical DoF/diffraction and physical lens-ghost passes.
+- An integrated WebGL frame loop/editor runtime and automatic backend selection.
+
+These are real parity gaps. They must be implemented with WebGL-native algorithms and integrated into the active scene/HDR pipeline before the WebGL backend can be promoted as a full GGE peer. In particular, no WebGPU-only validation plugin should be passed a WebGL context, and no unsupported WebGL feature should be made to appear ready by omitting it.
+
+### Current validation status
+- Node tests cover WebGL capability discovery, ACES 2 table packing and the native physical material contract.
+- CI is expected to run the repository's complete test/build/Academy CTL gates on the pull request.
+- GLSL compilation, framebuffer validation on actual browser implementations, image-difference comparison and sustained performance profiling are still outstanding. A successful JavaScript build alone does not validate the GPU shader or visual output.
