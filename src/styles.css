@@ -22,7 +22,7 @@
   --right-width: 22%;
   --bottom-height: 25%;
   --project-width: 190px;
-  --console-width: 27%;
+  --console-width: 30%;
 }
 * { box-sizing: border-box; }
 html, body, #root { width: 100%; height: 100%; min-width: 320px; min-height: 0; margin: 0; }
@@ -210,7 +210,7 @@ button:focus-visible, input:focus-visible, select:focus-visible {
   display: grid;
   grid-column: 1 / 5;
   grid-row: 3;
-  grid-template-columns: minmax(160px, var(--project-width)) 6px minmax(260px, 1fr) 6px minmax(210px, var(--console-width));
+  grid-template-columns: minmax(160px, var(--project-width)) 6px minmax(240px, 1fr) 6px minmax(210px, var(--console-width));
   min-width: 0;
   min-height: 0;
   overflow: hidden;
@@ -239,7 +239,7 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 .project-item span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .project-item:hover { background: #383838; color: #fff; }
 .project-empty { padding: 5px 8px 5px 23px; color: #858585; font-size: 10px; }
-.bottom-dock:has(.project-panel.collapsed) { grid-template-columns: 38px 6px minmax(260px,1fr) 6px minmax(210px,var(--console-width)); }
+.bottom-dock:has(.project-panel.collapsed) { grid-template-columns: 38px 6px minmax(240px,1fr) 6px minmax(210px,var(--console-width)); }
 .bottom-dock:has(.asset-panel.collapsed) { grid-template-columns: minmax(160px,var(--project-width)) 6px 38px 6px minmax(210px,var(--console-width)); }
 .bottom-dock:has(.console-panel.collapsed) { grid-template-columns: minmax(160px,var(--project-width)) 6px minmax(260px,1fr) 6px 38px; }
 .bottom-dock:has(.project-panel.collapsed):has(.asset-panel.collapsed) { grid-template-columns: 38px 6px 38px 6px minmax(210px,var(--console-width)); }
