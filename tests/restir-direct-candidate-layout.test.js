@@ -52,7 +52,7 @@ test("ReSTIR reprojection and spatial maps preserve invalid sentinels and valida
   assert.equal(neighbors.byteLength, 4 * 16);
   assert.equal(neighbors[2], RESTIR_INVALID_PIXEL);
   assert.throws(() => packRestirReprojectionMap([4, 0], 2), /uint32/);
-  assert.throws(() => packRestirSpatialNeighbors([[0, 0, 0, 0]], 1), /outside/);
+  assert.throws(() => packRestirSpatialNeighbors([[0, 0, 0, 0]], 1), /own pixel/);
   assert.throws(() => packRestirSpatialNeighbors([[0, 0, 0]], 1), /exactly four/);
 });
 
