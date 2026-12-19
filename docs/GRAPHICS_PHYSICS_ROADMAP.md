@@ -30,14 +30,14 @@ ReSTIR performs importance resampling; it is not itself ray generation, a path t
 
 ### 1.2 Hybrid ray and spatial representations
 
-- Use triangle/BVH or hardware-supported mesh intersection where available for exact surface identity and material evaluation.
-- Use SDFs for signed-distance queries, secondary intersection acceleration, collision/visibility aids and carefully bounded implicit geometry.
+- Use a WGSL Compute software BVH as the mandatory WebGPU baseline for exact triangle surface identity and material evaluation. The current W3C WebGPU core specification does not expose standard acceleration-structure or ray-query APIs; do not make the renderer depend on vendor-specific or native-only ray-tracing extensions. Add hardware ray queries only as a feature-detected optional backend after browser-standard support exists.
+- Use SDFs for signed-distance queries, secondary intersection acceleration, collision/visibility aids and carefully bounded implicit geometry. SDF traversal is an explicit secondary intersection path, not a replacement for the triangle BVH.
 - Use voxel/hashed-grid structures for spatial indexing, medium density, cached radiance and low-frequency transport.
 - Do not silently replace mesh visibility with low-resolution SDF/voxel visibility.
 - Define conservative bounds, fallback paths, LOD/error bounds and consistent world-space units.
 - Preserve multiple importance sampling and the same material BSDF when rays cross representation boundaries.
 
-The objective is not to call an SDF approximation exact path tracing. The renderer must identify which parts are exact triangle/implicit intersections and which are spatial approximations.
+The objective is not to call an SDF approximation exact path tracing. The renderer must identify which parts are exact triangle/implicit intersections and which are spatial approximations. Since core WebGPU offers programmable compute but no standardized ray-query/acceleration-structure object, the software BVH path is a deliberate first-class renderer subsystem rather than a compatibility fallback.
 
 ## 2. Atmosphere and participating media
 
