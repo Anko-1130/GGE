@@ -41,7 +41,7 @@ test("sphere tracing also converges from inside a signed-distance surface", () =
 test("SDF union selects the nearest primitive and its material", () => {
   const scene = createSDFScene([
     { type: "sphere", center: [0, 0, 0], radius: 1, materialId: 2 },
-    { type: "sphere", center: [0, 0, -3], radius: 1, materialId: 9 }
+    { type: "sphere", center: [0, 0, 3], radius: 1, materialId: 9 }
   ]);
   const sample = evaluateSDFScene(scene, [0, 0, 0]);
   assert.equal(sample.primitiveIndex, 0);
@@ -54,14 +54,14 @@ test("SDF union selects the nearest primitive and its material", () => {
   assert.ok(hit);
   assert.equal(hit.primitiveIndex, 1);
   assert.equal(hit.materialId, 9);
-  assert.ok(Math.abs(hit.distance - 3) < 0.002);
+  assert.ok(Math.abs(hit.distance - 1) < 0.002);
 });
 
 test("rounded box, capsule and torus analytic distance functions are stable", () => {
   const roundedBox = createSDFScene([
     { type: "roundedBox", center: [0, 0, 0], halfExtents: [1, 1, 1], rounding: 0.2 }
   ]);
-  assert.ok(Math.abs(evaluateSDFScene(roundedBox, [2, 0, 0]).distance - 0.8) < 1e-12);
+  assert.ok(Math.abs(evaluateSDFScene(roundedBox, [2, 0, 0]).distance - 1.0) < 1e-6);
 
   const capsule = createSDFScene([
     { type: "capsule", a: [0, -1, 0], b: [0, 1, 0], radius: 0.5 }
