@@ -144,15 +144,16 @@ export class WebGLSH9Projector {
     this.levels = createSH9ReductionLevels(width, height);
     this.disposed = false;
 
-    this.targets = this.levels.map((level, index) =>
-      createFloatTarget(
-        level.width,
-        level.height,
-        `GGE WebGL SH9 Reduction Level ${index}`
-      )
-    );
-
-    this.initialMaterial = createMaterial(
+    this.targets = [];
+    try {
+      this.targets = this.levels.map((level, index) =>
+        createFloatTarget(
+          level.width,
+          level.height,
+          `GGE WebGL SH9 Reduction Level ${index}`
+        )
+      );
+      this.initialMaterial = createMaterial(
       "GGE WebGL SH9 Equirectangular Projection / GLSL",
       SH9_INITIAL_FRAGMENT,
       {
@@ -174,7 +175,31 @@ export class WebGLSH9Projector {
     this.camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
     this.mesh = new Mesh(this.geometry, this.initialMaterial);
     this.mesh.frustumCulled = false;
-    this.scene.add(this.mesh);
+      this.scene.add(this.mesh);
+      this.#validateFramebuffers();
+    } catch (error) {
+      this.dispose();
+      throw error;
+    }
+  }
+
+  #validateFramebuffers() {
+    const renderer = this.renderer;
+    const gl = renderer.getContext();
+    const previousTarget = renderer.getRenderTarget();
+    try {
+      for (const target of this.targets) {
+        renderer.setRenderTarget(target);
+        const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+        if (status !== gl.FRAMEBUFFER_COMPLETE) {
+          throw new Error(
+            `WebGL SH9 framebuffer "${target.texture.name}" is incomplete (0x${Number(status).toString(16)}).`
+          );
+        }
+      }
+    } finally {
+      renderer.setRenderTarget(previousTarget);
+    }
   }
 
   #render(material, target) {
@@ -199,6 +224,12 @@ export class WebGLSH9Projector {
         radianceTarget.width !== this.levels[0].width ||
         radianceTarget.height !== this.levels[0].height) {
       throw new TypeError("SH9 source must be a WebGLRenderTarget matching the configured equirectangular dimensions.");
+    }
+
+    if (typeof this.renderer.compileAsync === "function") {
+      await this.renderer.compileAsync(this.scene, this.camera);
+    } else {
+      this.renderer.compile(this.scene, this.camera);
     }
 
     const coefficients = new SphericalHarmonics9();
@@ -246,10 +277,10 @@ export class WebGLSH9Projector {
   dispose() {
     if (this.disposed) return;
     for (const target of this.targets) target.dispose();
-    this.initialMaterial.dispose();
-    this.reduceMaterial.dispose();
-    this.geometry.dispose();
-    this.scene.clear();
+    this.initialMaterial?.dispose();
+    this.reduceMaterial?.dispose();
+    this.geometry?.dispose();
+    this.scene?.clear();
     this.targets.length = 0;
     this.renderer = null;
     this.disposed = true;
