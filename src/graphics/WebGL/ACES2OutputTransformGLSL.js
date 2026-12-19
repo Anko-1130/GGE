@@ -110,9 +110,13 @@ export class ACES2OutputTransformGLSL {
       throw new TypeError("ACES 2 GLSL output requires a scene-linear input texture.");
     }
     this.uniforms.tInput.value = inputTexture;
+    const previousTarget = renderer.getRenderTarget();
     renderer.setRenderTarget(target);
-    renderer.render(this.scene, this.camera);
-    renderer.setRenderTarget(null);
+    try {
+      renderer.render(this.scene, this.camera);
+    } finally {
+      renderer.setRenderTarget(previousTarget);
+    }
   }
 
   #assertActive() {
