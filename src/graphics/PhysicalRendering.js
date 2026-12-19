@@ -31,3 +31,11 @@ export {
   RESTIR_RESERVOIR_STRIDE_BYTES
 } from "./WebGPU/RestirReservoirLayout.js";
 export { RestirReservoirPass } from "./WebGPU/RestirReservoirPass.js";
+
+export {
+  buildTriangleBVH,
+  packTriangleBVH,
+  intersectRayTriangleBVH,
+  packBVHRays
+} from "./WebGPU/TriangleBVH.js";
+export { SoftwareBVHRayQueryPass } from "./WebGPU/SoftwareBVHRayQueryPass.js";

@@ -116,3 +116,11 @@ test("engine exposes the froxel volume pass factory only after WebGPU initializa
   assert.equal(engine.froxelVolumePasses.size, 0);
   await engine.dispose();
 });
+
+
+test("engine exposes the software BVH ray-query factory only after WebGPU initialization", async () => {
+  const engine = new Engine({ viewport: {} });
+  await assert.rejects(engine.createSoftwareBVHRayQueryPass(), /Initialize GGE/);
+  assert.equal(engine.softwareBVHRayQueryPasses.size, 0);
+  await engine.dispose();
+});

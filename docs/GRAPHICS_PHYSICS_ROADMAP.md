@@ -111,4 +111,6 @@ This branch introduces:
 - A layered `MeshPhysicalNodeMaterial` factory based on Three.js r187's existing BRDF. Optional `MeshSSSNodeMaterial` is explicitly marked as an experimental direct-translucency approximation, not a complete BSSRDF.
 - A single optional entry point at `src/graphics/PhysicalRendering.js`.
 
-These are validated foundations, not claims that ReSTIR lighting, froxel light injection/compositing, SSS path transport, POM or optical post-processing are already active in the main view.
+The software BVH now includes a CPU SAH builder/reference intersector, packed GPU node/triangle layouts, and a WGSL closest-hit traversal pass. `Engine.createSoftwareBVHRayQueryPass()` owns the pass lifetime. This is a per-mesh/local-space triangle query stage, not yet a TLAS scene traversal, material shading or full path tracer.
+
+These are validated foundations, not claims that ReSTIR DI/GI/PT lighting, light candidate generation, froxel light injection/compositing, SSS path transport, POM or optical post-processing are already active in the main view.

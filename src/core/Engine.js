@@ -50,6 +50,7 @@ export class Engine {
     this.ddgiUpdatePasses = new Set();
     this.restirReservoirPasses = new Set();
     this.froxelVolumePasses = new Set();
+    this.softwareBVHRayQueryPasses = new Set();
     this.resizeObserver = null;
     this.frameHandle = 0;
     this.lastFrameTime = 0;
@@ -224,6 +225,16 @@ export class Engine {
     return pass;
   }
 
+  async createSoftwareBVHRayQueryPass() {
+    if (!this.device) throw new Error("Initialize GGE before creating a software BVH ray-query pass.");
+    if (this.disposed) throw new Error("Cannot create a BVH ray-query pass on a disposed GGE Engine.");
+    const { SoftwareBVHRayQueryPass } = await import("../graphics/WebGPU/SoftwareBVHRayQueryPass.js");
+    if (this.disposed) throw new Error("Cannot create a BVH ray-query pass on a disposed GGE Engine.");
+    const pass = new SoftwareBVHRayQueryPass(this.device);
+    this.softwareBVHRayQueryPasses.add(pass);
+    return pass;
+  }
+
   setHDRExposure(exposure) {
     const validated = createHDRPipelineConfig({ ...this.hdrOptions, exposure });
     this.hdrOptions = validated;
@@ -321,6 +332,8 @@ export class Engine {
     this.restirReservoirPasses.clear();
     for (const volumePass of this.froxelVolumePasses) volumePass.dispose();
     this.froxelVolumePasses.clear();
+    for (const rayQueryPass of this.softwareBVHRayQueryPasses) rayQueryPass.dispose();
+    this.softwareBVHRayQueryPasses.clear();
     this.ddgiMaterialBridge?.dispose();
     this.renderGraph?.dispose();
     this.world.dispose();
