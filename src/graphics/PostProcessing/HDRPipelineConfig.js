@@ -22,7 +22,7 @@ export const DEFAULT_HDR_PIPELINE_CONFIG = Object.freeze({
     radius: 0.48,
     threshold: 1.05,
     smoothWidth: 0.08,
-    resolutionScale: 0.5
+    resolutionScale: 1
   }),
   optics: Object.freeze({
     camera: DEFAULT_CAMERA,
@@ -185,7 +185,7 @@ export function createHDRPipelineConfig(options = {}) {
     radius: finiteInRange(bloomSource.radius ?? 0.48, "Bloom radius", 0, 1),
     threshold: finiteInRange(bloomSource.threshold ?? 1.05, "Bloom threshold", 0, 64),
     smoothWidth: finiteInRange(bloomSource.smoothWidth ?? 0.08, "Bloom smoothWidth", 0.001, 8),
-    resolutionScale: finiteInRange(bloomSource.resolutionScale ?? 0.5, "Bloom resolutionScale", 0.125, 1)
+    resolutionScale: finiteInRange(bloomSource.resolutionScale ?? 1, "Bloom resolutionScale", 0.125, 1)
   });
   const optics = createOpticsConfig(options.optics ?? {});
   return Object.freeze({ exposure, target, bloom, optics });
