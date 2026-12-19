@@ -1,6 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { DataTexture, RGBAFormat, UnsignedByteType } from "three";
 import { createWebGLPhysicalMaterial } from "../src/graphics/WebGL/WebGLPhysicalMaterial.js";
+
+function texture() {
+  return new DataTexture(
+    new Uint8Array([128, 128, 128, 255]),
+    1, 1, RGBAFormat, UnsignedByteType
+  );
+}
 
 test("WebGL physical materials use the native Three.js GLSL PBR renderer path", () => {
   const material = createWebGLPhysicalMaterial({
@@ -35,19 +43,27 @@ test("WebGL physical materials use the native Three.js GLSL PBR renderer path", 
   material.dispose();
 });
 
-test("WebGL physical materials never silently ignore unimplemented parallax paths", () => {
-  assert.throws(
-    () => createWebGLPhysicalMaterial({
-      maps: { height: { isTexture: true } },
-      parallax: { heightScale: 0.04 }
-    }),
-    /parallax occlusion mapping/
-  );
+test("WebGL physical materials route POM through independent GLSL and preserve the shared-UV contract", () => {
+  const material = createWebGLPhysicalMaterial({
+    maps: {
+      height: texture(),
+      albedo: texture(),
+      normal: texture(),
+      roughness: texture(),
+      metalness: texture()
+    },
+    parallax: {}
+  });
+  assert.equal(material.userData.ggePhysicalMaterial.parallaxOcclusion, true);
+  assert.equal(material.userData.ggeParallaxOcclusion.backend, "webgl2");
+  assert.equal(material.userData.ggeParallaxOcclusion.sharedUVForMaps, true);
+  assert.equal(material.userData.ggeParallaxOcclusion.heightfieldSelfShadow, true);
+  material.dispose();
 });
 
 test("WebGL physical materials reject unknown texture-map semantics", () => {
   assert.throws(
-    () => createWebGLPhysicalMaterial({ maps: { microColor: { isTexture: true } } }),
+    () => createWebGLPhysicalMaterial({ maps: { unknown: texture() } }),
     /cannot be silently ignored/
   );
 });
