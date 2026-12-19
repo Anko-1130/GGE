@@ -273,6 +273,8 @@ export async function createWebGLShowcaseScene(renderer, skyBackgroundTexture = 
     thicknessMeters: 0.12
   };
   const snowColor = evaluateSnowACEScg(snowOptions).map(value => Math.max(0, Math.min(1, value)));
+  const snowGrainScattering =
+    (1 / (2 * snowOptions.grainRadiusMm * 0.001)) * (1 - snowOptions.asymmetry);
   const snowMaterial = createWebGLPhysicalMaterial({
     color: snowColor,
     roughness: 0.88,
@@ -286,8 +288,12 @@ export async function createWebGLShowcaseScene(renderer, skyBackgroundTexture = 
       scale: 5,
       attenuation: 0.08,
       sigmaA: [0.28, 0.09, 0.025],
-      sigmaS: [1, 0.93, 0.84],
-      anisotropy: 0.84,
+      sigmaS: [
+        snowGrainScattering,
+        snowGrainScattering * 0.93,
+        snowGrainScattering * 0.84
+      ],
+      anisotropy: snowOptions.asymmetry,
       thickness: snowOptions.thicknessMeters
     }
   });
@@ -302,14 +308,38 @@ export async function createWebGLShowcaseScene(renderer, skyBackgroundTexture = 
   snowField.receiveShadow = true;
   scene.add(snowField);
 
+  const snowCrystalOptions = {
+    grainRadiusMm: 0.08,
+    impurityPpm: 0.02,
+    asymmetry: 0.82,
+    thicknessMeters: 0.08
+  };
+  const snowCrystalColor = evaluateSnowACEScg(snowCrystalOptions)
+    .map(value => Math.max(0, Math.min(1, value)));
+  const snowCrystalScattering =
+    (1 / (2 * snowCrystalOptions.grainRadiusMm * 0.001)) *
+    (1 - snowCrystalOptions.asymmetry);
   const snowCrystal = new Mesh(
     createSnowCrystalGeometry({ radius: 0.82, thickness: 0.045, branchLength: 0.2 }),
     createWebGLPhysicalMaterial({
-      color: snowColor,
+      color: snowCrystalColor,
       roughness: 0.72,
       sheen: 0.12,
       sheenColor: [0.78, 0.88, 1],
-      sheenRoughness: 0.82
+      sheenRoughness: 0.82,
+      sss: {
+        color: [0.72, 0.86, 1],
+        scale: 5,
+        attenuation: 0.08,
+        sigmaA: [0.28, 0.09, 0.025],
+        sigmaS: [
+          snowCrystalScattering,
+          snowCrystalScattering * 0.93,
+          snowCrystalScattering * 0.84
+        ],
+        anisotropy: snowCrystalOptions.asymmetry,
+        thickness: snowCrystalOptions.thicknessMeters
+      }
     })
   );
   snowCrystal.name = "WebGL Sixfold Dendritic Snow Crystal";
@@ -353,7 +383,9 @@ export async function createWebGLShowcaseScene(renderer, skyBackgroundTexture = 
       clearcoat: 1,
       transmission: 0.96,
       thickness: iceShardThickness,
-      attenuationDistance: iceShardThickness,
+      attenuationColor: evaluateIceACEScg(iceShardThickness)
+        .map(value => Math.max(0, Math.min(1, value))),
+      attenuationDistance: Math.max(iceShardThickness, 0.01),
       dispersion: 0.055
     })
   );
