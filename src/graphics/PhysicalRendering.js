@@ -91,3 +91,14 @@ export {
   RESTIR_INVALID_PIXEL
 } from "./WebGPU/RestirCandidateLayout.js";
 export { FroxelPipeline } from "./Volumetrics/FroxelPipeline.js";
+
+export { PathTracingPass } from "./WebGPU/PathTracingPass.js";
+export { PathTracingPrimaryRayPass, PATH_TRACING_RAY_STRIDE_BYTES } from "./WebGPU/PathTracingPrimaryRayPass.js";
+export { PathTracingAccumulatePass } from "./WebGPU/PathTracingAccumulatePass.js";
+export { PathTracingPipeline } from "./WebGPU/PathTracingPipeline.js";
+export {
+  packPathTracingMaterials,
+  uploadPathTracingMaterials,
+  PATH_MATERIAL_STRIDE_BYTES
+} from "./WebGPU/PathTracingMaterialLayout.js";
+export { uploadSceneBVH } from "./WebGPU/SceneBVH.js";
