@@ -1,0 +1,33 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { packPathTracingMaterials, PATH_MATERIAL_STRIDE_BYTES } from "../src/graphics/WebGPU/PathTracingMaterialLayout.js";
+
+test("path tracing material records contain energy and random-walk BSSRDF parameters", () => {
+  const packed = packPathTracingMaterials([{
+    albedo: [0.8, 0.5, 0.3],
+    roughness: 0.24,
+    emission: [2, 1, 0.5],
+    metalness: 0.1,
+    sigmaA: [0.2, 0.4, 0.7],
+    ior: 1.38,
+    sigmaS: [3, 2, 1],
+    anisotropy: 0.25,
+    subsurface: true,
+    thickness: 2.5
+  }]);
+  assert.equal(packed.byteLength, PATH_MATERIAL_STRIDE_BYTES);
+  assert.ok(Math.abs(packed[3] - 0.24) < 1e-6);
+  assert.ok(Math.abs(packed[7] - 0.1) < 1e-6);
+  assert.ok(Math.abs(packed[11] - 1.38) < 1e-6);
+  assert.ok(Math.abs(packed[15] - 0.25) < 1e-6);
+  assert.equal(packed[16], 1);
+  assert.equal(packed[17], 2.5);
+});
+
+test("path tracing material records validate physical coefficients", () => {
+  assert.throws(() => packPathTracingMaterials([]), /at least one/);
+  assert.throws(() => packPathTracingMaterials([{ roughness: 0 }]), /roughness/);
+  assert.throws(() => packPathTracingMaterials([{ ior: 1 }]), /IOR/);
+  assert.throws(() => packPathTracingMaterials([{ sigmaA: [-1, 0, 0] }]), /finite float32/);
+  assert.throws(() => packPathTracingMaterials([{ anisotropy: 1 }]), /anisotropy/);
+});
