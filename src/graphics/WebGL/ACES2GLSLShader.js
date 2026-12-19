@@ -1,4 +1,4 @@
-import { generateACES2TargetParameters } from "./ACES2Parameters.js";
+import { generateACES2TargetParameters } from "../Color/ACES2Parameters.js";
 
 export const SRGB_TO_AP1 = Object.freeze([
   0.6130974024, 0.3395231462, 0.0473794514,
