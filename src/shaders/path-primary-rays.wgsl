@@ -44,7 +44,8 @@ fn main(@builtin(global_invocation_id) invocation: vec3<u32>) {
   let uv = (vec2<f32>(f32(x), f32(y)) + jitter) /
     vec2<f32>(f32(parameters.width), f32(parameters.height));
   let ndc = vec2<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
-  let homogeneousView = parameters.inverseProjection * vec4<f32>(ndc, 1.0, 1.0);
+  let clipDepth = select(0.0, 1.0, parameters.perspective != 0u);
+  let homogeneousView = parameters.inverseProjection * vec4<f32>(ndc, clipDepth, 1.0);
   let viewPosition = homogeneousView.xyz / max(abs(homogeneousView.w), 1e-8) *
     sign(homogeneousView.w);
 
