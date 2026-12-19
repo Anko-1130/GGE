@@ -176,3 +176,84 @@ export function packFroxelSourceRecords(records, expectedCount = records?.length
   });
   return packed;
 }
+
+
+export function packFroxelMediumRecords(records, expectedCount = records?.length) {
+  if (!Array.isArray(records) || !Number.isSafeInteger(expectedCount) ||
+      expectedCount < 1 || records.length !== expectedCount) {
+    throw new RangeError("Froxel medium record count must match the positive cell count.");
+  }
+  const packed = new Float32Array(records.length * 8);
+  records.forEach((record, index) => {
+    if (!record || !Array.isArray(record.worldPosition) || record.worldPosition.length !== 3 ||
+        record.worldPosition.some((value) => !Number.isFinite(value)) ||
+        !Array.isArray(record.scatteringCoefficient) || record.scatteringCoefficient.length !== 3 ||
+        record.scatteringCoefficient.some((value) => !Number.isFinite(value) || value < 0)) {
+      throw new TypeError("Froxel medium records require finite position and non-negative RGB scattering.");
+    }
+    if (!Number.isFinite(record.extinctionCoefficient) || record.extinctionCoefficient < 0) {
+      throw new RangeError("Froxel extinction coefficient must be finite and non-negative.");
+    }
+    const anisotropy = record.anisotropy ?? 0;
+    if (!Number.isFinite(anisotropy) || anisotropy <= -0.95 || anisotropy >= 0.95) {
+      throw new RangeError("Froxel anisotropy must be in (-0.95, 0.95).");
+    }
+    const offset = index * 8;
+    packed.set(record.worldPosition, offset);
+    packed[offset + 3] = record.extinctionCoefficient;
+    packed.set(record.scatteringCoefficient, offset + 4);
+    packed[offset + 7] = anisotropy;
+  });
+  return packed;
+}
+
+export function packFroxelLightRecords(lights) {
+  if (!Array.isArray(lights)) throw new TypeError("Froxel lights must be an array.");
+  const packed = new Float32Array(Math.max(1, lights.length) * 16);
+  const typeCodes = { directional: 0, point: 1, spot: 2 };
+  lights.forEach((light, index) => {
+    if (!light || !Object.hasOwn(typeCodes, light.type)) {
+      throw new RangeError("Froxel light type must be directional, point or spot.");
+    }
+    const position = light.position ?? [0, 0, 0];
+    if (light.type !== "directional" && !Array.isArray(light.position)) {
+      throw new TypeError("Froxel point and spot lights require a position.");
+    }
+    const direction = light.direction ?? (light.type === "point" ? [0, -1, 0] : null);
+    const radiance = light.radiance;
+    for (const [value, label, nonNegative] of [
+      [position, "position", false],
+      [direction, "direction", false],
+      [radiance, "radiance", true]
+    ]) {
+      if (!Array.isArray(value) || value.length !== 3 ||
+          value.some((component) => !Number.isFinite(component) || (nonNegative && component < 0))) {
+        throw new TypeError("Froxel light " + label + " must be a finite vec3.");
+      }
+    }
+    if (Math.hypot(...direction) <= 1e-8) throw new RangeError("Froxel light direction cannot be zero.");
+    const range = light.range ?? 100;
+    const minimumDistance = light.minimumDistance ?? 0.05;
+    const innerCos = light.innerConeCos ?? 0.9;
+    const outerCos = light.outerConeCos ?? 0.8;
+    if (!Number.isFinite(range) || range <= 0 ||
+        !Number.isFinite(minimumDistance) || minimumDistance <= 0) {
+      throw new RangeError("Froxel local-light range and minimumDistance must be positive.");
+    }
+    if (![innerCos, outerCos].every(Number.isFinite) ||
+        innerCos < -1 || innerCos > 1 || outerCos < -1 || outerCos > 1 || outerCos > innerCos) {
+      throw new RangeError("Froxel spotlight cosine limits require -1 <= outer <= inner <= 1.");
+    }
+    const length = Math.hypot(...direction);
+    const offset = index * 16;
+    packed.set(position, offset);
+    packed[offset + 3] = typeCodes[light.type];
+    packed.set(direction.map((value) => value / length), offset + 4);
+    packed[offset + 7] = range;
+    packed.set(radiance, offset + 8);
+    packed[offset + 11] = innerCos;
+    packed[offset + 12] = outerCos;
+    packed[offset + 13] = minimumDistance;
+  });
+  return packed;
+}

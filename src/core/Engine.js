@@ -54,6 +54,7 @@ export class Engine {
     this.sdfRayMarchPasses = new Set();
     this.physicalDepthOfFieldPasses = new Set();
     this.airyDiffractionPasses = new Set();
+    this.froxelLightingInjectionPasses = new Set();
     this.resizeObserver = null;
     this.frameHandle = 0;
     this.lastFrameTime = 0;
@@ -268,6 +269,16 @@ export class Engine {
     return pass;
   }
 
+  async createFroxelLightingInjectionPass(grid) {
+    if (!this.device) throw new Error("Initialize GGE before creating a froxel lighting-injection pass.");
+    if (this.disposed) throw new Error("Cannot create a froxel lighting-injection pass on a disposed GGE Engine.");
+    const { FroxelLightingInjectionPass } = await import("../graphics/Volumetrics/FroxelLightingInjectionPass.js");
+    if (this.disposed) throw new Error("Cannot create a froxel lighting-injection pass on a disposed GGE Engine.");
+    const pass = new FroxelLightingInjectionPass(this.device, grid);
+    this.froxelLightingInjectionPasses.add(pass);
+    return pass;
+  }
+
   setHDRExposure(exposure) {
     const validated = createHDRPipelineConfig({ ...this.hdrOptions, exposure });
     this.hdrOptions = validated;
@@ -373,6 +384,8 @@ export class Engine {
     this.physicalDepthOfFieldPasses.clear();
     for (const diffractionPass of this.airyDiffractionPasses) diffractionPass.dispose();
     this.airyDiffractionPasses.clear();
+    for (const injectionPass of this.froxelLightingInjectionPasses) injectionPass.dispose();
+    this.froxelLightingInjectionPasses.clear();
     this.ddgiMaterialBridge?.dispose();
     this.renderGraph?.dispose();
     this.world.dispose();

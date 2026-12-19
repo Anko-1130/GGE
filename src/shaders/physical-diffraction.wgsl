@@ -1,6 +1,6 @@
 struct AiryKernelRecord {
-  offsetX: i32,
-  offsetY: i32,
+  offsetX: f32,
+  offsetY: f32,
   redWeight: f32,
   greenWeight: f32,
   blueWeight: f32,
@@ -36,7 +36,7 @@ fn main(@builtin(global_invocation_id) invocation: vec3<u32>) {
 
   for (var index = 0u; index < parameters.kernelCount; index += 1u) {
     let record = kernel[index];
-    let coordinate = center + vec2<i32>(record.offsetX, record.offsetY);
+    let coordinate = center + vec2<i32>(round(record.offsetX), round(record.offsetY));
     if (coordinate.x < 0 || coordinate.y < 0 ||
         coordinate.x >= i32(parameters.width) ||
         coordinate.y >= i32(parameters.height)) {

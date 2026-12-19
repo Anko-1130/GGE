@@ -19,6 +19,7 @@ import bvhRayQuery from "../../shaders/bvh-ray-query.wgsl?raw";
 import sdfRayMarch from "../../shaders/sdf-ray-march.wgsl?raw";
 import physicalDepthOfField from "../../shaders/physical-depth-of-field.wgsl?raw";
 import physicalDiffraction from "../../shaders/physical-diffraction.wgsl?raw";
+import froxelLightInjection from "../../shaders/froxel-light-injection.wgsl?raw";
 
 const SHADER_SOURCES = Object.freeze([
   ["visibility-cull", visibilityCull],
@@ -41,7 +42,8 @@ const SHADER_SOURCES = Object.freeze([
   ["bvh-ray-query", bvhRayQuery],
   ["sdf-ray-march", sdfRayMarch],
   ["physical-depth-of-field", physicalDepthOfField],
-  ["physical-diffraction", physicalDiffraction]
+  ["physical-diffraction", physicalDiffraction],
+  ["froxel-light-injection", froxelLightInjection]
 ]);
 
 const PIPELINE_ENTRY_POINTS = Object.freeze([
@@ -62,7 +64,8 @@ const PIPELINE_ENTRY_POINTS = Object.freeze([
   ["bvh-ray-query", "main"],
   ["sdf-ray-march", "main"],
   ["physical-depth-of-field", "main"],
-  ["physical-diffraction", "main"]
+  ["physical-diffraction", "main"],
+  ["froxel-light-injection", "main"]
 ]);
 
 export class ShaderValidationPlugin {

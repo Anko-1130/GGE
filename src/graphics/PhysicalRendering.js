@@ -58,3 +58,9 @@ export {
   createChromaticAiryPSFKernel
 } from "./Optics/PhysicalCameraModel.js";
 export { AiryDiffractionPass } from "./Optics/AiryDiffractionPass.js";
+
+export {
+  packFroxelMediumRecords,
+  packFroxelLightRecords
+} from "./Volumetrics/FroxelMath.js";
+export { FroxelLightingInjectionPass } from "./Volumetrics/FroxelLightingInjectionPass.js";

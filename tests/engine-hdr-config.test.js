@@ -155,3 +155,11 @@ test("engine exposes the Airy diffraction pass factory only after WebGPU initial
   assert.equal(engine.airyDiffractionPasses.size, 0);
   await engine.dispose();
 });
+
+
+test("engine exposes the froxel light-injection factory only after WebGPU initialization", async () => {
+  const engine = new Engine({ viewport: {} });
+  await assert.rejects(engine.createFroxelLightingInjectionPass({}), /Initialize GGE/);
+  assert.equal(engine.froxelLightingInjectionPasses.size, 0);
+  await engine.dispose();
+});

@@ -13,7 +13,9 @@ import {
   beerLambertTransmittance,
   integrateHomogeneousMediumSegment,
   compositeMediumSegment,
-  packFroxelSourceRecords
+  packFroxelSourceRecords,
+  packFroxelMediumRecords,
+  packFroxelLightRecords
 } from "../src/graphics/Volumetrics/FroxelMath.js";
 import {
   createPhysicalCameraModel,
@@ -233,4 +235,47 @@ test("Airy PSF rejects invalid camera and kernel parameters", () => {
   assert.throws(() => createChromaticAiryPSFKernel(camera, { wavelengthsNm: [650, 550] }), /RGB/);
   assert.throws(() => createChromaticAiryPSFKernel(camera, { extentInAiryRadii: 0.5 }), /extent/);
   assert.throws(() => createChromaticAiryPSFKernel(camera, { maxRadiusPixels: 64 }), /maximum radius/);
+});
+
+
+test("froxel medium records pack scattering, extinction and anisotropy", () => {
+  const packed = packFroxelMediumRecords([
+    {
+      worldPosition: [1, 2, 3],
+      extinctionCoefficient: 0.4,
+      scatteringCoefficient: [0.1, 0.2, 0.3],
+      anisotropy: 0.65
+    }
+  ]);
+  assert.equal(packed.byteLength, 32);
+  assert.deepEqual([...packed], [1, 2, 3, 0.4, 0.1, 0.2, 0.3, 0.65].map(Math.fround));
+  assert.throws(() => packFroxelMediumRecords([{
+    worldPosition: [0, 0, 0],
+    extinctionCoefficient: -1,
+    scatteringCoefficient: [1, 1, 1]
+  }]), /extinction/);
+});
+
+test("froxel directional, point and spot light layouts use 64-byte records", () => {
+  const packed = packFroxelLightRecords([
+    { type: "directional", direction: [0, -1, 0], radiance: [2, 1, 0.5] },
+    { type: "point", position: [1, 2, 3], range: 20, radiance: [5, 4, 3] },
+    {
+      type: "spot",
+      position: [0, 4, 0],
+      direction: [0, -1, 0],
+      range: 30,
+      radiance: [10, 8, 6],
+      innerConeCos: 0.95,
+      outerConeCos: 0.8
+    }
+  ]);
+  assert.equal(packed.byteLength, 3 * 64);
+  assert.equal(packed[3], 0);
+  assert.equal(packed[19], 1);
+  assert.equal(packed[35], 2);
+  assert.deepEqual([...packed.slice(4, 7)], [0, -1, 0]);
+  assert.throws(() => packFroxelLightRecords([{ type: "area", direction: [0, 0, 1], radiance: [1, 1, 1] }]), /directional, point or spot/);
+  assert.throws(() => packFroxelLightRecords([{ type: "point", direction: [0, 0, 1], radiance: [1, 1, 1] }]), /require a position/);
+  assert.throws(() => packFroxelLightRecords([{ type: "spot", position: [0, 0, 0], direction: [0, 0, 1], radiance: [1, 1, 1], innerConeCos: 0.5, outerConeCos: 0.8 }]), /outer <= inner/);
 });
