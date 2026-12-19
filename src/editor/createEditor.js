@@ -86,7 +86,7 @@ export function createEditor(root) {
       const children=o.children.filter(isPickable);
       const expanded=!!query||expandedNodes.has(o.uuid);
       const arrow=children.length?'<button class="tree-expander" data-expand="'+o.uuid+'" aria-expanded="'+expanded+'" aria-label="'+(expanded?"Collapse":"Expand")+' '+esc(label(o))+'">'+icon(expanded?"chevronDown":"chevronRight")+"</button>":'<span class="tree-expander-spacer"></span>';
-      const row='<div class="tree-entry" style="--depth:'+depth+'">'+arrow+'<button class="tree-row '+(o===selected?"selected":"")+"\" data-uuid="'+o.uuid+'">'+icon(o.isMesh?"cube":o.isGroup?"folder":o.isLight?"light":o.isCamera?"camera":"object","tree-icon")+'<span class="tree-name">'+esc(label(o))+'</span><small>'+esc(o.type)+'</small></button></div>';
+      const row='<div class="tree-entry" style="--depth:'+depth+'">'+arrow+'<button class="tree-row '+(o===selected?"selected":"")+'" data-uuid="'+o.uuid+'">'+icon(o.isMesh?"cube":o.isGroup?"folder":o.isLight?"light":o.isCamera?"camera":"object","tree-icon")+'<span class="tree-name">'+esc(label(o))+'</span><small>'+esc(o.type)+'</small></button></div>';
       return '<div class="tree-node">'+row+(children.length&&expanded?'<div class="tree-children">'+render(o,depth+1)+'</div>':"")+'</div>';
     }).join("");
     const rows=render(scene);
@@ -105,13 +105,37 @@ export function createEditor(root) {
   function duplicate(){if(!selected?.parent)return;const copy=selected.clone(true);copy.name=label(selected)+" Copy";copy.position.x+=.35;selected.parent.add(copy);select(copy);notify("Object duplicated");}
   function removeSelected(){if(!selected?.parent)return;const o=selected;select(null);o.parent.remove(o);notify("Object removed");}
   function saveProject(){if(!scene){notify("A scene is not available until WebGPU is ready.");return;}const helper=gizmo?.getHelper();if(helper)scene.remove(helper);const serialized=scene.toJSON();if(helper)scene.add(helper);const data=JSON.stringify({format:"GGE_PROJECT",version:1,name:$("#project-name").textContent,scene:serialized});const url=URL.createObjectURL(new Blob([data],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="untitled.gge";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notify("Project saved");}
-  async function loadProject(file){try{const data=JSON.parse(await file.text());if(data.format!=="GGE_PROJECT"||!data.scene)throw Error("Invalid GGE project file");const parsed=new ObjectLoader().parse(data.scene);if(!scene)pendingProject=parsed;else{scene.children.filter(o=>!o.isLight&&!o.isCamera&&o!==gizmo?.getHelper()).slice().forEach(o=>scene.remove(o));parsed.children.filter(o=>!o.isLight&&!o.isCamera).forEach(o=>scene.add(o));}$("#project-name").textContent=(data.name||file.name).replace(/\\.gge$/i,"");select(null);drawTree();notify("Project opened");}catch(error){notify("Could not open project: "+error.message);}}
+  async function loadProject(file){
+    try{
+      const data=JSON.parse(await file.text());
+      if(data.format!=="GGE_PROJECT"||!data.scene)throw Error("Invalid GGE project file");
+      const parsed=new ObjectLoader().parse(data.scene);
+      if(!scene)pendingProject=parsed;
+      else{
+        scene.children.filter(o=>!o.isLight&&!o.isCamera&&o!==gizmo?.getHelper()).slice().forEach(o=>scene.remove(o));
+        parsed.children.filter(o=>!o.isLight&&!o.isCamera).forEach(o=>scene.add(o));
+      }
+      $("#project-name").textContent=(data.name||file.name).replace(/\.gge$/i,"");
+      select(null);drawTree();notify("Project opened");
+    }catch(error){notify("Could not open project: "+error.message);}
+  }
   async function importFiles(files){
     for(const file of files){
       const ext=file.name.split(".").pop().toLowerCase(),url=URL.createObjectURL(file),model=["glb","gltf"].includes(ext);
-      const item={name:file.name,type:model?"MODEL":"TEXTURE",url,status:"READY",object:null,texture:null};assets.push(item);
-      if(model){try{const gltf=await new GLTFLoader().loadAsync(url);const object=gltf.scene||gltf.scenes[0];object.name=file.name.replace(/\\.[^.]+$/,"");if(scene)scene.add(object);item.object=object;}catch(error){item.status="FAILED";item.error=error.message;logConsole("Could not import "+file.name+": "+error.message,"error");}}
-      else{try{item.texture=await new TextureLoader().loadAsync(url);}catch(error){item.status="FAILED";item.error=error.message;logConsole("Could not load "+file.name+": "+error.message,"error");}}
+      const item={name:file.name,type:model?"MODEL":"TEXTURE",url,status:"READY",object:null,texture:null};
+      assets.push(item);
+      if(model){
+        try{
+          const gltf=await new GLTFLoader().loadAsync(url);
+          const object=gltf.scene||gltf.scenes[0];
+          object.name=file.name.replace(/\.[^.]+$/,"");
+          if(scene)scene.add(object);
+          item.object=object;
+        }catch(error){item.status="FAILED";item.error=error.message;logConsole("Could not import "+file.name+": "+error.message,"error");}
+      }else{
+        try{item.texture=await new TextureLoader().loadAsync(url);}
+        catch(error){item.status="FAILED";item.error=error.message;logConsole("Could not load "+file.name+": "+error.message,"error");}
+      }
     }
     drawAssets();drawTree();
   }
