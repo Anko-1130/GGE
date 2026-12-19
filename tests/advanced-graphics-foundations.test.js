@@ -15,7 +15,11 @@ import {
   compositeMediumSegment,
   packFroxelSourceRecords
 } from "../src/graphics/Volumetrics/FroxelMath.js";
-import { createPhysicalCameraModel } from "../src/graphics/Optics/PhysicalCameraModel.js";
+import {
+  createPhysicalCameraModel,
+  evaluateAiryPSF,
+  createChromaticAiryPSFKernel
+} from "../src/graphics/Optics/PhysicalCameraModel.js";
 import {
   RESTIR_CANDIDATE_STRIDE_BYTES,
   RESTIR_PIXEL_RANGE_STRIDE_BYTES,
@@ -176,4 +180,57 @@ test("froxel source records pack one scene-linear in-scattering and extinction v
     { sourceRadiance: [1, 2, 3], extinctionCoefficient: -0.1 }
   ]), /extinction/);
   assert.throws(() => packFroxelSourceRecords([], 1), /count/);
+});
+
+
+test("Airy diffraction PSF has a unit central peak and a first zero at the theoretical radius", () => {
+  const camera = createPhysicalCameraModel({
+    focalLengthMm: 50,
+    focusDistanceMeters: 5,
+    fNumber: 2.8,
+    sensorHeightMm: 24,
+    imageHeightPixels: 1080
+  });
+  const airyRadius = camera.airyDiskDiameterPixels(550) * 0.5;
+  assert.equal(evaluateAiryPSF(0, airyRadius), 1);
+  assert.ok(evaluateAiryPSF(airyRadius, airyRadius) < 1e-8);
+  assert.ok(evaluateAiryPSF(airyRadius * 1.5, airyRadius) >= 0);
+  assert.ok(camera.airyDiskDiameterPixels(650) > camera.airyDiskDiameterPixels(450));
+});
+
+test("chromatic Airy PSF kernel is normalized independently for RGB wavelengths", () => {
+  const camera = createPhysicalCameraModel({
+    focalLengthMm: 85,
+    focusDistanceMeters: 3,
+    fNumber: 1.4,
+    sensorHeightMm: 24,
+    imageHeightPixels: 2160
+  });
+  const kernel = createChromaticAiryPSFKernel(camera, {
+    wavelengthsNm: [650, 550, 450],
+    extentInAiryRadii: 4,
+    maxRadiusPixels: 16
+  });
+  assert.equal(kernel.strideBytes, 24);
+  assert.equal(kernel.records.byteLength, kernel.sampleCount * 24);
+  assert.equal(kernel.sampleCount, (kernel.radiusPixels * 2 + 1) ** 2);
+  const sums = [0, 0, 0];
+  for (let i = 0; i < kernel.sampleCount; i += 1) {
+    const offset = i * 6;
+    sums[0] += kernel.records[offset + 2];
+    sums[1] += kernel.records[offset + 3];
+    sums[2] += kernel.records[offset + 4];
+  }
+  for (const sum of sums) assert.ok(Math.abs(sum - 1) < 1e-6);
+  assert.ok(kernel.airyRadiiPixels[0] > kernel.airyRadiiPixels[2]);
+  assert.equal(kernel.truncated, false);
+});
+
+test("Airy PSF rejects invalid camera and kernel parameters", () => {
+  assert.throws(() => evaluateAiryPSF(-1, 1), /radius/);
+  assert.throws(() => evaluateAiryPSF(1, 0), /Airy radius/);
+  const camera = createPhysicalCameraModel();
+  assert.throws(() => createChromaticAiryPSFKernel(camera, { wavelengthsNm: [650, 550] }), /RGB/);
+  assert.throws(() => createChromaticAiryPSFKernel(camera, { extentInAiryRadii: 0.5 }), /extent/);
+  assert.throws(() => createChromaticAiryPSFKernel(camera, { maxRadiusPixels: 64 }), /maximum radius/);
 });

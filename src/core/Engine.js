@@ -53,6 +53,7 @@ export class Engine {
     this.softwareBVHRayQueryPasses = new Set();
     this.sdfRayMarchPasses = new Set();
     this.physicalDepthOfFieldPasses = new Set();
+    this.airyDiffractionPasses = new Set();
     this.resizeObserver = null;
     this.frameHandle = 0;
     this.lastFrameTime = 0;
@@ -257,6 +258,16 @@ export class Engine {
     return pass;
   }
 
+  async createAiryDiffractionPass(options = {}) {
+    if (!this.device) throw new Error("Initialize GGE before creating an Airy diffraction pass.");
+    if (this.disposed) throw new Error("Cannot create an Airy diffraction pass on a disposed GGE Engine.");
+    const { AiryDiffractionPass } = await import("../graphics/Optics/AiryDiffractionPass.js");
+    if (this.disposed) throw new Error("Cannot create an Airy diffraction pass on a disposed GGE Engine.");
+    const pass = new AiryDiffractionPass(this.device, options);
+    this.airyDiffractionPasses.add(pass);
+    return pass;
+  }
+
   setHDRExposure(exposure) {
     const validated = createHDRPipelineConfig({ ...this.hdrOptions, exposure });
     this.hdrOptions = validated;
@@ -360,6 +371,8 @@ export class Engine {
     this.sdfRayMarchPasses.clear();
     for (const opticsPass of this.physicalDepthOfFieldPasses) opticsPass.dispose();
     this.physicalDepthOfFieldPasses.clear();
+    for (const diffractionPass of this.airyDiffractionPasses) diffractionPass.dispose();
+    this.airyDiffractionPasses.clear();
     this.ddgiMaterialBridge?.dispose();
     this.renderGraph?.dispose();
     this.world.dispose();

@@ -143,3 +143,15 @@ test("engine exposes the physical depth-of-field factory only after WebGPU initi
   assert.equal(engine.physicalDepthOfFieldPasses.size, 0);
   await engine.dispose();
 });
+
+
+test("engine exposes the Airy diffraction pass factory only after WebGPU initialization", async () => {
+  const engine = new Engine({ viewport: {} });
+  await assert.rejects(engine.createAiryDiffractionPass({
+    width: 640,
+    height: 360,
+    kernel: {}
+  }), /Initialize GGE/);
+  assert.equal(engine.airyDiffractionPasses.size, 0);
+  await engine.dispose();
+});
