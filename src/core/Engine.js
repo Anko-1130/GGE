@@ -61,6 +61,7 @@ export class Engine {
     this.indirectLightingBinding = null;
     this.sceneBVHUploads = new Set();
     this.pathTracingMaterialUploads = new Set();
+    this.pathTracingTextureUploads = new Set();
     this.softwareBVHRayQueryPasses = new Set();
     this.sceneBVHRayQueryPasses = new Set();
     this.sdfRayMarchPasses = new Set();
@@ -319,6 +320,15 @@ export class Engine {
     if (!this.indirectLightingBinding) return;
     this.indirectLightingBinding = null;
     if (this.renderer) this.#rebuildHDRPipeline();
+  }
+
+  async uploadPathTracingTextureArray(options = {}) {
+    if (!this.device) throw new Error("Initialize GGE before uploading path tracing texture arrays.");
+    if (this.disposed) throw new Error("Cannot upload path tracing textures on a disposed GGE Engine.");
+    const { uploadPathTracingTextureArray } = await import("../graphics/WebGPU/PathTracingMaterialLayout.js");
+    const uploaded = uploadPathTracingTextureArray(this.device, options);
+    this.pathTracingTextureUploads.add(uploaded);
+    return uploaded;
   }
 
   async createPathTracingPipeline(options = {}) {
@@ -605,6 +615,8 @@ export class Engine {
     this.sceneBVHUploads.clear();
     for (const uploaded of this.pathTracingMaterialUploads) uploaded.dispose();
     this.pathTracingMaterialUploads.clear();
+    for (const uploaded of this.pathTracingTextureUploads) uploaded.dispose();
+    this.pathTracingTextureUploads.clear();
     for (const rayQueryPass of this.softwareBVHRayQueryPasses) rayQueryPass.dispose();
     this.softwareBVHRayQueryPasses.clear();
     for (const rayQueryPass of this.sceneBVHRayQueryPasses) rayQueryPass.dispose();
