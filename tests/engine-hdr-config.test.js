@@ -203,3 +203,12 @@ test("engine merges nested physical optical options without losing existing came
   assert.deepEqual(updated.optics.airy.wavelengthsNm, [620, 530, 460]);
   engine.ddgiMaterialBridge.dispose();
 });
+
+test("engine exposes path tracing factories and rejects use before WebGPU initialization", async () => {
+  const engine = new Engine({ viewport: {} });
+  await assert.rejects(engine.createPathTracingPipeline(), /Initialize GGE/);
+  await assert.rejects(engine.uploadSceneBVH({}), /Initialize GGE/);
+  await assert.rejects(engine.uploadPathTracingMaterials([]), /Initialize GGE/);
+  assert.equal(engine.pathTracingPipelines.size, 0);
+  await engine.dispose();
+});
