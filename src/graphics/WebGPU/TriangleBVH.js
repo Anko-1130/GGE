@@ -374,7 +374,9 @@ export function packTriangleBVH(bvh) {
       attributeFloats.set(triangle.uvs[1], offset + 11);
       attributeFloats.set(triangle.uvs[2], offset + 13);
     }
-    attributeWords[offset + 15] = triangle.materialId ?? 0;
+    attributeWords[offset + 15] =
+      (triangle.normals ? 1 : 0) |
+      (triangle.uvs ? 2 : 0);
   });
 
   return Object.freeze({
