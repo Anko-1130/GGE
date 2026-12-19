@@ -117,6 +117,7 @@ export class PathTracingPipeline {
     height,
     sceneBVH,
     materialBuffer,
+    materialTextureArray = null,
     materialCount,
     lightBuffer,
     lightCount = 0,
@@ -138,7 +139,7 @@ export class PathTracingPipeline {
       rayBuffer: current.rayBuffer
     });
     await this.pathPass.dispatch({
-      sceneBVH, materialBuffer, materialCount, lightBuffer, lightCount,
+      sceneBVH, materialBuffer, materialTextureArray, materialCount, lightBuffer, lightCount,
       rayBuffer: current.rayBuffer,
       radianceBuffer: current.sampleRadianceBuffer,
       rayCount, frameIndex, environmentRadiance
