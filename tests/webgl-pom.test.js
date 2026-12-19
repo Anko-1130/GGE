@@ -113,9 +113,7 @@ test("WebGL POM injects shifted UVs for all configured material maps and per-lig
   assert.match(source, /ggePOMSelfVisibility/);
   assert.match(source, /directLight\.color \*= ggePOMSelfVisibility/);
   assert.match(source, /rectAreaLight\.color \*= ggePOMSelfVisibility/);
-  assert.equal(shader.uniforms.ggeHeightMap.value, material.userData.ggeParallaxOcclusion
-    ? material.map === null ? shader.uniforms.ggeHeightMap.value : shader.uniforms.ggeHeightMap.value
-    : null);
+  assert.equal(shader.uniforms.ggeHeightMap.value.isTexture, true);
   assert.equal(shader.uniforms.ggePOMMaxLayers.value, 48);
   assert.equal(shader.uniforms.ggePOMMinLayers.value, 12);
   assert.equal(shader.uniforms.ggePOMShadowLayers.value, 24);
@@ -183,7 +181,7 @@ test("WebGL POM rejects unsupported or incomplete material map configurations", 
       maps: { height: texture(), albedo: texture() },
       parallax: { maxLayers: 80 }
     }),
-    /maxLayers/
+    /layer range/
   );
   assert.throws(
     () => createWebGLPhysicalMaterial({
