@@ -12,10 +12,11 @@ export function calculateMoonDirection(sunDirection, moonPhase = 0.5) {
   if (!Number.isFinite(moonPhase) || moonPhase < 0 || moonPhase > 1) {
     throw new RangeError("Moon phase must be in [0, 1].");
   }
-  let tangent = [-sun[2], 0, sun[0]];
+  // Match the WGSL sky's east-up-north basis: cross(sun, north).
+  let tangent = [sun[1], -sun[0], 0];
   let length = Math.hypot(...tangent);
   if (length <= 1e-8) {
-    tangent = [1, 0, 0];
+    tangent = [0, sun[2], -sun[1]];
     length = 1;
   }
   tangent = tangent.map(value => value / length);
