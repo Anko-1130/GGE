@@ -99,7 +99,7 @@ export class Engine {
     this.capabilities = gpu.capabilities;
     this.resources.attachDevice(this.device);
     this.renderer.domElement.className = "viewport__canvas";
-    this.renderer.domElement.setAttribute("aria-label", "Aether Engine WebGPU canvas");
+    this.renderer.domElement.setAttribute("aria-label", "Graphics Game Engine scene viewport");
     this.viewport.append(this.renderer.domElement);
 
     this.renderGraph = new RenderGraph({ label: "GGE Main Frame" });
