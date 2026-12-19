@@ -240,7 +240,6 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 .bottom-dock:has(.project-panel.collapsed) { grid-template-columns: 38px 6px minmax(260px,1fr) 6px minmax(210px,var(--console-width)); }
 .bottom-dock:has(.asset-panel.collapsed) { grid-template-columns: minmax(160px,var(--project-width)) 6px 38px 6px minmax(210px,var(--console-width)); }
 .bottom-dock:has(.console-panel.collapsed) { grid-template-columns: minmax(160px,var(--project-width)) 6px minmax(260px,1fr) 6px 38px; }
-.bottom-dock:has(.project-panel.collapsed) { grid-template-columns: 38px 6px minmax(260px,1fr) 6px minmax(210px,var(--console-width)); }
 .asset-panel.collapsed [data-action="import"], .console-panel.collapsed [data-action="clear-console"] { display: none; }
 .panel-heading {
   display: flex;
