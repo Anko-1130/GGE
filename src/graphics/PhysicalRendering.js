@@ -81,3 +81,12 @@ export {
   RESTIR_SURFACE_STRIDE_BYTES,
   RESTIR_LIGHT_STRIDE_BYTES
 } from "./WebGPU/RestirCandidateLayout.js";
+export { RestirDIPipeline } from "./WebGPU/RestirDIPipeline.js";
+export { RestirShadowRayPass } from "./WebGPU/RestirShadowRayPass.js";
+export { RestirDirectResolvePass } from "./WebGPU/RestirDirectResolvePass.js";
+export { RestirDenoisePass } from "./WebGPU/RestirDenoisePass.js";
+export {
+  packRestirReprojectionMap,
+  packRestirSpatialNeighbors,
+  RESTIR_INVALID_PIXEL
+} from "./WebGPU/RestirCandidateLayout.js";
