@@ -152,7 +152,7 @@ vec3 jmhToRgb(vec3 jmh, mat3 aabToCone, mat3 camToRgb, vec4 scalars) {
 }
 
 float achromaticJToY(float J, vec4 scalars) {
-  float A = pow(abs(J) * 0.01, 1.0 / scalars.z);
+  float A = pow(abs(J) * 0.01, scalars.z);
   float Ra = scalars.w * A;
   float compressed = CAM_NL_OFFSET * min(Ra, 0.99) / max(1.0 - min(Ra, 0.99), 1e-6);
   return pow(max(compressed, 0.0), 1.0 / 0.42) / max(scalars.x, 1e-8);
