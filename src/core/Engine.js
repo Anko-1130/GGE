@@ -51,6 +51,7 @@ export class Engine {
     this.restirReservoirPasses = new Set();
     this.froxelVolumePasses = new Set();
     this.softwareBVHRayQueryPasses = new Set();
+    this.sceneBVHRayQueryPasses = new Set();
     this.sdfRayMarchPasses = new Set();
     this.physicalDepthOfFieldPasses = new Set();
     this.airyDiffractionPasses = new Set();
@@ -247,6 +248,16 @@ export class Engine {
     return pass;
   }
 
+  async createSceneBVHRayQueryPass() {
+    if (!this.device) throw new Error("Initialize GGE before creating a scene BVH ray-query pass.");
+    if (this.disposed) throw new Error("Cannot create a scene BVH ray-query pass on a disposed GGE Engine.");
+    const { SceneBVHRayQueryPass } = await import("../graphics/WebGPU/SceneBVHRayQueryPass.js");
+    if (this.disposed) throw new Error("Cannot create a scene BVH ray-query pass on a disposed GGE Engine.");
+    const pass = new SceneBVHRayQueryPass(this.device);
+    this.sceneBVHRayQueryPasses.add(pass);
+    return pass;
+  }
+
   async createSDFRayMarchPass() {
     if (!this.device) throw new Error("Initialize GGE before creating an SDF ray-march pass.");
     if (this.disposed) throw new Error("Cannot create an SDF ray-march pass on a disposed GGE Engine.");
@@ -390,6 +401,8 @@ export class Engine {
     this.froxelVolumePasses.clear();
     for (const rayQueryPass of this.softwareBVHRayQueryPasses) rayQueryPass.dispose();
     this.softwareBVHRayQueryPasses.clear();
+    for (const rayQueryPass of this.sceneBVHRayQueryPasses) rayQueryPass.dispose();
+    this.sceneBVHRayQueryPasses.clear();
     for (const sdfPass of this.sdfRayMarchPasses) sdfPass.dispose();
     this.sdfRayMarchPasses.clear();
     for (const opticsPass of this.physicalDepthOfFieldPasses) opticsPass.dispose();
