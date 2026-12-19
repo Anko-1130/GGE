@@ -15,6 +15,89 @@ import {
 
 export const WEBGL_BLOOM_LAYER = 1;
 
+const BLOOM_MATERIAL_SHADERS = new WeakMap();
+const BLOOM_MATERIAL_INSTALLS = new WeakSet();
+const BLOOM_OBJECT_INSTALLS = new WeakSet();
+
+/**
+ * Applies a per-object bloom contribution while retaining the object's
+ * ordinary full-strength main-camera shading. The bloom camera is isolated
+ * to WEBGL_BLOOM_LAYER; only that camera receives the contribution scalar.
+ *
+ * Call after any other material onBeforeCompile hooks (such as CSM setup) so
+ * this hook composes with, rather than replaces, their WebGL shader changes.
+ */
+export function configureWebGLBloomSource(object, intensity = 1, {
+  layer = WEBGL_BLOOM_LAYER
+} = {}) {
+  if (!object?.isObject3D || !object.material) {
+    throw new TypeError("WebGL bloom sources require an Object3D with a material.");
+  }
+  if (!Number.isFinite(intensity) || intensity < 0 || intensity > 1) {
+    throw new RangeError("WebGL bloom source intensity must be in [0, 1].");
+  }
+  if (!Number.isSafeInteger(layer) || layer < 0 || layer > 31) {
+    throw new RangeError("WebGL bloom source layer must be an integer in [0, 31].");
+  }
+
+  const materials = Array.isArray(object.material) ? object.material : [object.material];
+  for (const material of materials) {
+    if (!material?.isMaterial) throw new TypeError("WebGL bloom source contains an invalid material.");
+    if (BLOOM_MATERIAL_INSTALLS.has(material)) continue;
+
+    const shaderSet = new Set();
+    const previousCompile = material.onBeforeCompile;
+    const previousCacheKey = material.customProgramCacheKey.bind(material);
+    material.onBeforeCompile = function (shader, renderer) {
+      previousCompile.call(this, shader, renderer);
+      const outputChunk = "#include <opaque_fragment>";
+      if (!shader.fragmentShader.includes(outputChunk)) {
+        throw new Error("WebGL bloom-mask injection could not locate the material output stage.");
+      }
+      const mainToken = "void main() {";
+      if (!shader.fragmentShader.includes(mainToken)) {
+        throw new Error("WebGL bloom-mask injection could not locate the GLSL main function.");
+      }
+      shader.fragmentShader = shader.fragmentShader.replace(
+        mainToken,
+        "uniform float ggeBloomMaskIntensity;\\n" + mainToken
+      );
+      shader.fragmentShader = shader.fragmentShader.replace(
+        outputChunk,
+        outputChunk + "\\ngl_FragColor.rgb *= ggeBloomMaskIntensity;"
+      );
+      shader.uniforms.ggeBloomMaskIntensity = { value: 1 };
+      shaderSet.add(shader);
+    };
+    material.customProgramCacheKey = () =>
+      previousCacheKey() + ":gge-webgl-bloom-mask-v1";
+    material.needsUpdate = true;
+    BLOOM_MATERIAL_SHADERS.set(material, shaderSet);
+    BLOOM_MATERIAL_INSTALLS.add(material);
+  }
+
+  object.layers.enable(layer);
+  object.userData.ggeBloomLayer = layer;
+  object.userData.ggeBloomIntensity = intensity;
+  if (!BLOOM_OBJECT_INSTALLS.has(object)) {
+    const previousRenderHook = object.onBeforeRender;
+    object.onBeforeRender = function (renderer, scene, camera, geometry, material, group) {
+      previousRenderHook.call(this, renderer, scene, camera, geometry, material, group);
+      const shaderSet = BLOOM_MATERIAL_SHADERS.get(material);
+      if (!shaderSet) return;
+      const bloomCameraMask = 1 << this.userData.ggeBloomLayer;
+      const scalar = camera.layers.mask === bloomCameraMask
+        ? this.userData.ggeBloomIntensity
+        : 1;
+      for (const shader of shaderSet) {
+        shader.uniforms.ggeBloomMaskIntensity.value = scalar;
+      }
+    };
+    BLOOM_OBJECT_INSTALLS.add(object);
+  }
+  return object;
+}
+
 export function evaluateWebGLBloomContribution(luminance, threshold, smoothWidth) {
   if (![luminance, threshold, smoothWidth].every(Number.isFinite) ||
       luminance < 0 || threshold < 0 || smoothWidth <= 0) {
