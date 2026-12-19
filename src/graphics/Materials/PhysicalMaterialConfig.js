@@ -44,6 +44,15 @@ function colorTriplet(value, name) {
   return Object.freeze(value.map((channel) => bounded(channel, name + " channel")));
 }
 
+function coefficientTriplet(value, name) {
+  if ((!Array.isArray(value) && !ArrayBuffer.isView(value)) || value.length !== 3 ||
+      Array.from(value).some(channel => !Number.isFinite(channel) || channel < 0 ||
+        channel > 1e6 || !Number.isFinite(Math.fround(channel)))) {
+    throw new TypeError(name + " must contain three finite non-negative float32 coefficients.");
+  }
+  return Object.freeze(Array.from(value));
+}
+
 /**
  * Validated, linear-light material descriptor for MeshPhysicalNodeMaterial.
  * Optional SSS deliberately selects r187's experimental direct-translucency
@@ -98,8 +107,8 @@ export function createPhysicalMaterialConfig(options = {}) {
       attenuation: positive(sss.attenuation ?? 0.1, "SSS attenuation", { allowZero: true }),
       power: positive(sss.power ?? 2, "SSS power"),
       scale: positive(sss.scale ?? 10, "SSS scale", { allowZero: true }),
-      sigmaA: colorTriplet(sss.sigmaA ?? [0.001, 0.004, 0.01], "SSS absorption coefficients"),
-      sigmaS: colorTriplet(sss.sigmaS ?? [2, 1.5, 1], "SSS scattering coefficients"),
+      sigmaA: coefficientTriplet(sss.sigmaA ?? [0.001, 0.004, 0.01], "SSS absorption coefficients"),
+      sigmaS: coefficientTriplet(sss.sigmaS ?? [2, 1.5, 1], "SSS scattering coefficients"),
       anisotropy: bounded(sss.anisotropy ?? 0.8, "SSS phase anisotropy", -0.95, 0.95),
       thickness: positive(sss.thickness ?? 1, "SSS thickness")
     });
