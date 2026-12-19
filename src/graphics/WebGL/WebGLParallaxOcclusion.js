@@ -212,9 +212,10 @@ function updateTextureMatrix(texture) {
 }
 
 function injectUVOffset(shaderSource) {
-  const marker = "#include <normal_pars_fragment>";
-  if (!shaderSource.includes(marker)) {
-    throw new Error("WebGL POM could not locate normal_pars_fragment in MeshPhysicalMaterial.");
+  const declarationsMarker = "#include <normal_pars_fragment>";
+  const mainMarker = "#include <clipping_planes_fragment>";
+  if (!shaderSource.includes(declarationsMarker) || !shaderSource.includes(mainMarker)) {
+    throw new Error("WebGL POM could not locate MeshPhysicalMaterial shader insertion points.");
   }
   const declarations = MATERIAL_MAPS.map(([define, varying, transform]) => `
 #ifdef ${define}
@@ -222,16 +223,17 @@ vec2 ggeShifted_${varying} = ${varying} + (${transform} * vec3(ggePOMOffset, 0.0
 #define ${varying} ggeShifted_${varying}
 #endif
 `).join("\n");
-
-  const injection = `
-${POM_GLSL}
+  const withFunctions = shaderSource.replace(
+    declarationsMarker,
+    declarationsMarker + "\n" + POM_GLSL
+  );
+  const mainInjection = `
 mat3 ggePOMFrame = ggePOMTangentFrame();
 vec2 ggePOMUV = ggeParallaxOcclusionUV(vUv, ggePOMFrame, normalize(vViewPosition));
 vec2 ggePOMOffset = ggePOMUV - vUv;
 ${declarations}
 `;
-
-  return shaderSource.replace(marker, marker + "\n" + injection);
+  return withFunctions.replace(mainMarker, mainMarker + "\n" + mainInjection);
 }
 
 function injectMicroDetail(shaderSource, options) {
