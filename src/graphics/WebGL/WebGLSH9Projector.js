@@ -154,27 +154,27 @@ export class WebGLSH9Projector {
         )
       );
       this.initialMaterial = createMaterial(
-      "GGE WebGL SH9 Equirectangular Projection / GLSL",
-      SH9_INITIAL_FRAGMENT,
-      {
-        tRadiance: { value: null },
-        uSourceSize: { value: [width, height] },
-        uCoefficient: { value: 0 }
-      }
-    );
-    this.reduceMaterial = createMaterial(
-      "GGE WebGL SH9 Hierarchical Reduction / GLSL",
-      SH9_REDUCE_FRAGMENT,
-      {
-        tInput: { value: null },
-        uInputSize: { value: [width, height] }
-      }
-    );
-    this.geometry = new PlaneGeometry(2, 2);
-    this.scene = new Scene();
-    this.camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
-    this.mesh = new Mesh(this.geometry, this.initialMaterial);
-    this.mesh.frustumCulled = false;
+        "GGE WebGL SH9 Equirectangular Projection / GLSL",
+        SH9_INITIAL_FRAGMENT,
+        {
+          tRadiance: { value: null },
+          uSourceSize: { value: [width, height] },
+          uCoefficient: { value: 0 }
+        }
+      );
+      this.reduceMaterial = createMaterial(
+        "GGE WebGL SH9 Hierarchical Reduction / GLSL",
+        SH9_REDUCE_FRAGMENT,
+        {
+          tInput: { value: null },
+          uInputSize: { value: [width, height] }
+        }
+      );
+      this.geometry = new PlaneGeometry(2, 2);
+      this.scene = new Scene();
+      this.camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
+      this.mesh = new Mesh(this.geometry, this.initialMaterial);
+      this.mesh.frustumCulled = false;
       this.scene.add(this.mesh);
       this.#validateFramebuffers();
     } catch (error) {
@@ -227,9 +227,17 @@ export class WebGLSH9Projector {
     }
 
     if (typeof this.renderer.compileAsync === "function") {
+      this.mesh.material = this.initialMaterial;
       await this.renderer.compileAsync(this.scene, this.camera);
+      this.mesh.material = this.reduceMaterial;
+      await this.renderer.compileAsync(this.scene, this.camera);
+      this.mesh.material = this.initialMaterial;
     } else {
+      this.mesh.material = this.initialMaterial;
       this.renderer.compile(this.scene, this.camera);
+      this.mesh.material = this.reduceMaterial;
+      this.renderer.compile(this.scene, this.camera);
+      this.mesh.material = this.initialMaterial;
     }
 
     const coefficients = new SphericalHarmonics9();
