@@ -19,6 +19,7 @@ import { createAtmosphereModel } from "../Environment/AtmosphereModel.js";
 import {
   calculateSolarDirection,
   calculateMoonDirection,
+  normalizeSunDirection,
   createSkyViewParameters
 } from "../Environment/SkyViewConfig.js";
 import { solarSpectrumToLinearSRGB } from "../Color/SpectralColorimetry.js";
@@ -90,6 +91,8 @@ function createAtmosphereTarget(width, height, name, {
   target.texture.wrapS = wrapS;
   target.texture.wrapT = wrapT;
   target.texture.generateMipmaps = false;
+  target.texture.flipY = false;
+  target.texture.premultiplyAlpha = false;
   target.texture.mapping = mapping ?? target.texture.mapping;
   return target;
 }
@@ -387,19 +390,40 @@ export class WebGLAtmospherePipeline {
     // update path attempts to reuse them.
     if (!this.lastGeneration) await this.generate();
     const previous = this.options;
-    const nextOptions = createSkyViewParameters({ ...previous, ...options });
+    const updateOptions = { ...options };
+    if (updateOptions.sunDirection !== undefined && updateOptions.solarSpectrum === undefined) {
+      const direction = normalizeSunDirection(updateOptions.sunDirection);
+      updateOptions.solarSpectrum = solarSpectrumToLinearSRGB({
+        solarElevationRadians: Math.asin(direction[1])
+      });
+    }
+    const nextOptions = createSkyViewParameters({ ...previous, ...updateOptions });
     const multipleScatteringChanged =
       nextOptions.solarIrradiance !== previous.solarIrradiance ||
       nextOptions.mieG !== previous.mieG;
-    this.options = nextOptions;
-    if (multipleScatteringChanged) this.#renderMultipleScattering();
-    this.#renderSkyView();
-    this.lastGeneration = Object.freeze({
-      transmittance: false,
-      multipleScattering: multipleScatteringChanged,
-      skyView: true
-    });
-    return this.skyTexture;
+    try {
+      this.options = nextOptions;
+      if (multipleScatteringChanged) this.#renderMultipleScattering();
+      this.#renderSkyView();
+      this.lastGeneration = Object.freeze({
+        transmittance: false,
+        multipleScattering: multipleScatteringChanged,
+        skyView: true
+      });
+      return this.skyTexture;
+    } catch (error) {
+      this.options = previous;
+      try {
+        if (multipleScatteringChanged) this.#renderMultipleScattering();
+        this.#renderSkyView();
+      } catch (restoreError) {
+        throw new AggregateError(
+          [error, restoreError],
+          "WebGL atmosphere update failed and the previous sky state could not be fully restored."
+        );
+      }
+      throw error;
+    }
   }
 
   async setTimeOfDay(hours, {
