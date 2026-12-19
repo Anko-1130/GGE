@@ -79,7 +79,7 @@ export function createEditor(root) {
   const label = o => o.name || o.type || "Object";
   const isPickable = o => o !== scene && o.type !== "TransformControlsPlane" && !(gizmo && (o === gizmo.getHelper() || gizmo.getHelper().getObjectById(o.id)));
   function drawTree() {
-    if(!scene){hierarchy.innerHTML = '<div class="empty-state">No scene loaded.</div>';return;}
+    const treeScene=scene||pendingProject;if(!treeScene){hierarchy.innerHTML = '<div class="empty-state">No scene loaded.</div>';return;}
     const query=$("#hierarchy-search").value.trim().toLowerCase();
     const contains=(o)=>!query||label(o).toLowerCase().includes(query)||o.children.some(contains);
     const render=(parent,depth=0)=>parent.children.filter(isPickable).filter(contains).map(o=>{
@@ -89,7 +89,7 @@ export function createEditor(root) {
       const row='<div class="tree-entry" style="--depth:'+depth+'">'+arrow+'<button class="tree-row '+(o===selected?"selected":"")+'" data-uuid="'+o.uuid+'">'+icon(o.isMesh?"cube":o.isGroup?"folder":o.isLight?"light":o.isCamera?"camera":"object","tree-icon")+'<span class="tree-name">'+esc(label(o))+'</span><small>'+esc(o.type)+'</small></button></div>';
       return '<div class="tree-node">'+row+(children.length&&expanded?'<div class="tree-children">'+render(o,depth+1)+'</div>':"")+'</div>';
     }).join("");
-    const rows=render(scene);
+    const rows=render(treeScene);
     hierarchy.innerHTML='<div class="tree-root">'+icon("folder")+'<strong>Scene</strong></div>'+(rows||'<div class="empty-state">No matching objects.</div>');
   }
   const num=(name,key,v)=>`<label class="property-field"><span>${name}</span><input type="number" step=".01" data-prop="${key}" value="${Number(v).toFixed(3)}"></label>`;
@@ -104,7 +104,7 @@ export function createEditor(root) {
   function setMode(v){mode=v;root.querySelectorAll("[data-tool]").forEach(b=>b.classList.toggle("is-active",b.dataset.tool===v));if(gizmo){gizmo.setMode(v==="translate"?"translate":v==="rotate"?"rotate":"scale");if(selected&&v!=="select")gizmo.attach(selected);else gizmo.detach();}}
   function duplicate(){if(!selected?.parent)return;const copy=selected.clone(true);copy.name=label(selected)+" Copy";copy.position.x+=.35;selected.parent.add(copy);select(copy);notify("Object duplicated");}
   function removeSelected(){if(!selected?.parent)return;const o=selected;select(null);o.parent.remove(o);notify("Object removed");}
-  function saveProject(){if(!scene){notify("A scene is not available until WebGPU is ready.");return;}const helper=gizmo?.getHelper();if(helper)scene.remove(helper);const serialized=scene.toJSON();if(helper)scene.add(helper);const data=JSON.stringify({format:"GGE_PROJECT",version:1,name:$("#project-name").textContent,scene:serialized});const url=URL.createObjectURL(new Blob([data],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="untitled.gge";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notify("Project saved");}
+  function saveProject(){const activeScene=scene||pendingProject;if(!activeScene){notify("No project scene to save.");return;}const helper=gizmo?.getHelper();if(helper)activeScene.remove(helper);const serialized=activeScene.toJSON();if(helper)activeScene.add(helper);const data=JSON.stringify({format:"GGE_PROJECT",version:1,name:$("#project-name").textContent,scene:serialized});const url=URL.createObjectURL(new Blob([data],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="untitled.gge";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notify("Project saved");}
   async function loadProject(file){
     try{
       const data=JSON.parse(await file.text());
@@ -187,10 +187,10 @@ export function createEditor(root) {
       else if(name==="duplicate")duplicate();
       else if(name==="delete")removeSelected();
       else if(name==="clear-console")$("#console-output").replaceChildren();
-      else if(name==="create-group"){if(!scene){notify("A scene is not available until WebGPU is ready.");return;}const group=new Group();group.name="New Group";(selected?.isGroup?selected:scene).add(group);expandedNodes.add(group.uuid);select(group);}
+      else if(name==="create-group"){const activeScene=scene||pendingProject;if(!activeScene){notify("No scene loaded.");return;}const group=new Group();group.name="New Group";(selected?.isGroup?selected:activeScene).add(group);expandedNodes.add(group.uuid);select(group);}
       else if(name==="frame"&&selected&&engine?.controls){engine.controls.target.copy(selected.position);engine.controls.update();}
       else if(name.startsWith("collapse:"))togglePanel(name.slice(8));
-      else if(name==="new"){if(scene){scene.children.filter(o=>!o.isLight&&!o.isCamera&&o!==gizmo?.getHelper()).slice().forEach(o=>scene.remove(o));select(null);}assets=[];drawAssets();$("#project-name").textContent="Untitled Project";notify("New project created");}
+      else if(name==="new"){const activeScene=scene||pendingProject;if(activeScene)activeScene.children.filter(o=>!o.isLight&&!o.isCamera&&o!==gizmo?.getHelper()).slice().forEach(o=>activeScene.remove(o));select(null);pendingProject=null;assets=[];drawAssets();$("#project-name").textContent="Untitled Project";notify("New project created");}
       else if(name==="reset"){root.style.removeProperty("--left-width");root.style.removeProperty("--right-width");root.style.removeProperty("--bottom-height");root.querySelectorAll(".editor-panel").forEach(p=>p.classList.remove("collapsed"));try{localStorage.removeItem(LAYOUT_KEY);}catch{}}
       else if(name==="shortcuts")notify("Q / W / E / R: tools    Ctrl / Cmd + S: Save    Ctrl / Cmd + D: Duplicate");
       return;
