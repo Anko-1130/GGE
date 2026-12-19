@@ -48,3 +48,31 @@ export function packPathTracingMaterials(materials) {
   });
   return records;
 }
+
+
+export function uploadPathTracingMaterials(device, materials, { label = "GGE Path Tracing Materials" } = {}) {
+  if (!device || typeof device.createBuffer !== "function" || !device.queue?.writeBuffer) {
+    throw new TypeError("uploadPathTracingMaterials requires an initialized GPUDevice.");
+  }
+  const records = packPathTracingMaterials(materials);
+  if (records.byteLength > device.limits.maxStorageBufferBindingSize ||
+      records.byteLength > device.limits.maxBufferSize) {
+    throw new RangeError("Path tracing material table exceeds WebGPU storage-buffer limits.");
+  }
+  const buffer = device.createBuffer({
+    label,
+    size: records.byteLength,
+    usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC
+  });
+  device.queue.writeBuffer(buffer, 0, records);
+  let disposed = false;
+  return Object.freeze({
+    buffer,
+    materialCount: materials.length,
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      buffer.destroy();
+    }
+  });
+}
