@@ -321,3 +321,57 @@ export function packSceneBVH(scene) {
     instanceStrideBytes: 144
   });
 }
+
+
+/**
+ * Uploads a packed immutable scene TLAS/BLAS to storage buffers. The returned
+ * object is accepted directly by SceneBVHRayQueryPass and PathTracingPass.
+ */
+export function uploadSceneBVH(device, scene, { label = "GGE Scene BVH" } = {}) {
+  if (!device || typeof device.createBuffer !== "function" || !device.queue?.writeBuffer) {
+    throw new TypeError("uploadSceneBVH requires an initialized GPUDevice.");
+  }
+  const packed = packSceneBVH(scene);
+  const entries = [
+    ["tlasNodeBuffer", packed.tlasNodeWords, "TLAS Nodes"],
+    ["blasNodeBuffer", packed.blasNodeWords, "BLAS Nodes"],
+    ["triangleBuffer", packed.triangleWords, "Triangles"],
+    ["attributeBuffer", packed.attributeWords, "Triangle Attributes"],
+    ["instanceBuffer", packed.instanceWords, "Instances"],
+    ["instanceIndexBuffer", packed.instanceIndices, "Instance Indices"]
+  ];
+  const buffers = {};
+  try {
+    for (const [key, data, name] of entries) {
+      if (!(data instanceof Uint32Array) || data.byteLength < 4 ||
+          data.byteLength > device.limits.maxStorageBufferBindingSize ||
+          data.byteLength > device.limits.maxBufferSize) {
+        throw new RangeError(label + " " + name + " exceed WebGPU storage-buffer limits.");
+      }
+      const buffer = device.createBuffer({
+        label: label + " " + name,
+        size: data.byteLength,
+        usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC
+      });
+      buffers[key] = buffer;
+      device.queue.writeBuffer(buffer, 0, data);
+    }
+  } catch (error) {
+    for (const buffer of Object.values(buffers)) buffer.destroy();
+    throw error;
+  }
+  let disposed = false;
+  return Object.freeze({
+    ...buffers,
+    tlasNodeCount: packed.tlasNodeCount,
+    blasNodeCount: packed.blasNodeCount,
+    triangleCount: packed.triangleCount,
+    instanceCount: packed.instanceCount,
+    instanceIndexCount: packed.instanceIndexCount,
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      for (const buffer of Object.values(buffers)) buffer.destroy();
+    }
+  });
+}
