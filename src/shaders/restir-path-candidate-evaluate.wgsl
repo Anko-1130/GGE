@@ -94,6 +94,13 @@ fn main(@builtin(global_invocation_id) invocation: vec3<u32>) {
   var materialId = 0u;
   var isEnvironment = true;
 
+  if (hit.status > 1u) {
+    candidates[candidateIndex] = PathCandidate(
+      vec4<f32>(0.0), vec4<f32>(0.0), vec4<f32>(0.0),
+      vec4<u32>(INVALID_INDEX, INVALID_INDEX, 0u, 0u)
+    );
+    return;
+  }
   if (hit.status == 1u && hit.distance > 0.0 && hit.triangleIndex != INVALID_INDEX) {
     let distanceSquared = max(hit.distance * hit.distance, 1e-6);
     secondaryPosition = ray.origin + direction * hit.distance;
