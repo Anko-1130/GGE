@@ -45,7 +45,8 @@ export {
   evaluateSDFScene,
   estimateSDFNormal,
   marchSDFRay,
-  packSDFPrimitives
+  packSDFPrimitives,
+  packSDFHierarchy
 } from "./WebGPU/SDFRayMarch.js";
 export { SDFRayMarchPass } from "./WebGPU/SDFRayMarchPass.js";
 
