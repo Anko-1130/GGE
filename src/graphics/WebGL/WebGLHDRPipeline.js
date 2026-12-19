@@ -6,20 +6,23 @@ import {
   LinearSRGBColorSpace,
   NoToneMapping
 } from "three";
+import { createHDRPipelineConfig } from "../PostProcessing/HDRPipelineConfig.js";
 import { ACES2OutputTransformGLSL } from "./ACES2OutputTransformGLSL.js";
+import { WebGLSelectiveBloomPass } from "./WebGLSelectiveBloomPass.js";
 
 /**
  * WebGL-native scene-linear HDR render path.
  *
- * This pipeline owns an RGBA16F scene target and resolves it through the GLSL
- * Academy ACES 2 output transform. It refuses an 8-bit substitute when the
- * required floating-point color-buffer capability is not available.
+ * The full-resolution RGBA16F scene target is kept separate from auxiliary
+ * selective bloom targets. Bloom radiance is recombined before the Academy
+ * ACES 2 display transform; it never reduces the main scene resolution.
  */
 export class WebGLHDRPipeline {
   constructor(renderer, {
     target = "rec709",
     exposure = 1,
-    samples = 4
+    samples = 4,
+    bloom = {}
   } = {}) {
     if (!renderer?.isWebGLRenderer) {
       throw new TypeError("WebGLHDRPipeline requires an initialized WebGLRenderer.");
@@ -27,9 +30,9 @@ export class WebGLHDRPipeline {
     if (!Number.isSafeInteger(samples) || samples < 0 || samples > 16) {
       throw new RangeError("WebGL HDR sample count must be an integer in [0, 16].");
     }
+    const config = createHDRPipelineConfig({ target, exposure, bloom });
     const gl = renderer.getContext();
-    const floatColorBuffer = gl.getExtension("EXT_color_buffer_float");
-    if (!floatColorBuffer) {
+    if (!gl.getExtension("EXT_color_buffer_float")) {
       throw new Error(
         "GGE WebGL HDR requires EXT_color_buffer_float for RGBA16F rendering. " +
         "The engine will not silently replace the scene-linear HDR target with an 8-bit target."
@@ -37,9 +40,14 @@ export class WebGLHDRPipeline {
     }
 
     this.renderer = renderer;
+    this.config = config;
     this.disposed = false;
     this.target = null;
-    this.outputTransform = new ACES2OutputTransformGLSL({ target, exposure });
+    this.outputTransform = new ACES2OutputTransformGLSL({
+      target: config.target,
+      exposure: config.exposure
+    });
+    this.bloomPass = new WebGLSelectiveBloomPass(renderer, config.bloom);
     this.previousRendererState = {
       toneMapping: renderer.toneMapping,
       outputColorSpace: renderer.outputColorSpace
@@ -48,6 +56,10 @@ export class WebGLHDRPipeline {
     renderer.outputColorSpace = LinearSRGBColorSpace;
     this.sampleCount = Math.min(samples, Number(gl.getParameter(gl.MAX_SAMPLES)) || 0);
     this.#createTarget(1, 1);
+    this.bloomPass.resize(
+      Math.max(1, renderer.domElement.width || 1),
+      Math.max(1, renderer.domElement.height || 1)
+    );
   }
 
   #createTarget(width, height) {
@@ -91,6 +103,10 @@ export class WebGLHDRPipeline {
 
   setExposure(exposure) {
     this.#assertActive();
+    if (!Number.isFinite(exposure) || exposure < 0.01 || exposure > 32) {
+      throw new RangeError("HDR exposure must be finite and in [0.01, 32].");
+    }
+    this.config = Object.freeze({ ...this.config, exposure });
     this.outputTransform.setExposure(exposure);
   }
 
@@ -100,8 +116,10 @@ export class WebGLHDRPipeline {
         !Number.isSafeInteger(height) || height < 1) {
       throw new RangeError("WebGL HDR dimensions must be positive safe integers.");
     }
-    if (this.target.width === width && this.target.height === height) return;
-    this.#createTarget(width, height);
+    if (this.target.width !== width || this.target.height !== height) {
+      this.#createTarget(width, height);
+    }
+    this.bloomPass.resize(width, height);
   }
 
   render(scene, camera) {
@@ -122,7 +140,11 @@ export class WebGLHDRPipeline {
       renderer.setRenderTarget(previousTarget);
     }
 
-    this.outputTransform.render(renderer, this.target.texture, previousTarget);
+    const bloomTexture = this.bloomPass.render(scene, camera);
+    this.outputTransform.render(renderer, this.target.texture, previousTarget, {
+      bloomTexture: bloomTexture || this.outputTransform.blackBloomTexture,
+      bloomStrength: bloomTexture ? this.bloomPass.strength : 0
+    });
   }
 
   #assertActive() {
@@ -132,7 +154,8 @@ export class WebGLHDRPipeline {
   dispose() {
     if (this.disposed) return;
     this.target?.dispose();
-    this.outputTransform.dispose();
+    this.bloomPass?.dispose();
+    this.outputTransform?.dispose();
     this.renderer.toneMapping = this.previousRendererState.toneMapping;
     this.renderer.outputColorSpace = this.previousRendererState.outputColorSpace;
     this.target = null;
