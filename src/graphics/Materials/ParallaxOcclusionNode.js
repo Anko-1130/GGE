@@ -11,8 +11,7 @@ import {
   texture,
   uv,
   positionViewDirection,
-  TBNViewMatrix,
-  positionViewDirection
+  TBNViewMatrix
 } from "three/tsl";
 
 function validateOptions(heightMap, options) {
@@ -135,7 +134,7 @@ export function createParallaxOcclusionVisibility(
     const visibility = float(1).toVar("pomSelfVisibility");
     Loop(int(config.shadowLayers), ({ i }) => {
       currentUV.addAssign(uvStep);
-      const rayDepth = startDepth.sub(float(i.add(1)).div(config.shadowLayers));
+      const rayDepth = startDepth.sub(float(i).add(1).div(config.shadowLayers));
       const sampledDepth = float(1).sub(texture(heightMap, currentUV).r);
       If(
         sampledDepth.lessThan(rayDepth.sub(float(config.shadowBias))),
