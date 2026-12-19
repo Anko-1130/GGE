@@ -88,6 +88,7 @@ export function createEditor(root) {
   const hierarchy=$("#hierarchy-tree"), inspector=$("#inspector-content"), assetsEl=$("#asset-grid"), projectTree=$("#project-tree"), toast=$("#editor-toast");
   let engine=null, scene=null, gizmo=null, selected=null, mode="select", assets=[], mobilePanel="Scene", toastTimer, pendingProject=null;
   const expandedNodes = new Set();
+  const projectExpanded = new Set(["scenes","assets","models","textures"]);
   function logConsole(message,level="info"){const output=$("#console-output");if(!output)return;const line=document.createElement("p"),time=document.createElement("time"),body=document.createElement("span");time.textContent=new Date().toLocaleTimeString("en-GB",{hour12:false});body.className="console-"+level;body.textContent=String(message);line.append(time,body);output.append(line);output.scrollTop=output.scrollHeight;}
   const notify = msg => { toast.textContent=msg; toast.classList.add("show"); clearTimeout(toastTimer); toastTimer=setTimeout(()=>toast.classList.remove("show"),2200); logConsole(msg); };
   const label = o => o.name || o.type || "Object";
@@ -165,13 +166,28 @@ export function createEditor(root) {
   function drawProjectTree(){
     if(!projectTree)return;
     const query=$("#project-search").value.trim().toLowerCase();
+    const hasScene=!!(scene||pendingProject);
+    const sceneName=($("#project-name").textContent||"Current Scene").trim();
     const models=assets.map((asset,index)=>({asset,index})).filter(item=>item.asset.type==="MODEL"&&(!query||item.asset.name.toLowerCase().includes(query)));
     const textures=assets.map((asset,index)=>({asset,index})).filter(item=>item.asset.type==="TEXTURE"&&(!query||item.asset.name.toLowerCase().includes(query)));
-    const sceneName=($("#project-name").textContent||"Current Scene").trim();
-    const sceneEntry=(scene||pendingProject)?'<div class="project-item project-current">'+icon("object","project-icon")+'<span>Current Scene</span></div>':'<div class="project-empty">No scene loaded</div>';
-    const assetGroup=(name,items,type)=>items.length?'<div class="project-folder-label">'+icon("chevronDown","project-chevron")+icon("folder","project-icon")+'<span>'+name+'</span><small>'+items.length+'</small></div><div class="project-folder-items">'+items.map(({asset,index})=>'<button class="project-item" data-project-asset="'+index+'">'+icon(type==="MODEL"?"cube":"image","project-icon")+'<span title="'+esc(asset.name)+'">'+esc(asset.name)+'</span></button>').join("")+'</div>':'';
-    const empty=query&&!models.length&&!textures.length?'<div class="project-empty">No matching files</div>':'';
-    projectTree.innerHTML='<div class="project-root">'+icon("folder","project-icon")+'<strong>'+esc(sceneName)+'</strong></div><div class="project-section"><div class="project-folder-label">'+icon("chevronDown","project-chevron")+icon("object","project-icon")+'<span>Scenes</span><small>'+(scene||pendingProject?1:0)+'</small></div><div class="project-folder-items">'+sceneEntry+'</div></div><div class="project-section"><div class="project-folder-label">'+icon("chevronDown","project-chevron")+icon("folder","project-icon")+'<span>Assets</span><small>'+assets.length+'</small></div>'+assetGroup("Models",models,"MODEL")+assetGroup("Textures",textures,"TEXTURE")+empty+'</div>';
+    const sceneVisible=hasScene&&(!query||"current scene".includes(query)||sceneName.toLowerCase().includes(query));
+    const toggle=(key,title,iconName,count)=>{
+      const expanded=projectExpanded.has(key)||!!query;
+      return '<button class="project-folder-toggle" data-project-toggle="'+key+'" aria-expanded="'+expanded+'">'+icon(expanded?"chevronDown":"chevronRight","project-chevron")+icon(iconName,"project-icon")+'<span>'+title+'</span><small>'+count+'</small></button>';
+    };
+    const group=(key,title,items,type)=>{
+      if(!items.length&&!query)return "";
+      const expanded=projectExpanded.has(key)||!!query;
+      const rows=items.map(({asset,index})=>'<button class="project-item" data-project-asset="'+index+'">'+icon(type==="MODEL"?"cube":"image","project-icon")+'<span title="'+esc(asset.name)+'">'+esc(asset.name)+'</span></button>').join("");
+      return '<div class="project-subfolder">'+toggle(key,title,"folder",items.length)+(expanded?'<div class="project-folder-items">'+(rows||'<div class="project-empty">No matching files</div>')+'</div>':"")+'</div>';
+    };
+    const scenesExpanded=projectExpanded.has("scenes")||!!query;
+    const assetsExpanded=projectExpanded.has("assets")||!!query;
+    const sceneRows=sceneVisible?'<div class="project-folder-items"><div class="project-item project-current">'+icon("object","project-icon")+'<span>Current Scene</span></div></div>':(!hasScene&&!query?'<div class="project-empty">No scene loaded</div>':"");
+    const assetRows=assetsExpanded?(group("models","Models",models,"MODEL")+group("textures","Textures",textures,"TEXTURE")+(!models.length&&!textures.length&&!query?'<div class="project-empty">No assets imported</div>':"")):"";
+    const hasMatches=sceneVisible||models.length||textures.length;
+    const empty=query&&!hasMatches?'<div class="project-empty">No matching files</div>':"";
+    projectTree.innerHTML='<div class="project-root">'+icon("folder","project-icon")+'<strong>'+esc(sceneName)+'</strong></div><div class="project-section">'+toggle("scenes","Scenes","object",hasScene?1:0)+(scenesExpanded?sceneRows:"")+'</div><div class="project-section">'+toggle("assets","Assets","folder",assets.length)+assetRows+'</div>'+empty;
   }
   function attachEngine(e,s){
     engine=e;scene=s;gizmo=new TransformControls(engine.camera,engine.renderer.domElement);
@@ -224,6 +240,8 @@ export function createEditor(root) {
       else if(name==="shortcuts")notify("Q / W / E / R: tools    Ctrl / Cmd + S: Save    Ctrl / Cmd + D: Duplicate");
       return;
     }
+    const projectToggle=e.target.closest("[data-project-toggle]");
+    if(projectToggle){const key=projectToggle.dataset.projectToggle;if(projectExpanded.has(key))projectExpanded.delete(key);else projectExpanded.add(key);drawProjectTree();return;}
     const assetButton=e.target.closest("[data-asset], [data-project-asset]");
     if(assetButton){
       const index=Number(assetButton.dataset.asset??assetButton.dataset.projectAsset);
