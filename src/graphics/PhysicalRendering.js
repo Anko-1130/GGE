@@ -72,3 +72,4 @@ export {
   intersectRaySceneBVH,
   packSceneBVH
 } from "./WebGPU/SceneBVH.js";
+export { SceneBVHRayQueryPass } from "./WebGPU/SceneBVHRayQueryPass.js";
