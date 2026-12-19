@@ -12,11 +12,7 @@ export function calculateMoonDirection(sunDirection, moonPhase = 0.5) {
   if (!Number.isFinite(moonPhase) || moonPhase < 0 || moonPhase > 1) {
     throw new RangeError("Moon phase must be in [0, 1].");
   }
-  let tangent = [
-    sun[1] * 0 - sun[2] * 1,
-    sun[2] * 0 - sun[0] * 0,
-    sun[0] * 1 - sun[1] * 0
-  ];
+  let tangent = [-sun[2], 0, sun[0]];
   let length = Math.hypot(...tangent);
   if (length <= 1e-8) {
     tangent = [1, 0, 0];

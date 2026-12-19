@@ -80,11 +80,11 @@ export class AtmosphereValidationPlugin {
     this.lut = new AtmosphereTransmittanceLUT(device, { integrationSteps: 96 });
     this.transmittanceTexture = await this.lut.generate(TRANSMITTANCE_WIDTH, TRANSMITTANCE_HEIGHT);
     const transmittanceSamples = await this.lut.readback();
-    if (transmittanceSamples.length !== 256 * 64 * 4) {
+    if (transmittanceSamples.length !== TRANSMITTANCE_WIDTH * TRANSMITTANCE_HEIGHT * 4) {
       throw new Error("Atmosphere transmittance readback returned an invalid pixel count.");
     }
     let nonZeroTransmission = 0;
-    for (let pixel = 0; pixel < 256 * 64; pixel += 1) {
+    for (let pixel = 0; pixel < TRANSMITTANCE_WIDTH * TRANSMITTANCE_HEIGHT; pixel += 1) {
       const offset = pixel * 4;
       if (transmittanceSamples[offset + 3] !== 0x3c00) {
         throw new Error("Atmosphere transmittance alpha channel did not preserve its opaque sentinel.");
@@ -139,8 +139,8 @@ export class AtmosphereValidationPlugin {
     engine.atmosphereMultiScatteringLUT = this.multiScatteringTexture;
     engine.atmosphereValidation = Object.freeze({
       passed: true,
-      transmittanceWidth: 256,
-      transmittanceHeight: 64,
+      transmittanceWidth: TRANSMITTANCE_WIDTH,
+      transmittanceHeight: TRANSMITTANCE_HEIGHT,
       multipleScatteringWidth: MULTI_WIDTH,
       multipleScatteringHeight: MULTI_HEIGHT,
       multipleScatteringDirections: MULTI_DIRECTION_SAMPLES,
@@ -159,6 +159,7 @@ export class AtmosphereValidationPlugin {
     } = {}) => this.setAtmosphereParameters({
       ...skyOptions,
       sunDirection: calculateSolarDirection(hours, latitude, dayOfYear),
+      timeSeconds: skyOptions.timeSeconds ?? (hours * 3600 + dayOfYear * 86400),
       ...(moonPhase === undefined ? {} : { moonPhase })
     });
     engine.updateAtmosphereLighting = () => this.#updateLighting();
