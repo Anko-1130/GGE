@@ -49,6 +49,8 @@ export class Engine {
     };
     this.ddgiUpdatePasses = new Set();
     this.restirReservoirPasses = new Set();
+    this.restirDirectCandidatePasses = new Set();
+    this.restirTemporalSpatialPasses = new Set();
     this.froxelVolumePasses = new Set();
     this.softwareBVHRayQueryPasses = new Set();
     this.sceneBVHRayQueryPasses = new Set();
@@ -228,6 +230,26 @@ export class Engine {
     return pass;
   }
 
+  async createRestirDirectCandidatePass() {
+    if (!this.device) throw new Error("Initialize GGE before creating a ReSTIR DI candidate pass.");
+    if (this.disposed) throw new Error("Cannot create a ReSTIR DI candidate pass on a disposed GGE Engine.");
+    const { RestirDirectCandidatePass } = await import("../graphics/WebGPU/RestirDirectCandidatePass.js");
+    if (this.disposed) throw new Error("Cannot create a ReSTIR DI candidate pass on a disposed GGE Engine.");
+    const pass = new RestirDirectCandidatePass(this.device);
+    this.restirDirectCandidatePasses.add(pass);
+    return pass;
+  }
+
+  async createRestirTemporalSpatialPass(options = {}) {
+    if (!this.device) throw new Error("Initialize GGE before creating a ReSTIR reuse pass.");
+    if (this.disposed) throw new Error("Cannot create a ReSTIR reuse pass on a disposed GGE Engine.");
+    const { RestirTemporalSpatialPass } = await import("../graphics/WebGPU/RestirTemporalSpatialPass.js");
+    if (this.disposed) throw new Error("Cannot create a ReSTIR reuse pass on a disposed GGE Engine.");
+    const pass = new RestirTemporalSpatialPass(this.device, options);
+    this.restirTemporalSpatialPasses.add(pass);
+    return pass;
+  }
+
   async createFroxelVolumePass(grid) {
     if (!this.device) throw new Error("Initialize GGE before creating a froxel volume pass.");
     if (this.disposed) throw new Error("Cannot create a froxel volume pass on a disposed GGE Engine.");
@@ -397,6 +419,10 @@ export class Engine {
     this.ddgiUpdatePasses.clear();
     for (const reservoirPass of this.restirReservoirPasses) reservoirPass.dispose();
     this.restirReservoirPasses.clear();
+    for (const candidatePass of this.restirDirectCandidatePasses) candidatePass.dispose();
+    this.restirDirectCandidatePasses.clear();
+    for (const reusePass of this.restirTemporalSpatialPasses) reusePass.dispose();
+    this.restirTemporalSpatialPasses.clear();
     for (const volumePass of this.froxelVolumePasses) volumePass.dispose();
     this.froxelVolumePasses.clear();
     for (const rayQueryPass of this.softwareBVHRayQueryPasses) rayQueryPass.dispose();
