@@ -48,6 +48,7 @@ export class Engine {
       for (const material of materials) material.needsUpdate = true;
     };
     this.ddgiUpdatePasses = new Set();
+    this.restirReservoirPasses = new Set();
     this.resizeObserver = null;
     this.frameHandle = 0;
     this.lastFrameTime = 0;
@@ -202,6 +203,16 @@ export class Engine {
     return updatePass;
   }
 
+  async createRestirReservoirPass(options = {}) {
+    if (!this.device) throw new Error("Initialize GGE before creating a ReSTIR reservoir pass.");
+    if (this.disposed) throw new Error("Cannot create a ReSTIR reservoir pass on a disposed GGE Engine.");
+    const { RestirReservoirPass } = await import("../graphics/WebGPU/RestirReservoirPass.js");
+    if (this.disposed) throw new Error("Cannot create a ReSTIR reservoir pass on a disposed GGE Engine.");
+    const pass = new RestirReservoirPass(this.device, options);
+    this.restirReservoirPasses.add(pass);
+    return pass;
+  }
+
   setHDRExposure(exposure) {
     const validated = createHDRPipelineConfig({ ...this.hdrOptions, exposure });
     this.hdrOptions = validated;
@@ -295,6 +306,8 @@ export class Engine {
     this.hdrPipeline = null;
     for (const updatePass of this.ddgiUpdatePasses) updatePass.dispose();
     this.ddgiUpdatePasses.clear();
+    for (const reservoirPass of this.restirReservoirPasses) reservoirPass.dispose();
+    this.restirReservoirPasses.clear();
     this.ddgiMaterialBridge?.dispose();
     this.renderGraph?.dispose();
     this.world.dispose();

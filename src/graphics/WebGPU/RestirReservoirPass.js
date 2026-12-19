@@ -34,11 +34,13 @@ export class RestirReservoirPass {
         label: "GGE ReSTIR Reservoir Resampling",
         code: reservoirShader
       });
-      this.pipeline = await this.device.createComputePipelineAsync({
+      const pipeline = await this.device.createComputePipelineAsync({
         label: "GGE ReSTIR Reservoir Pipeline",
         layout: "auto",
         compute: { module, entryPoint: "main" }
       });
+      this.#assertActive();
+      this.pipeline = pipeline;
       this.parameterBuffer = this.device.createBuffer({
         label: "GGE ReSTIR Parameters",
         size: 16,
@@ -67,6 +69,7 @@ export class RestirReservoirPass {
   } = {}) {
     this.#assertActive();
     await this.initialize();
+    this.#assertActive();
     if (!Number.isSafeInteger(pixelCount) || pixelCount < 1) {
       throw new RangeError("ReSTIR pixel count must be a positive safe integer.");
     }

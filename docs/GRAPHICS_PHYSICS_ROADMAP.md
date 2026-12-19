@@ -100,12 +100,14 @@ Anamorphic bokeh is a consequence of aperture/lens geometry and squeeze, not an 
 - Every CPU-side configuration/layout/math path receives deterministic unit tests. WGSL is included in the shader-validation pipeline. Production build and Node tests are required.
 - No feature may be labelled production-integrated until its actual render-graph connection and shader execution path exist.
 
-## Current first implementation slice
+## Current implementation slice
 
 This branch introduces:
 - CPU reference reservoir sampling and source-reservoir reuse math.
-- A generic WebGPU reservoir-resampling pass and WGSL kernel. It accepts pre-evaluated candidates; it does not claim to generate DI/GI/PT rays or shade the scene.
-- Froxel grid/depth mapping and homogeneous participating-media integration helpers.
-- Physical camera configuration, depth-of-field circle-of-confusion and diffraction calculations.
+- A WebGPU reservoir-resampling pass and WGSL kernel. It accepts pre-evaluated candidates; it does not claim to generate DI/GI/PT rays or shade the scene. `Engine.createRestirReservoirPass()` owns its lifetime.
+- Froxel grid/depth mapping, Henyey-Greenstein phase evaluation, Beer-Lambert transmittance and homogeneous participating-media integration helpers.
+- Physical camera configuration, depth-of-field circle-of-confusion, hyperfocal limits and Airy diffraction-disk calculations.
+- A layered `MeshPhysicalNodeMaterial` factory based on Three.js r187's existing BRDF. Optional `MeshSSSNodeMaterial` is explicitly marked as an experimental direct-translucency approximation, not a complete BSSRDF.
+- A single optional entry point at `src/graphics/PhysicalRendering.js`.
 
-These are tested foundations, not claims that ReSTIR lighting, froxel compositing, SSS, POM or optical post-processing are already active in the main view.
+These are validated foundations, not claims that ReSTIR lighting, froxel light injection/compositing, SSS path transport, POM or optical post-processing are already active in the main view.

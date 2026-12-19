@@ -100,3 +100,11 @@ test("engine runs DDGI observations through GPU update and publishes the final m
   assert.equal(engine.ddgiMaterialBridge.intensity, 0.8);
   engine.ddgiMaterialBridge.dispose();
 });
+
+
+test("engine exposes the ReSTIR pass factory only after WebGPU initialization", async () => {
+  const engine = new Engine({ viewport: {} });
+  await assert.rejects(engine.createRestirReservoirPass(), /Initialize GGE/);
+  assert.equal(engine.restirReservoirPasses.size, 0);
+  await engine.dispose();
+});
