@@ -67,6 +67,8 @@ export class WebGLHierarchicalSSRPass {
     this.height = 0;
     this.outputTarget = null;
     this.disposed = false;
+    this.initialized = false;
+    this.uniforms = null;
 
     this.material = new ShaderMaterial({
       name: "GGE WebGL Hierarchical SSR / GLSL",
@@ -121,12 +123,17 @@ export class WebGLHierarchicalSSRPass {
 
   async initialize() {
     this.#assertActive();
+    if (this.initialized) return this;
+    if (!this.uniforms) {
+      throw new Error("Create the WebGL SSR uniforms before compiling its shader.");
+    }
     if (typeof this.renderer.compileAsync === "function") {
       await this.renderer.compileAsync(this.scene, this.camera);
     } else {
       this.renderer.compile(this.scene, this.camera);
     }
     this.#assertActive();
+    this.initialized = true;
     return this;
   }
 
@@ -160,9 +167,13 @@ export class WebGLHierarchicalSSRPass {
         );
       }
     }
-    if (!Number.isSafeInteger(depthPyramid.mipLevelCount) ||
-        depthPyramid.mipLevelCount < 1) {
-      throw new TypeError("WebGL SSR depth pyramid must expose mipLevelCount.");
+    const mipLevelCount = depthPyramid.mipLevelCount;
+    if (!Number.isSafeInteger(mipLevelCount) || mipLevelCount < 1) {
+      throw new TypeError("WebGL SSR depth pyramid must expose a valid mipLevelCount.");
+    }
+    const expectedMipCount = Math.floor(Math.log2(Math.max(width, height))) + 1;
+    if (mipLevelCount !== expectedMipCount) {
+      throw new RangeError("WebGL SSR depth pyramid mip count does not match its source dimensions.");
     }
     const maxTextureSize = Number(this.renderer.getContext().getParameter(
       this.renderer.getContext().MAX_TEXTURE_SIZE
@@ -171,22 +182,32 @@ export class WebGLHierarchicalSSRPass {
       throw new RangeError("WebGL SSR dimensions exceed MAX_TEXTURE_SIZE.");
     }
     this.#ensureTarget(width, height);
-    await this.initialize();
-
-    const uniforms = createWebGLSSRUniforms({
-      depthPyramid,
-      sceneColor,
-      viewNormals,
-      roughness,
-      camera,
-      width,
-      height,
-      mipLevelCount: depthPyramid.mipLevelCount,
-      options: this.options
-    });
-    for (const [name, uniform] of Object.entries(uniforms)) {
-      this.material.uniforms[name] = uniform;
+    if (!this.uniforms) {
+      this.uniforms = createWebGLSSRUniforms({
+        depthPyramid,
+        sceneColor,
+        viewNormals,
+        roughness,
+        camera,
+        width,
+        height,
+        mipLevelCount,
+        options: this.options
+      });
+      this.material.uniforms = this.uniforms;
+    } else {
+      camera.updateProjectionMatrix();
+      this.uniforms.tDepthPyramid.value = depthPyramid;
+      this.uniforms.tSceneColor.value = sceneColor;
+      this.uniforms.tViewNormals.value = viewNormals;
+      this.uniforms.tRoughness.value = roughness;
+      this.uniforms.uInverseProjection.value.copy(camera.projectionMatrixInverse);
+      this.uniforms.uProjection.value.copy(camera.projectionMatrix);
+      this.uniforms.uResolution.value[0] = width;
+      this.uniforms.uResolution.value[1] = height;
+      this.uniforms.uResolution.value[2] = mipLevelCount;
     }
+    await this.initialize();
     this.material.uniformsNeedUpdate = true;
 
     const renderer = this.renderer;
@@ -217,6 +238,8 @@ export class WebGLHierarchicalSSRPass {
     this.scene.clear();
     this.renderer = null;
     this.outputTarget = null;
+    this.uniforms = null;
+    this.initialized = false;
     this.disposed = true;
   }
 }
