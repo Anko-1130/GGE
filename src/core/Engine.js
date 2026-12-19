@@ -133,8 +133,6 @@ export class Engine {
     if (options.bloom && typeof options.bloom === "object" && !Array.isArray(options.bloom)) {
       merged.bloom = { ...this.hdrOptions.bloom, ...options.bloom };
     }
-    const validated = createHDRPipelineConfig(merged);
-    this.hdrOptions = validated;
     if (options.optics && typeof options.optics === "object" && !Array.isArray(options.optics)) {
       merged.optics = { ...this.hdrOptions.optics, ...options.optics };
       for (const key of ["camera", "dof", "airy", "lensFlare", "chromaticAberration"]) {
@@ -143,6 +141,8 @@ export class Engine {
         }
       }
     }
+    const validated = createHDRPipelineConfig(merged);
+    this.hdrOptions = validated;
     if (this.renderer) this.#rebuildHDRPipeline();
     return validated;
   }
