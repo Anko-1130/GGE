@@ -79,10 +79,8 @@ export function createWebGLPhysicalMaterial(options = {}) {
     anisotropyRotation: config.anisotropyRotation,
     iridescence: config.iridescence,
     iridescenceIOR: config.iridescenceIOR,
-    iridescenceThicknessRange: [
-      config.iridescenceThicknessMinimum,
-      config.iridescenceThicknessMaximum
-    ],
+    iridescenceThicknessMinimum: config.iridescenceThicknessMinimum,
+    iridescenceThicknessMaximum: config.iridescenceThicknessMaximum,
     transmission: config.transmission,
     thickness: config.thickness,
     attenuationColor: linearColor(config.attenuationColor),
