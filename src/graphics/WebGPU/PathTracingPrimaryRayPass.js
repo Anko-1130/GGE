@@ -71,6 +71,7 @@ export class PathTracingPrimaryRayPass {
     if (!Number.isSafeInteger(frameIndex) || frameIndex < 0 || frameIndex > 0xffffffff) {
       throw new RangeError("Path tracing frameIndex must be a uint32.");
     }
+    camera.updateWorldMatrix?.(true, false);
     camera.updateMatrixWorld(true);
     camera.updateProjectionMatrix?.();
     const pixelCount = width * height;
@@ -82,11 +83,11 @@ export class PathTracingPrimaryRayPass {
     }
     const inverseProjection = requireMatrix(camera.projectionMatrixInverse, "inverse projection");
     const cameraWorld = requireMatrix(camera.matrixWorld, "camera world transform");
-    const cameraPosition = camera.getWorldPosition({ x: 0, y: 0, z: 0 });
+    const cameraPosition = [cameraWorld[12], cameraWorld[13], cameraWorld[14]];
     const data = new ArrayBuffer(160);
     const uints = new Uint32Array(data);
     uints.set([width, height, frameIndex, camera.isPerspectiveCamera ? 1 : 0], 0);
-    new Float32Array(data, 16, 4).set([cameraPosition.x, cameraPosition.y, cameraPosition.z, 1]);
+    new Float32Array(data, 16, 4).set([cameraPosition[0], cameraPosition[1], cameraPosition[2], 1]);
     new Float32Array(data, 32, 16).set(inverseProjection);
     new Float32Array(data, 96, 16).set(cameraWorld);
     this.device.queue.writeBuffer(this.parameterBuffer, 0, data);
