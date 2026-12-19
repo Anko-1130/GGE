@@ -206,7 +206,9 @@ export function createSDFScene(sourcePrimitives) {
         throw new Error("Unreachable SDF primitive type.");
     }
   });
-  const frozenPrimitives = Object.freeze(primitives);\n  const hierarchy = buildSDFHierarchy(primitives);\n  return Object.freeze({ primitives: frozenPrimitives, hierarchy });
+  const frozenPrimitives = Object.freeze(primitives);
+  const hierarchy = buildSDFHierarchy(primitives);
+  return Object.freeze({ primitives: frozenPrimitives, hierarchy });
 }
 
 function distanceToPrimitive(point, primitive) {
