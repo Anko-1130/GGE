@@ -533,6 +533,14 @@ fn main(@builtin(global_invocation_id) invocation: vec3<u32>) {
     var exitSubsurface = false;
 
     if (material.subsurfaceParameters.x > 0.5) {
+      let entryCosine = clamp(abs(dot(hit.normal, -ray.direction)), 0.0, 1.0);
+      let entryFresnel = fresnelDielectric(entryCosine, material.sigmaAAndIOR.w);
+      if (random01(&rng) < entryFresnel) {
+        let entryNormal = select(hit.normal, -hit.normal, dot(ray.direction, hit.normal) > 0.0);
+        let reflectedDirection = normalize(reflect(ray.direction, entryNormal));
+        ray = Ray(hit.position + entryNormal * RAY_BIAS, RAY_BIAS, reflectedDirection, 1e30);
+        continue;
+      }
       let sss = randomWalkSubsurface(hit, ray, material, &rng);
       if (sss.success == 0u) break;
       throughput *= sss.throughput;
