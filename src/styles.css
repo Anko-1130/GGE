@@ -21,6 +21,8 @@
   --left-width: 18%;
   --right-width: 22%;
   --bottom-height: 25%;
+  --project-width: 190px;
+  --console-width: 27%;
 }
 * { box-sizing: border-box; }
 html, body, #root { width: 100%; height: 100%; min-width: 320px; min-height: 0; margin: 0; }
@@ -185,7 +187,7 @@ button:focus-visible, input:focus-visible, select:focus-visible {
   overflow: hidden;
   background: var(--surface-1);
 }
-.hierarchy-panel { grid-column: 1; grid-row: 1 / 4; border-right: 1px solid var(--line); }
+.hierarchy-panel { grid-column: 1; grid-row: 1; border-right: 1px solid var(--line); }
 .inspector-panel { grid-column: 5; grid-row: 1 / 4; border-left: 1px solid var(--line); }
 .viewport {
   position: relative;
@@ -200,20 +202,44 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 .viewport__canvas { display: block; width: 100%; height: 100%; outline: none; touch-action: none; }
 .panel-splitter { z-index: 4; background: #1c1c1c; touch-action: none; user-select: none; }
 .panel-splitter:hover, .panel-splitter:active { background: #586b84; }
-.splitter-left { grid-column: 2; grid-row: 1 / 4; cursor: col-resize; }
-.splitter-right { grid-column: 4; grid-row: 1 / 4; cursor: col-resize; }
-.splitter-bottom { grid-column: 3; grid-row: 2; cursor: row-resize; }
+.splitter-left { grid-column: 2; grid-row: 1; cursor: col-resize; }
+.splitter-right { grid-column: 4; grid-row: 1; cursor: col-resize; }
+.splitter-bottom { grid-column: 1 / 5; grid-row: 2; cursor: row-resize; }
 .bottom-dock {
   display: grid;
-  grid-column: 3;
+  grid-column: 1 / 5;
   grid-row: 3;
-  grid-template-columns: minmax(0, 1.65fr) minmax(210px, 1fr);
+  grid-template-columns: minmax(160px, var(--project-width)) 6px minmax(260px, 1fr) 6px minmax(210px, var(--console-width));
   min-width: 0;
   min-height: 0;
   overflow: hidden;
 }
-.asset-panel, .console-panel { border-top: 1px solid var(--line); }
-.console-panel { border-left: 1px solid var(--line); }
+.project-panel { grid-column: 1; grid-row: 1; border-top: 1px solid var(--line); }
+.project-splitter { grid-column: 2; grid-row: 1; }
+.asset-panel { grid-column: 3; grid-row: 1; border-top: 1px solid var(--line); }
+.console-splitter { grid-column: 4; grid-row: 1; }
+.console-panel { grid-column: 5; grid-row: 1; border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
+.bottom-splitter { z-index: 4; background: #1c1c1c; touch-action: none; user-select: none; }
+.bottom-splitter:hover, .bottom-splitter:active { background: #586b84; }
+.bottom-splitter.project-splitter, .bottom-splitter.console-splitter { cursor: col-resize; }
+.project-tree { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 9px 8px 14px; }
+.project-root, .project-folder-label, .project-item {
+  display: flex; align-items: center; gap: 8px; min-width: 0; height: 29px; color: #d2d2d2; font-size: 11px;
+}
+.project-root { padding: 0 6px; color: #ededed; font-weight: 600; }
+.project-root .project-icon, .project-folder-label .project-icon, .project-item .project-icon { width: 14px; height: 14px; color: #b6c6df; }
+.project-section { margin-top: 7px; }
+.project-folder-label { padding: 0 5px; color: #c7c7c7; }
+.project-folder-label small { margin-left: auto; color: #8d8d8d; font-size: 9px; }
+.project-chevron { width: 12px; height: 12px; flex: 0 0 12px; color: #a2a2a2; }
+.project-folder-items { padding-left: 18px; }
+.project-item { width: 100%; padding: 0 7px; border: 0; border-radius: 3px; background: transparent; text-align: left; }
+.project-item span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-item:hover { background: #383838; color: #fff; }
+.project-empty { padding: 5px 8px 5px 23px; color: #858585; font-size: 10px; }
+.bottom-dock:has(.project-panel.collapsed) { grid-template-columns: 38px 6px minmax(260px,1fr) 6px minmax(210px,var(--console-width)); }
+.bottom-dock:has(.asset-panel.collapsed) { grid-template-columns: minmax(160px,var(--project-width)) 6px 38px 6px minmax(210px,var(--console-width)); }
+.bottom-dock:has(.console-panel.collapsed) { grid-template-columns: minmax(160px,var(--project-width)) 6px minmax(260px,1fr) 6px 38px; }
 .panel-heading {
   display: flex;
   align-items: center;
@@ -476,9 +502,9 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 .editor-panel.collapsed > :not(.panel-heading) { display: none; }
 .editor-workspace:has(.hierarchy-panel.collapsed) { grid-template-columns: 38px 6px minmax(0, 1fr) 6px minmax(240px, var(--right-width)); }
 .editor-workspace:has(.inspector-panel.collapsed) { grid-template-columns: minmax(190px, var(--left-width)) 6px minmax(0, 1fr) 6px 38px; }
-.editor-workspace:has(.asset-panel.collapsed) { grid-template-rows: minmax(220px, 1fr) 6px 39px; }
 .editor-panel.collapsed .panel-heading strong { display: none; }
 .editor-panel.collapsed .panel-heading { justify-content: center; padding: 0 3px; }
+.bottom-dock .editor-panel.collapsed .panel-heading strong { display: none; }
 @media (max-width: 1100px) {
   :root { --left-width: 20%; --right-width: 25%; --bottom-height: 24%; }
   .tool-button { min-width: 66px; padding-inline: 7px; }
@@ -516,13 +542,17 @@ button:focus-visible, input:focus-visible, select:focus-visible {
   .editor-workspace > .viewport { display: none; position: absolute; inset: 0; width: 100%; height: 100%; }
   .editor-workspace > .viewport.mobile-active { display: block; }
   .editor-panel { display: none; position: absolute; z-index: 5; inset: 0; width: 100%; height: 100%; max-height: none; border: 0; box-shadow: none; }
-  .hierarchy-panel, .inspector-panel, .asset-panel, .console-panel { inset: 0; width: 100%; height: 100%; border: 0; }
+  .hierarchy-panel, .project-panel, .inspector-panel, .asset-panel, .console-panel { inset: 0; width: 100%; height: 100%; border: 0; }
   .bottom-dock { display: contents; }
+  .bottom-splitter { display: none; }
   .editor-panel.mobile-active { display: flex; }
   .panel-collapse, .panel-splitter { display: none; }
   .panel-heading { height: 43px; min-height: 43px; flex-basis: 43px; padding-inline: 15px; font-size: 11px; }
   .panel-toolbar { min-height: 44px; padding: 6px 12px; }
   .hierarchy-tree { padding-top: 8px; }
+  .project-tree { padding: 12px 15px 22px; }
+  .project-root, .project-folder-label, .project-item { height: 41px; font-size: 13px; }
+  .project-empty { padding: 6px 10px 6px 24px; font-size: 12px; }
   .tree-entry { height: 41px; }
   .tree-row { height: 41px; padding-right: 14px; font-size: 13px; }
   .tree-row small { font-size: 9px; }
