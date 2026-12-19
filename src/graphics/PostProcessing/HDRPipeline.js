@@ -10,6 +10,8 @@ import { lensflare } from "three/addons/tsl/display/LensflareNode.js";
 import { chromaticAberration } from "three/addons/tsl/display/ChromaticAberrationNode.js";
 import { createPhysicalCameraModel, createChromaticAiryPSFKernel } from "../Optics/PhysicalCameraModel.js";
 import { createAiryKernelTexture, createAiryDiffractionNode } from "../Optics/AiryDiffractionNode.js";
+import { createLensGhostLUT } from "../Optics/LensSystem.js";
+import { createLensGhostTextures, createPhysicalLensGhostNode } from "../Optics/PhysicalLensGhostNode.js";
 import { createHDRPipelineConfig } from "./HDRPipelineConfig.js";
 import { createACES2OutputNode } from "../Color/ACES2OutputNode.js";
 
@@ -57,10 +59,8 @@ export class HDRPipeline {
     this.dofPass = null;
     this.lensFlarePass = null;
     this.airyKernelTexture = null;
-    this.froxelTexture = null;
-    this.pathTracingTexture = null;
-    this.froxelBinding = null;
-    this.pathTracingBinding = null;
+    this.lensGhostTextures = [];
+
     this.exposureUniform = null;
     this.aces2Parameters = null;
     this.disposed = false;
@@ -147,7 +147,7 @@ export class HDRPipeline {
       const normalizedDepth = log(viewDepth.div(grid.near)).div(Math.log(grid.far / grid.near));
       const halfSlice = 0.5 / grid.depthSlices;
       const sliceUV = clamp(
-        normalizedDepth.sub(halfSlice),
+        normalizedDepth,
         float(halfSlice),
         float(1 - halfSlice)
       );
@@ -195,6 +195,34 @@ export class HDRPipeline {
         width,
         height,
         radiusPixels: kernel.radiusPixels
+      });
+    }
+
+    if (this.config.optics.lensSystem.enabled) {
+      const prescription = this.config.optics.lensSystem;
+      let horizontalFovRadians;
+      let verticalFovRadians;
+      if (this.camera.isPerspectiveCamera) {
+        verticalFovRadians = this.camera.fov * Math.PI / 180;
+        horizontalFovRadians = 2 * Math.atan(
+          Math.tan(verticalFovRadians * 0.5) * (width / height)
+        );
+      } else {
+        verticalFovRadians = 2 * Math.atan(
+          prescription.sensorHeightMm / (2 * prescription.focalLengthMm)
+        );
+        horizontalFovRadians = 2 * Math.atan(
+          prescription.sensorWidthMm / (2 * prescription.focalLengthMm)
+        );
+      }
+      const lookup = createLensGhostLUT(prescription, {
+        horizontalFovRadians,
+        verticalFovRadians,
+        wavelengthsNm: this.config.optics.airy.wavelengthsNm
+      });
+      this.lensGhostTextures = createLensGhostTextures(lookup);
+      outputNode = createPhysicalLensGhostNode(outputNode, this.lensGhostTextures, {
+        intensity: prescription.intensity
       });
     }
 
@@ -275,6 +303,7 @@ export class HDRPipeline {
     this.dofPass?.dispose?.();
     this.lensFlarePass?.dispose?.();
     this.airyKernelTexture?.dispose();
+    for (const texture of this.lensGhostTextures) texture.dispose();
     this.froxelTexture?.dispose();
     this.pathTracingTexture?.dispose();
     // GTAONode r187 owns these resources but does not expose a public dispose().
@@ -292,6 +321,7 @@ export class HDRPipeline {
     this.dofPass = null;
     this.lensFlarePass = null;
     this.airyKernelTexture = null;
+    this.lensGhostTextures = [];
     this.exposureUniform = null;
     this.aces2Parameters = null;
     if (this.renderer && this.previousRendererSettings) {
