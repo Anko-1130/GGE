@@ -45,6 +45,8 @@ export class PathTracingPass {
     this.pipelinePromise = null;
     this.parameterBuffer = null;
     this.emptyLightBuffer = null;
+    this.fallbackMaterialTexture = null;
+    this.fallbackMaterialSampler = null;
     this.disposed = false;
   }
 
@@ -76,8 +78,25 @@ export class PathTracingPass {
         size: 64,
         usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
       });
+      const fallbackTexture = this.device.createTexture({
+        label: "GGE White Fallback Material Texture Array",
+        size: { width: 1, height: 1, depthOrArrayLayers: 1 },
+        format: "rgba8unorm",
+        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST
+      });
+      this.device.queue.writeTexture(
+        { texture: fallbackTexture }, new Uint8Array([255, 255, 255, 255]),
+        { bytesPerRow: 4, rowsPerImage: 1 }, { width: 1, height: 1, depthOrArrayLayers: 1 }
+      );
+      const fallbackSampler = this.device.createSampler({
+        label: "GGE Fallback Material Sampler",
+        addressModeU: "repeat", addressModeV: "repeat",
+        magFilter: "linear", minFilter: "linear", mipmapFilter: "linear"
+      });
       this.pipeline = pipeline;
       this.parameterBuffer = parameters;
+      this.fallbackMaterialTexture = fallbackTexture;
+      this.fallbackMaterialSampler = fallbackSampler;
       return this;
     })();
     try {
@@ -94,6 +113,7 @@ export class PathTracingPass {
   async dispatch({
     sceneBVH,
     materialBuffer,
+    materialTextureArray = null,
     lightBuffer,
     rayBuffer,
     radianceBuffer,
@@ -175,7 +195,9 @@ export class PathTracingPass {
         { binding: 7, resource: { buffer: lightBuffer } },
         { binding: 8, resource: { buffer: rayBuffer } },
         { binding: 9, resource: { buffer: radianceBuffer } },
-        { binding: 10, resource: { buffer: this.parameterBuffer } }
+        { binding: 10, resource: { buffer: this.parameterBuffer } },
+        { binding: 11, resource: (materialTextureArray?.texture ?? this.fallbackMaterialTexture).createView({ dimension: "2d-array" }) },
+        { binding: 12, resource: materialTextureArray?.sampler ?? this.fallbackMaterialSampler }
       ]
     });
     const encoder = this.device.createCommandEncoder({ label: "GGE Physical Path Tracing" });
@@ -198,6 +220,9 @@ export class PathTracingPass {
     this.parameterBuffer = null;
     this.emptyLightBuffer?.destroy();
     this.emptyLightBuffer = null;
+    this.fallbackMaterialTexture?.destroy();
+    this.fallbackMaterialTexture = null;
+    this.fallbackMaterialSampler = null;
     this.pipeline = null;
     this.pipelinePromise = null;
     this.device = null;
