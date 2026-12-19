@@ -1,35 +1,75 @@
 export function normalizeSunDirection(direction) {
-  if (!Array.isArray(direction) || direction.length !== 3 || direction.some((value) => !Number.isFinite(value))) {
+  if (!Array.isArray(direction) || direction.length !== 3 || direction.some(value => !Number.isFinite(value))) {
     throw new TypeError("Sun direction must be a finite vec3.");
   }
   const length = Math.hypot(...direction);
   if (length <= 1e-12) throw new RangeError("Sun direction cannot be zero.");
-  return direction.map((value) => value / length);
+  return direction.map(value => value / length);
+}
+
+export function calculateMoonDirection(sunDirection, moonPhase = 0.5) {
+  const sun = normalizeSunDirection(sunDirection);
+  if (!Number.isFinite(moonPhase) || moonPhase < 0 || moonPhase > 1) {
+    throw new RangeError("Moon phase must be in [0, 1].");
+  }
+  // Match the WGSL sky's east-up-north basis: cross(sun, north).
+  let tangent = [sun[1], -sun[0], 0];
+  let length = Math.hypot(...tangent);
+  if (length <= 1e-8) {
+    tangent = [0, sun[2], -sun[1]];
+    length = 1;
+  }
+  tangent = tangent.map(value => value / length);
+  const angle = moonPhase * Math.PI * 2;
+  return normalizeSunDirection(sun.map((value, index) =>
+    value * Math.cos(angle) + tangent[index] * Math.sin(angle)
+  ));
 }
 
 export function createSkyViewParameters({
   sunDirection = [0, 0.92, 0.392],
   solarIrradiance = 20,
   mieG = 0.8,
-  integrationSteps = 48,
+  integrationSteps = 128,
   cameraAltitude = 1200,
-  groundAlbedo = 0.18
+  groundAlbedo = 0.18,
+  moonPhase = 0.5,
+  airglowIntensity = 0.025,
+  auroraIntensity = 0,
+  lightPollution = 0,
+  starIntensity = 1,
+  galacticIntensity = 1,
+  zodiacalIntensity = 0.035,
+  timeSeconds = 0,
+  solarSpectrum = [1, 1, 1]
 } = {}) {
   const normalizedSunDirection = normalizeSunDirection(sunDirection);
-  if (!Number.isFinite(solarIrradiance) || solarIrradiance < 0) {
-    throw new RangeError("Solar irradiance must be finite and non-negative.");
+  const ranges = [
+    ["solarIrradiance", solarIrradiance, 0, 1000],
+    ["mieG", mieG, 0, 0.98],
+    ["cameraAltitude", cameraAltitude, 0, 100_000],
+    ["groundAlbedo", groundAlbedo, 0, 1],
+    ["moonPhase", moonPhase, 0, 1],
+    ["airglowIntensity", airglowIntensity, 0, 4],
+    ["auroraIntensity", auroraIntensity, 0, 16],
+    ["lightPollution", lightPollution, 0, 16],
+    ["starIntensity", starIntensity, 0, 16],
+    ["galacticIntensity", galacticIntensity, 0, 16],
+    ["zodiacalIntensity", zodiacalIntensity, 0, 4],
+    ["timeSeconds", timeSeconds, 0, 1e9]
+  ];
+  for (const [name, value, min, max] of ranges) {
+    if (!Number.isFinite(value) || value < min || value > max) {
+      const displayName = name === "groundAlbedo" ? "Ground albedo" : name;
+      throw new RangeError(displayName + " must be finite and in [" + min + ", " + max + "].");
+    }
   }
-  if (!Number.isFinite(mieG) || mieG < 0 || mieG > 0.98) {
-    throw new RangeError("Mie anisotropy must be in [0, 0.98].");
+  if (!Array.isArray(solarSpectrum) || solarSpectrum.length !== 3 ||
+      solarSpectrum.some(value => !Number.isFinite(value) || value < 0 || value > 4)) {
+    throw new RangeError("Solar spectrum must be a finite non-negative linear RGB triplet in [0, 4].");
   }
   if (!Number.isInteger(integrationSteps) || integrationSteps < 4 || integrationSteps > 256) {
     throw new RangeError("Sky view integrationSteps must be from 4 to 256.");
-  }
-  if (!Number.isFinite(cameraAltitude) || cameraAltitude < 0) {
-    throw new RangeError("Camera altitude must be non-negative.");
-  }
-  if (!Number.isFinite(groundAlbedo) || groundAlbedo < 0 || groundAlbedo > 1) {
-    throw new RangeError("Ground albedo must be in [0, 1].");
   }
   return Object.freeze({
     sunDirection: Object.freeze(normalizedSunDirection),
@@ -37,7 +77,16 @@ export function createSkyViewParameters({
     mieG,
     integrationSteps,
     cameraAltitude,
-    groundAlbedo
+    groundAlbedo,
+    moonPhase,
+    airglowIntensity,
+    auroraIntensity,
+    lightPollution,
+    starIntensity,
+    galacticIntensity,
+    zodiacalIntensity,
+    timeSeconds,
+    solarSpectrum: Object.freeze([...solarSpectrum])
   });
 }
 

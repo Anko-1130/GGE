@@ -6,6 +6,8 @@ import { float, mrt } from "three/tsl";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { createLighting } from "./Lighting/createLighting.js";
+import { createSnowMaterial, createIceMaterial } from "./Materials/CryosphereMaterials.js";
+import { createSnowCrystalGeometry, createIceCrystalGeometry } from "./Materials/SnowCrystalGeometry.js";
 
 function disposeSceneResources(scene) {
   const geometries = new Set();
@@ -84,7 +86,8 @@ export function createShowcaseScene(renderer, skyBackgroundTexture = null, optio
     environmentEnergy: "single scene-level multiplier; material envMapIntensity = 1",
     diffuseProbe: "atmosphere SH9 available for probe/GI consumers",
     specularPrefilter: "PMREM",
-    bloom: "selective per-material HDR emission mask"
+    bloom: "selective per-material HDR emission mask",
+    cryosphere: "spectral snow albedo, grain-scale BSSRDF and dispersive ice transmission"
   });
 
   const camera = new PerspectiveCamera(48, 1, 0.05, 500);
@@ -142,6 +145,57 @@ export function createShowcaseScene(renderer, skyBackgroundTexture = null, optio
   right.castShadow = true;
   right.receiveShadow = true;
   scene.add(right);
+
+
+  // Snow accumulation and faceted ice are rendered through the existing
+  // linear-HDR PBR, PMREM, CSM and path-traced material pipeline.
+  const snowField = new Mesh(
+    new SphereGeometry(1, 96, 64),
+    createSnowMaterial({
+      grainRadiusMm: 0.22,
+      impurityPpm: 0.15,
+      asymmetry: 0.84,
+      thicknessMeters: 0.12
+    })
+  );
+  snowField.name = "Spectral Snow Accumulation";
+  snowField.position.set(-4.15, -0.47, -2.5);
+  snowField.scale.set(2.25, 0.48, 1.7);
+  snowField.castShadow = true;
+  snowField.receiveShadow = true;
+  scene.add(snowField);
+
+  const snowCrystal = new Mesh(
+    createSnowCrystalGeometry({ radius: 0.82, thickness: 0.045, branchLength: 0.2 }),
+    createSnowMaterial({ grainRadiusMm: 0.08, impurityPpm: 0.02, roughness: 0.72 })
+  );
+  snowCrystal.name = "Sixfold Dendritic Snow Crystal";
+  snowCrystal.position.set(-4.05, 0.045, -2.35);
+  snowCrystal.rotation.x = -Math.PI / 2;
+  snowCrystal.rotation.z = 0.18;
+  snowCrystal.castShadow = true;
+  scene.add(snowCrystal);
+
+  const icePrism = new Mesh(
+    createIceCrystalGeometry({ radius: 0.34, height: 2.05, topScale: 0.78 }),
+    createIceMaterial({ thicknessMeters: 0.36, roughness: 0.065, clearcoat: 0.96, dispersion: 0.045 })
+  );
+  icePrism.name = "Dispersive Hexagonal Ice Crystal";
+  icePrism.position.set(4.1, 0.12, -2.6);
+  icePrism.rotation.z = 0.08;
+  icePrism.castShadow = true;
+  icePrism.receiveShadow = true;
+  scene.add(icePrism);
+
+  const iceShard = new Mesh(
+    createIceCrystalGeometry({ radius: 0.19, height: 1.15, topScale: 0.48 }),
+    createIceMaterial({ thicknessMeters: 0.12, roughness: 0.035, clearcoat: 1, dispersion: 0.055 })
+  );
+  iceShard.name = "Secondary Ice Facet";
+  iceShard.position.set(4.62, -0.22, -2.15);
+  iceShard.rotation.z = -0.42;
+  iceShard.castShadow = true;
+  scene.add(iceShard);
 
   function refreshEnvironment() {
     if (!skyBackgroundTexture) return false;

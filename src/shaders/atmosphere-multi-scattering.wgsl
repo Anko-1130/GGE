@@ -6,6 +6,8 @@ struct MultiScatteringParameters {
   radiiAndHeights: vec4<f32>, // ground, top, Rayleigh scale height, Mie scale height
   scattering: vec4<f32>,      // Rayleigh RGB, Mie scalar
   solarAndPhase: vec4<f32>,   // solar irradiance, Mie g, padding
+  ozoneAbsorption: vec4<f32>,
+  ozoneProfile: vec4<f32>,    // peak altitude, half width, Mie absorption, padding
   integration: vec4<u32>,     // directions, path steps, output width, output height
 };
 @group(0) @binding(0) var multiScatteringOutput: texture_storage_2d<rgba16float, write>;
@@ -56,6 +58,10 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let betaMie = parameters.scattering.w;
   let solarIrradiance = parameters.solarAndPhase.x;
   let mieG = clamp(parameters.solarAndPhase.y, 0.0, 0.98);
+  let ozoneAbsorption = parameters.ozoneAbsorption.xyz;
+  let ozonePeakAltitude = parameters.ozoneProfile.x;
+  let ozoneHalfWidth = max(parameters.ozoneProfile.y, 1.0);
+  let mieAbsorption = parameters.ozoneProfile.z;
   let directionCount = max(parameters.integration.x, 1u);
   let pathSteps = max(parameters.integration.y, 1u);
   let atmosphereHeight = topRadius - groundRadius;
@@ -80,6 +86,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let stepLength = rayDistance / f32(pathSteps);
     var opticalDepthRayleigh = 0.0;
     var opticalDepthMie = 0.0;
+    var opticalDepthOzone = 0.0;
     var rayRadiance = vec3<f32>(0.0);
     let cosineScattering = clamp(dot(-direction, sunDirection), -1.0, 1.0);
     let phaseRayleigh = rayleighPhase(cosineScattering);
@@ -95,7 +102,13 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
       let densityMie = exp(-sampleAltitude / mieScaleHeight);
       opticalDepthRayleigh += densityRayleigh * stepLength;
       opticalDepthMie += densityMie * stepLength;
-      let viewTransmittance = exp(-betaRayleigh * opticalDepthRayleigh - vec3<f32>(betaMie * opticalDepthMie));
+      let ozoneDensity = max(1.0 - abs(sampleAltitude - ozonePeakAltitude) / ozoneHalfWidth, 0.0);
+      opticalDepthOzone += ozoneDensity * stepLength;
+      let viewTransmittance = exp(
+        -betaRayleigh * opticalDepthRayleigh -
+        vec3<f32>((betaMie + mieAbsorption) * opticalDepthMie) -
+        ozoneAbsorption * opticalDepthOzone
+      );
       let sunTransmittance = sampleTransmittance(dot(radialUp, sunDirection), sampleAltitude, atmosphereHeight);
       let source = betaRayleigh * (densityRayleigh * phaseRayleigh) +
         vec3<f32>(betaMie * densityMie * phaseMie);

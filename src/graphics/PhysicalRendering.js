@@ -134,3 +134,41 @@ export {
   uploadPathTracingTextureArray,
   PATH_MATERIAL_TEXTURE_LAYER_SENTINEL
 } from "./WebGPU/PathTracingMaterialLayout.js";
+
+export {
+  evaluateCIE1931ColorMatchingFunctions,
+  planckSpectralRadiance,
+  xyzToACEScg,
+  integrateSpectrumToXYZ,
+  spectralReflectanceToACEScg,
+  blackbodyToACEScg,
+  evaluateRayleighScattering,
+  createRayleighRGB
+} from "./Color/SpectralColorimetry.js";
+export {
+  evaluateIceAbsorptionCoefficient,
+  evaluateIceRefractiveIndex,
+  evaluateDielectricFresnel,
+  evaluateSnowSpectralReflectance,
+  evaluateSnowACEScg,
+  evaluateIceOpticalResponse,
+  evaluateIceACEScg,
+  evaluateAnisotropicGGXDistribution
+} from "./Environment/CryosphereOptics.js";
+export { createSnowMaterial, createIceMaterial } from "./Materials/CryosphereMaterials.js";
+export { createSnowCrystalGeometry, createIceCrystalGeometry } from "./Materials/SnowCrystalGeometry.js";
+export {
+  createAtmosphereModel,
+  evaluateOzoneDensity,
+  integrateAtmosphereTransmittance
+} from "./Environment/AtmosphereModel.js";
+export {
+  createSkyViewParameters,
+  calculateSolarDirection,
+  calculateMoonDirection
+} from "./Environment/SkyViewConfig.js";
+
+export {
+  xyzToLinearSRGB,
+  solarSpectrumToLinearSRGB
+} from "./Color/SpectralColorimetry.js";

@@ -41,3 +41,14 @@
 - Optional Academy white scaling is disabled for these presets because their limiting and display primaries are identical.
 - `tests/fixtures/aces2-academy-reference.ctl` and `tools/aces2/compare-academy-ctl.py` compare CPU matrices and all 362 padded values in Reach-M, Cusp, and Upper Hull Gamma for all three targets against official Academy CTL. This comparison is a CI gate.
 - Browser/device image validation and HDR presentation surface validation are intentionally not included in this task.
+
+
+## Spectral color, cryosphere and expanded atmosphere
+
+- `SpectralColorimetry.js` provides analytic CIE 1931 2-degree color matching functions, Planck spectral radiance, wavelength-integrated XYZ, ACEScg conversion, spectral reflectance conversion and wavelength-dependent Rayleigh coefficients. Spectral integration is performed in linear light; Academy ACES 2 remains the single final display transform.
+- Snow reflectance uses a grain-size-dependent reduced-scattering two-stream model with wavelength-dependent ice absorption and impurity absorption. `createSnowMaterial()` transfers this spectrum into the existing layered PBR and random-walk BSSRDF material profile.
+- Clear ice uses wavelength-dependent refractive index, dielectric Fresnel, bulk absorption and dispersion. `createIceMaterial()` configures the existing transmission/clearcoat physical material path rather than introducing a competing BRDF.
+- `createSnowCrystalGeometry()` generates sixfold dendritic plate geometry with branch structure and bevelled facets. `createIceCrystalGeometry()` generates hexagonal ice prisms. Both participate in CSM, GGX PMREM and standard resource disposal.
+- Atmosphere transmittance includes Rayleigh scattering, aerosol scattering/absorption and a localized ozone absorption profile. The transmittance LUT is 512x128; multiple scattering is 128x64 with 48 Fibonacci-sphere directions and 12 path steps; the sky view is 1536x768 with 96 camera-ray integration steps. These are production-oriented numerical approximations, not an all-orders spectral path tracer.
+- The night sky includes stable sub-pixel stars with time twinkle, a multiscale galactic plane with dark dust lanes, ecliptic zodiacal light, upper-atmosphere airglow, animated auroral curtains, separate anthropogenic horizon glow, and a phase-dependent lunar disc. Solar/lunar directions, moon phase and night-sky controls are available through `setAtmosphereTimeOfDay()` and `setAtmosphereParameters()`.
+- The showcase includes snow accumulation, a sixfold snow crystal, dispersive hexagonal ice prisms and an ice shard using the same scene-linear environment, CSM and HDR material pipeline.
