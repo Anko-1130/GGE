@@ -52,6 +52,7 @@ export class Engine {
     this.froxelVolumePasses = new Set();
     this.softwareBVHRayQueryPasses = new Set();
     this.sdfRayMarchPasses = new Set();
+    this.physicalDepthOfFieldPasses = new Set();
     this.resizeObserver = null;
     this.frameHandle = 0;
     this.lastFrameTime = 0;
@@ -246,6 +247,16 @@ export class Engine {
     return pass;
   }
 
+  async createPhysicalDepthOfFieldPass(options = {}) {
+    if (!this.device) throw new Error("Initialize GGE before creating a physical depth-of-field pass.");
+    if (this.disposed) throw new Error("Cannot create a depth-of-field pass on a disposed GGE Engine.");
+    const { PhysicalDepthOfFieldPass } = await import("../graphics/Optics/PhysicalDepthOfFieldPass.js");
+    if (this.disposed) throw new Error("Cannot create a depth-of-field pass on a disposed GGE Engine.");
+    const pass = new PhysicalDepthOfFieldPass(this.device, options);
+    this.physicalDepthOfFieldPasses.add(pass);
+    return pass;
+  }
+
   setHDRExposure(exposure) {
     const validated = createHDRPipelineConfig({ ...this.hdrOptions, exposure });
     this.hdrOptions = validated;
@@ -347,6 +358,8 @@ export class Engine {
     this.softwareBVHRayQueryPasses.clear();
     for (const sdfPass of this.sdfRayMarchPasses) sdfPass.dispose();
     this.sdfRayMarchPasses.clear();
+    for (const opticsPass of this.physicalDepthOfFieldPasses) opticsPass.dispose();
+    this.physicalDepthOfFieldPasses.clear();
     this.ddgiMaterialBridge?.dispose();
     this.renderGraph?.dispose();
     this.world.dispose();

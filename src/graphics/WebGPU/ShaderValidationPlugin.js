@@ -17,6 +17,7 @@ import restirReservoir from "../../shaders/restir-reservoir.wgsl?raw";
 import froxelIntegrate from "../../shaders/froxel-integrate.wgsl?raw";
 import bvhRayQuery from "../../shaders/bvh-ray-query.wgsl?raw";
 import sdfRayMarch from "../../shaders/sdf-ray-march.wgsl?raw";
+import physicalDepthOfField from "../../shaders/physical-depth-of-field.wgsl?raw";
 
 const SHADER_SOURCES = Object.freeze([
   ["visibility-cull", visibilityCull],
@@ -37,7 +38,8 @@ const SHADER_SOURCES = Object.freeze([
   ["restir-reservoir", restirReservoir],
   ["froxel-integrate", froxelIntegrate],
   ["bvh-ray-query", bvhRayQuery],
-  ["sdf-ray-march", sdfRayMarch]
+  ["sdf-ray-march", sdfRayMarch],
+  ["physical-depth-of-field", physicalDepthOfField]
 ]);
 
 const PIPELINE_ENTRY_POINTS = Object.freeze([
@@ -56,7 +58,8 @@ const PIPELINE_ENTRY_POINTS = Object.freeze([
   ["restir-reservoir", "main"],
   ["froxel-integrate", "main"],
   ["bvh-ray-query", "main"],
-  ["sdf-ray-march", "main"]
+  ["sdf-ray-march", "main"],
+  ["physical-depth-of-field", "main"]
 ]);
 
 export class ShaderValidationPlugin {

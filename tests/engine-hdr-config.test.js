@@ -132,3 +132,14 @@ test("engine exposes the SDF ray-march factory only after WebGPU initialization"
   assert.equal(engine.sdfRayMarchPasses.size, 0);
   await engine.dispose();
 });
+
+
+test("engine exposes the physical depth-of-field factory only after WebGPU initialization", async () => {
+  const engine = new Engine({ viewport: {} });
+  await assert.rejects(engine.createPhysicalDepthOfFieldPass({
+    width: 640,
+    height: 360
+  }), /Initialize GGE/);
+  assert.equal(engine.physicalDepthOfFieldPasses.size, 0);
+  await engine.dispose();
+});

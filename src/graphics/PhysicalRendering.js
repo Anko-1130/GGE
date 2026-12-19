@@ -50,3 +50,5 @@ export {
 export { SDFRayMarchPass } from "./WebGPU/SDFRayMarchPass.js";
 
 export { createParallaxOcclusionUV } from "./Materials/ParallaxOcclusionNode.js";
+
+export { PhysicalDepthOfFieldPass } from "./Optics/PhysicalDepthOfFieldPass.js";
