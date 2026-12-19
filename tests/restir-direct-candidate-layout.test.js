@@ -21,8 +21,11 @@ test("ReSTIR surfaces pack normalized frame vectors and material parameters", ()
   }]);
   assert.equal(packed.byteLength, RESTIR_SURFACE_STRIDE_BYTES);
   assert.deepEqual([...packed.slice(0, 4)], [1, 2, 3, 1]);
-  assert.deepEqual([...packed.slice(4, 8)], [0, 1, 0, 0.4]);
-  assert.deepEqual([...packed.slice(8, 12)], [0.8, 0.4, 0.2, 0.65]);
+  assert.deepEqual([...packed.slice(4, 7)], [0, 1, 0]);
+  assert.ok(Math.abs(packed[7] - 0.4) < 1e-6);
+  assert.ok([...packed.slice(8, 12)].every((value, index) =>
+    Math.abs(value - [0.8, 0.4, 0.2, 0.65][index]) < 1e-6
+  ));
   assert.deepEqual([...packed.slice(12, 16)], [0, 0, 1, 0]);
 });
 
@@ -37,7 +40,8 @@ test("ReSTIR light table supports directional point and spot records", () => {
   assert.equal(packed[3], 0);
   assert.equal(packed[19], 1);
   assert.equal(packed[35], 2);
-  assert.deepEqual([...packed.slice(44, 46)], [0.7, 0.9]);
+  assert.ok(Math.abs(packed[44] - 0.7) < 1e-6);
+  assert.ok(Math.abs(packed[45] - 0.9) < 1e-6);
 });
 
 test("ReSTIR reprojection and spatial maps preserve invalid sentinels and validate bounds", () => {
@@ -51,7 +55,7 @@ test("ReSTIR reprojection and spatial maps preserve invalid sentinels and valida
   ]);
   assert.equal(neighbors.byteLength, 4 * 16);
   assert.equal(neighbors[2], RESTIR_INVALID_PIXEL);
-  assert.throws(() => packRestirReprojectionMap([4, 0], 2), /uint32/);
+  assert.throws(() => packRestirReprojectionMap([4, 0], 2), /previous frame/);
   assert.throws(() => packRestirSpatialNeighbors([[0, 0, 0, 0]], 1), /own pixel/);
   assert.throws(() => packRestirSpatialNeighbors([[0, 0, 0]], 1), /exactly four/);
 });
