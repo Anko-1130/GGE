@@ -97,7 +97,11 @@ export function createPhysicalMaterialConfig(options = {}) {
       ambient: bounded(sss.ambient ?? 0, "SSS ambient"),
       attenuation: positive(sss.attenuation ?? 0.1, "SSS attenuation", { allowZero: true }),
       power: positive(sss.power ?? 2, "SSS power"),
-      scale: positive(sss.scale ?? 10, "SSS scale", { allowZero: true })
+      scale: positive(sss.scale ?? 10, "SSS scale", { allowZero: true }),
+      sigmaA: colorTriplet(sss.sigmaA ?? [0.001, 0.004, 0.01], "SSS absorption coefficients"),
+      sigmaS: colorTriplet(sss.sigmaS ?? [2, 1.5, 1], "SSS scattering coefficients"),
+      anisotropy: bounded(sss.anisotropy ?? 0.8, "SSS phase anisotropy", -0.95, 0.95),
+      thickness: positive(sss.thickness ?? 1, "SSS thickness")
     });
   } else {
     config.sss = null;

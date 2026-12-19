@@ -45,3 +45,27 @@ test("path tracing material packing preserves explicit texture-array layer indic
   assert.deepEqual([...layers.slice(20, 24)], [3, 5, 7, 0xffffffff]);
   assert.throws(() => packPathTracingMaterials([{ baseColorTextureLayer: -1 }]), /unsigned texture-array layer/);
 });
+
+
+test("path tracing accepts the BSSRDF descriptor attached to a layered physical material", () => {
+  const packed = packPathTracingMaterials([{
+    userData: {
+      ggePathTracingMaterial: {
+        albedo: [0.7, 0.4, 0.25],
+        roughness: 0.3,
+        ior: 1.4,
+        sigmaA: [0.01, 0.02, 0.03],
+        sigmaS: [2.2, 1.8, 1.1],
+        anisotropy: 0.82,
+        subsurface: true,
+        thickness: 1.7
+      }
+    }
+  }]);
+  assert.equal(packed[16], 1);
+  assert.ok(Math.abs(packed[11] - 1.4) < 1e-6);
+  assert.ok(Math.abs(packed[15] - 0.82) < 1e-6);
+  assert.ok(Math.abs(packed[17] - 1.7) < 1e-6);
+  assert.deepEqual([...packed.slice(8, 11)], [0.01, 0.02, 0.03]);
+  assert.deepEqual([...packed.slice(12, 15)], [2.2, 1.8, 1.1]);
+});

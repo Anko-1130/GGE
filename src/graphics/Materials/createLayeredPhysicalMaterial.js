@@ -273,9 +273,21 @@ export function createLayeredPhysicalMaterial(options = {}) {
     material.thicknessAttenuationNode = float(config.sss.attenuation);
     material.thicknessPowerNode = float(config.sss.power);
     material.thicknessScaleNode = float(config.sss.scale);
-    material.userData.ggeSSSMode = "three-r187-experimental-direct-translucency-approximation";
+    material.userData.ggeSSSMode = "raster-preview-direct-translucency-with-path-traced-random-walk-bssrdf";
   }
 
+  material.userData.ggePathTracingMaterial = Object.freeze({
+    albedo: Object.freeze([...config.color]),
+    emission: Object.freeze([0, 0, 0]),
+    roughness: config.roughness,
+    metalness: config.metalness,
+    ior: config.ior,
+    anisotropy: config.sss?.anisotropy ?? 0,
+    sigmaA: config.sss?.sigmaA ?? Object.freeze([0, 0, 0]),
+    sigmaS: config.sss?.sigmaS ?? Object.freeze([0, 0, 0]),
+    subsurface: Boolean(config.sss),
+    thickness: config.sss?.thickness ?? Math.max(config.thickness, 0)
+  });
   material.userData.ggePhysicalMaterial = Object.freeze({
     model: "three-r187-energy-aware-physical-node-material",
     layeredLobes: Object.freeze({
