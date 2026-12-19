@@ -212,3 +212,13 @@ test("engine exposes path tracing factories and rejects use before WebGPU initia
   assert.equal(engine.pathTracingPipelines.size, 0);
   await engine.dispose();
 });
+
+test("engine exposes ReSTIR GI and PT factories and indirect lighting controls", async () => {
+  const engine = new Engine({ viewport: {} });
+  await assert.rejects(engine.createRestirGIPipeline(), /Initialize GGE/);
+  await assert.rejects(engine.createRestirPTPipeline(), /Initialize GGE/);
+  await assert.rejects(engine.updateRestirPath({}, {}), /Initialize GGE/);
+  assert.equal(engine.restirPathPipelines.size, 0);
+  assert.equal(engine.indirectLightingBinding, null);
+  await engine.dispose();
+});
