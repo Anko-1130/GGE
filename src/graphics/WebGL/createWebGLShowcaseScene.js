@@ -15,7 +15,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { createWebGLLighting } from "./createWebGLLighting.js";
 import { createWebGLPhysicalMaterial } from "./WebGLPhysicalMaterial.js";
-import { WEBGL_BLOOM_LAYER } from "./WebGLSelectiveBloomPass.js";
+import { configureWebGLBloomSource } from "./WebGLSelectiveBloomPass.js";
 import { evaluateSnowACEScg, evaluateIceACEScg, evaluateIceRefractiveIndex } from "../Environment/CryosphereOptics.js";
 import { createSnowCrystalGeometry, createIceCrystalGeometry } from "../Materials/SnowCrystalGeometry.js";
 
@@ -158,8 +158,6 @@ export function createWebGLShowcaseScene(renderer, skyBackgroundTexture = null, 
     heroMaterial
   );
   animatedObject.name = "GGE WebGL Showcase Knot";
-  animatedObject.layers.enable(WEBGL_BLOOM_LAYER);
-  animatedObject.userData.ggeBloomIntensity = 0.85;
   animatedObject.position.set(0, 1.15, 0);
   animatedObject.castShadow = true;
   animatedObject.receiveShadow = true;
@@ -297,6 +295,9 @@ export function createWebGLShowcaseScene(renderer, skyBackgroundTexture = null, 
       : object.material ? [object.material] : [];
     for (const material of materials) lighting.csm.setupMaterial(material);
   });
+  // Preserve the material-specific bloom contribution from the WebGPU
+  // showcase while using a dedicated WebGL GLSL output-mask uniform.
+  configureWebGLBloomSource(animatedObject, 0.85);
   lighting.update();
 
   const controlsFactory = element => {
