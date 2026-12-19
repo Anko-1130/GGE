@@ -59,7 +59,8 @@ export function createSkyViewParameters({
   ];
   for (const [name, value, min, max] of ranges) {
     if (!Number.isFinite(value) || value < min || value > max) {
-      throw new RangeError(name + " must be finite and in [" + min + ", " + max + "].");
+      const displayName = name === "groundAlbedo" ? "Ground albedo" : name;
+      throw new RangeError(displayName + " must be finite and in [" + min + ", " + max + "].");
     }
   }
   if (!Array.isArray(solarSpectrum) || solarSpectrum.length !== 3 ||
