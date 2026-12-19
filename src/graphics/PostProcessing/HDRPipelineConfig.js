@@ -1,5 +1,6 @@
 import { ACES2_TARGETS } from "../Color/ACES2Parameters.js";
 import { createPhysicalCameraModel } from "../Optics/PhysicalCameraModel.js";
+import { createLensSystem } from "../Optics/LensSystem.js";
 
 const DEFAULT_CAMERA = Object.freeze({
   focalLengthMm: 50,
@@ -41,7 +42,17 @@ export const DEFAULT_HDR_PIPELINE_CONFIG = Object.freeze({
       ghostAttenuationFactor: 25,
       downSampleRatio: 4
     }),
-    chromaticAberration: Object.freeze({ enabled: false, strength: 0.002, scale: 1.1 })
+    chromaticAberration: Object.freeze({ enabled: false, strength: 0.002, scale: 1.1 }),
+    lensSystem: Object.freeze({
+      enabled: false,
+      surfaces: Object.freeze([]),
+      sensorWidthMm: 36,
+      sensorHeightMm: 24,
+      focalLengthMm: 50,
+      backDistanceMm: 8,
+      lutResolution: 32,
+      intensity: 1
+    })
   })
 });
 
@@ -129,7 +140,34 @@ function createOpticsConfig(source = {}) {
     strength: finiteInRange(aberrationSource.strength ?? 0.002, "Chromatic-aberration strength", 0, 0.05),
     scale: finiteInRange(aberrationSource.scale ?? 1.1, "Chromatic-aberration scale", 0.5, 2)
   });
-  return Object.freeze({ camera, dof, airy, lensFlare, chromaticAberration });
+  const lensSource = objectOption(source.lensSystem ?? {}, "Physical lens-system options");
+  const lensEnabled = enabledOption(lensSource, false, "Physical lens system");
+  let lensSystem;
+  if (lensEnabled) {
+    const prescription = createLensSystem(lensSource);
+    lensSystem = Object.freeze({
+      enabled: true,
+      ...prescription,
+      intensity: finiteInRange(lensSource.intensity ?? 1, "Physical lens ghost intensity", 0, 128)
+    });
+  } else {
+    lensSystem = Object.freeze({
+      enabled: false,
+      surfaces: Object.freeze([]),
+      sensorWidthMm: finiteInRange(lensSource.sensorWidthMm ?? 36, "Lens sensor width", 1, 100),
+      sensorHeightMm: finiteInRange(lensSource.sensorHeightMm ?? 24, "Lens sensor height", 1, 100),
+      focalLengthMm: finiteInRange(lensSource.focalLengthMm ?? 50, "Lens focal length", 4, 600),
+      backDistanceMm: finiteInRange(lensSource.backDistanceMm ?? 8, "Lens back distance", 0.1, 100),
+      lutResolution: lensSource.lutResolution ?? 32,
+      intensity: finiteInRange(lensSource.intensity ?? 1, "Physical lens ghost intensity", 0, 128)
+    });
+    if (!Number.isSafeInteger(lensSystem.lutResolution) ||
+        lensSystem.lutResolution < 8 || lensSystem.lutResolution > 128) {
+      throw new RangeError("Lens ghost LUT resolution must be an integer in [8, 128].");
+    }
+  }
+
+  return Object.freeze({ camera, dof, airy, lensFlare, chromaticAberration, lensSystem });
 }
 
 export function createHDRPipelineConfig(options = {}) {
