@@ -1,7 +1,12 @@
 import { LinearSRGBColorSpace, NoToneMapping, RenderPipeline } from "three/webgpu";
-import { Fn, builtinAOContext, clamp, context, float, luminance, max, mrt, normalView, output, pass, screenUV, vec4 } from "three/tsl";
+import { Fn, builtinAOContext, clamp, context, float, luminance, max, mrt, normalView, output, pass, screenUV, vec2, vec3, vec4 } from "three/tsl";
 import { ao } from "three/addons/tsl/display/GTAONode.js";
 import { bloom } from "three/addons/tsl/display/BloomNode.js";
+import { dof } from "three/addons/tsl/display/DepthOfFieldNode.js";
+import { lensflare } from "three/addons/tsl/display/LensflareNode.js";
+import { chromaticAberration } from "three/addons/tsl/display/ChromaticAberrationNode.js";
+import { createPhysicalCameraModel, createChromaticAiryPSFKernel } from "../Optics/PhysicalCameraModel.js";
+import { createAiryKernelTexture, createAiryDiffractionNode } from "../Optics/AiryDiffractionNode.js";
 import { createHDRPipelineConfig } from "./HDRPipelineConfig.js";
 import { createACES2OutputNode } from "../Color/ACES2OutputNode.js";
 
@@ -42,6 +47,9 @@ export class HDRPipeline {
     this.contactShadowPass = null;
     this.scenePass = null;
     this.bloomPass = null;
+    this.dofPass = null;
+    this.lensFlarePass = null;
+    this.airyKernelTexture = null;
     this.exposureUniform = null;
     this.aces2Parameters = null;
     this.disposed = false;
@@ -76,20 +84,85 @@ export class HDRPipeline {
     this.scenePass.setMRT(mrt({ output, bloomIntensity: float(0) }));
     const sceneColor = this.scenePass.getTextureNode("output");
     const bloomIntensity = this.scenePass.getTextureNode("bloomIntensity");
+    const width = Math.max(1, this.renderer.domElement?.width || 1);
+    const height = Math.max(1, this.renderer.domElement?.height || 1);
     let outputNode = sceneColor;
 
-    if (this.config.bloom.enabled) {
-      const bloomSource = vec4(sceneColor.rgb.mul(bloomIntensity), float(0));
+    if (this.config.optics.dof.enabled) {
+      const cameraModel = createPhysicalCameraModel({
+        ...this.config.optics.camera,
+        imageHeightPixels: height
+      });
+      this.dofPass = dof(
+        outputNode,
+        this.scenePass.getViewZNode(),
+        cameraModel.focusDistanceMeters,
+        this.config.optics.dof.focalLengthRangeMeters,
+        this.config.optics.dof.bokehScale * (2.8 / cameraModel.fNumber)
+      );
+      outputNode = this.dofPass;
+    }
+
+    if (this.config.optics.airy.enabled) {
+      const cameraModel = createPhysicalCameraModel({
+        ...this.config.optics.camera,
+        imageHeightPixels: height
+      });
+      const kernel = createChromaticAiryPSFKernel(cameraModel, {
+        wavelengthsNm: this.config.optics.airy.wavelengthsNm,
+        extentInAiryRadii: this.config.optics.airy.extentInAiryRadii,
+        maxRadiusPixels: this.config.optics.airy.maxRadiusPixels
+      });
+      this.airyKernelTexture = createAiryKernelTexture(kernel);
+      outputNode = createAiryDiffractionNode(outputNode, this.airyKernelTexture, {
+        width,
+        height,
+        radiusPixels: kernel.radiusPixels
+      });
+    }
+
+    const flareEnabled = this.config.optics.lensFlare.enabled;
+    if (this.config.bloom.enabled || flareEnabled) {
+      const bloomSource = vec4(outputNode.rgb.mul(bloomIntensity), float(0));
       this.bloomPass = bloom(
         bloomSource,
-        this.config.bloom.strength,
-        this.config.bloom.radius,
-        this.config.bloom.threshold
+        this.config.bloom.enabled ? this.config.bloom.strength : 1,
+        this.config.bloom.enabled ? this.config.bloom.radius : 0.6,
+        flareEnabled
+          ? Math.min(this.config.bloom.threshold, this.config.optics.lensFlare.threshold)
+          : this.config.bloom.threshold
       );
       this.bloomPass.highPassFn = smoothHDRHighPass;
       this.bloomPass.smoothWidth.value = this.config.bloom.smoothWidth;
-      this.bloomPass.setResolutionScale(this.config.bloom.resolutionScale);
-      outputNode = vec4(sceneColor.rgb.add(this.bloomPass.rgb), sceneColor.a);
+      this.bloomPass.setResolutionScale(
+        this.config.bloom.enabled
+          ? this.config.bloom.resolutionScale
+          : 1 / this.config.optics.lensFlare.downSampleRatio
+      );
+      if (this.config.bloom.enabled) {
+        outputNode = vec4(outputNode.rgb.add(this.bloomPass.rgb), outputNode.a);
+      }
+    }
+
+    if (flareEnabled) {
+      this.lensFlarePass = lensflare(this.bloomPass, {
+        ghostTint: vec3(...this.config.optics.lensFlare.ghostTint),
+        threshold: this.config.optics.lensFlare.threshold,
+        ghostSamples: this.config.optics.lensFlare.ghostSamples,
+        ghostSpacing: this.config.optics.lensFlare.ghostSpacing,
+        ghostAttenuationFactor: this.config.optics.lensFlare.ghostAttenuationFactor,
+        downSampleRatio: this.config.optics.lensFlare.downSampleRatio
+      });
+      outputNode = vec4(outputNode.rgb.add(this.lensFlarePass.rgb), outputNode.a);
+    }
+
+    if (this.config.optics.chromaticAberration.enabled) {
+      outputNode = chromaticAberration(
+        outputNode,
+        this.config.optics.chromaticAberration.strength,
+        vec2(0.5, 0.5),
+        this.config.optics.chromaticAberration.scale
+      );
     }
 
     const aces2 = createACES2OutputNode(outputNode, {
@@ -121,6 +194,9 @@ export class HDRPipeline {
   dispose() {
     if (this.disposed) return;
     this.renderPipeline?.dispose();
+    this.dofPass?.dispose?.();
+    this.lensFlarePass?.dispose?.();
+    this.airyKernelTexture?.dispose();
     // GTAONode r187 owns these resources but does not expose a public dispose().
     this.contactShadowPass?._aoRenderTarget?.dispose();
     this.contactShadowPass?._noiseTexture?.dispose();
@@ -133,6 +209,9 @@ export class HDRPipeline {
     this.contactShadowPass = null;
     this.scenePass = null;
     this.bloomPass = null;
+    this.dofPass = null;
+    this.lensFlarePass = null;
+    this.airyKernelTexture = null;
     this.exposureUniform = null;
     this.aces2Parameters = null;
     if (this.renderer && this.previousRendererSettings) {
