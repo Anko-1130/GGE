@@ -6,6 +6,7 @@ test("HDR optics defaults preserve the current output behavior", () => {
   const config = createHDRPipelineConfig();
   assert.equal(config.target, "rec709");
   assert.equal(config.bloom.enabled, true);
+  assert.equal(config.bloom.resolutionScale, 1, "default bloom must preserve full viewport pixel resolution");
   assert.equal(config.optics.dof.enabled, false);
   assert.equal(config.optics.airy.enabled, false);
   assert.equal(config.optics.lensFlare.enabled, false);
