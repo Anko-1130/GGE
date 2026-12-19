@@ -1,5 +1,8 @@
-import { LinearSRGBColorSpace, NoToneMapping, RenderPipeline } from "three/webgpu";
-import { Fn, builtinAOContext, clamp, context, float, luminance, max, mrt, normalView, output, pass, screenUV, vec2, vec3, vec4 } from "three/tsl";
+import {
+  ClampToEdgeWrapping, ExternalTexture, HalfFloatType, LinearFilter,
+  LinearSRGBColorSpace, NoColorSpace, NoToneMapping, RenderPipeline, RGBAFormat
+} from "three/webgpu";
+import { Fn, abs, builtinAOContext, clamp, context, float, log, luminance, max, mrt, normalView, output, pass, screenUV, texture3D, vec2, vec3, vec4 } from "three/tsl";
 import { ao } from "three/addons/tsl/display/GTAONode.js";
 import { bloom } from "three/addons/tsl/display/BloomNode.js";
 import { dof } from "three/addons/tsl/display/DepthOfFieldNode.js";
@@ -25,7 +28,7 @@ const smoothHDRHighPass = Fn(({ input, threshold, smoothWidth }) => {
 });
 
 export class HDRPipeline {
-  constructor(renderer, scene, camera, options = {}, ddgiMaterialBridge = null) {
+  constructor(renderer, scene, camera, options = {}, ddgiMaterialBridge = null, froxelBinding = null) {
     if (!renderer?.isRenderer || renderer.backend?.isWebGPUBackend !== true) {
       throw new TypeError("HDRPipeline requires an initialized Three.js WebGPU renderer.");
     }
@@ -41,6 +44,8 @@ export class HDRPipeline {
     this.scene = scene;
     this.camera = camera;
     this.ddgiMaterialBridge = ddgiMaterialBridge;
+    this.froxelBinding = froxelBinding;
+    this.froxelTexture = null;
     this.config = createHDRPipelineConfig(options);
     this.renderPipeline = null;
     this.depthNormalPass = null;
@@ -50,6 +55,8 @@ export class HDRPipeline {
     this.dofPass = null;
     this.lensFlarePass = null;
     this.airyKernelTexture = null;
+    this.froxelTexture = null;
+    this.froxelBinding = null;
     this.exposureUniform = null;
     this.aces2Parameters = null;
     this.disposed = false;
@@ -87,6 +94,53 @@ export class HDRPipeline {
     const width = Math.max(1, this.renderer.domElement?.width || 1);
     const height = Math.max(1, this.renderer.domElement?.height || 1);
     let outputNode = sceneColor;
+
+    if (this.froxelBinding) {
+      const { texture: gpuTexture, grid } = this.froxelBinding;
+      if (!gpuTexture || !grid || !Number.isSafeInteger(grid.columns) ||
+          !Number.isSafeInteger(grid.rows) || !Number.isSafeInteger(grid.depthSlices) ||
+          !Number.isFinite(grid.near) || !Number.isFinite(grid.far) || grid.far <= grid.near) {
+        throw new TypeError("HDRPipeline froxel binding requires an integrated 3D texture and valid FroxelGrid.");
+      }
+      const volumeTexture = new ExternalTexture(gpuTexture);
+      volumeTexture.isData3DTexture = true;
+      volumeTexture.image = {
+        data: null,
+        width: grid.columns,
+        height: grid.rows,
+        depth: grid.depthSlices
+      };
+      volumeTexture.format = RGBAFormat;
+      volumeTexture.type = HalfFloatType;
+      volumeTexture.colorSpace = NoColorSpace;
+      volumeTexture.minFilter = LinearFilter;
+      volumeTexture.magFilter = LinearFilter;
+      volumeTexture.wrapS = ClampToEdgeWrapping;
+      volumeTexture.wrapT = ClampToEdgeWrapping;
+      volumeTexture.wrapR = ClampToEdgeWrapping;
+      this.froxelTexture = volumeTexture;
+      const volume = texture3D(volumeTexture);
+      const viewDepth = max(abs(this.scenePass.getViewZNode()), float(grid.near));
+      const normalizedDepth = log(viewDepth.div(grid.near)).div(Math.log(grid.far / grid.near));
+      const halfSlice = 0.5 / grid.depthSlices;
+      const sliceUV = clamp(
+        normalizedDepth.sub(halfSlice),
+        float(halfSlice),
+        float(1 - halfSlice)
+      );
+      const tileScaleX = width / (grid.tileSize * grid.columns);
+      const tileScaleY = height / (grid.tileSize * grid.rows);
+      const volumeUV = vec3(
+        screenUV.x.mul(tileScaleX),
+        screenUV.y.mul(tileScaleY),
+        sliceUV
+      );
+      const integrated = volume.sample(volumeUV);
+      outputNode = vec4(
+        integrated.rgb.add(sceneColor.rgb.mul(clamp(integrated.a, float(0), float(1)))),
+        sceneColor.a
+      );
+    }
 
     if (this.config.optics.dof.enabled) {
       const cameraModel = createPhysicalCameraModel({
@@ -197,6 +251,7 @@ export class HDRPipeline {
     this.dofPass?.dispose?.();
     this.lensFlarePass?.dispose?.();
     this.airyKernelTexture?.dispose();
+    this.froxelTexture?.dispose();
     // GTAONode r187 owns these resources but does not expose a public dispose().
     this.contactShadowPass?._aoRenderTarget?.dispose();
     this.contactShadowPass?._noiseTexture?.dispose();
