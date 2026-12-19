@@ -7,7 +7,7 @@ import { halfFloatToFloat, projectEquirectangularToSH9 } from "../src/graphics/G
 test("HDR pipeline defaults to ACES-oriented exposure and selective HDR bloom", () => {
   const config = createHDRPipelineConfig();
   assert.equal(config.exposure, 1);
-  assert.deepEqual(config.bloom, { enabled: true, strength: 0.42, radius: 0.48, threshold: 1.05, smoothWidth: 0.08, resolutionScale: 0.5 });
+  assert.deepEqual(config.bloom, { enabled: true, strength: 0.42, radius: 0.48, threshold: 1.05, smoothWidth: 0.08, resolutionScale: 1 });
   assert.equal(DEFAULT_HDR_PIPELINE_CONFIG.bloom.enabled, true);
   assert.ok(Object.isFrozen(config));
   assert.ok(Object.isFrozen(config.bloom));
