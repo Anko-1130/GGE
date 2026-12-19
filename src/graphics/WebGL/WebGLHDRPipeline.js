@@ -54,7 +54,16 @@ export class WebGLHDRPipeline {
     };
     renderer.toneMapping = NoToneMapping;
     renderer.outputColorSpace = LinearSRGBColorSpace;
-    this.sampleCount = Math.min(samples, Number(gl.getParameter(gl.MAX_SAMPLES)) || 0);
+    const maximumSamples = Number(gl.getParameter(gl.MAX_SAMPLES)) || 0;
+    if (samples > maximumSamples) {
+      this.bloomPass.dispose();
+      this.outputTransform.dispose();
+      throw new Error(
+        `GGE WebGL HDR requires ${samples} multisamples, but this device exposes only ${maximumSamples}. ` +
+        "The renderer will not silently lower the configured antialiasing quality."
+      );
+    }
+    this.sampleCount = samples;
     this.#createTarget(1, 1);
     this.bloomPass.resize(
       Math.max(1, renderer.domElement.width || 1),
