@@ -99,7 +99,7 @@ export class Engine {
     this.capabilities = gpu.capabilities;
     this.resources.attachDevice(this.device);
     this.renderer.domElement.className = "viewport__canvas";
-    this.renderer.domElement.setAttribute("aria-label", "Aether Engine WebGPU canvas");
+    this.renderer.domElement.setAttribute("aria-label", "Graphics Game Engine scene viewport");
     this.viewport.append(this.renderer.domElement);
 
     this.renderGraph = new RenderGraph({ label: "GGE Main Frame" });
@@ -558,7 +558,8 @@ export class Engine {
     if (!this.renderer || !this.viewport) return;
     const rect = this.viewport.getBoundingClientRect();
     const width = Math.max(1, Math.floor(rect.width));
-    const height = Math.max(1, Math.floor(rect.height));
+    const headingHeight = this.viewport.querySelector(".viewport-heading")?.getBoundingClientRect().height || 0;
+    const height = Math.max(1, Math.floor(rect.height - headingHeight));
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     const changed = this.viewportWidth !== width || this.viewportHeight !== height;
     this.viewportWidth = width;
