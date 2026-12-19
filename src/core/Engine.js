@@ -53,6 +53,8 @@ export class Engine {
     this.restirTemporalSpatialPasses = new Set();
     this.restirDIPipelines = new Set();
     this.froxelVolumePasses = new Set();
+    this.froxelPipelines = new Set();
+    this.froxelBinding = null;
     this.softwareBVHRayQueryPasses = new Set();
     this.sceneBVHRayQueryPasses = new Set();
     this.sdfRayMarchPasses = new Set();
@@ -122,7 +124,7 @@ export class Engine {
     this.hdrPipeline?.dispose();
     this.hdrPipeline = null;
     this.hdrPipeline = new HDRPipeline(
-      this.renderer, this.scene, this.camera, this.hdrOptions, this.ddgiMaterialBridge
+      this.renderer, this.scene, this.camera, this.hdrOptions, this.ddgiMaterialBridge, this.froxelBinding
     );
   }
 
@@ -259,6 +261,39 @@ export class Engine {
     const pipeline = new RestirDIPipeline(this.device, options);
     this.restirDIPipelines.add(pipeline);
     return pipeline;
+  }
+
+  async createFroxelPipeline(grid) {
+    if (!this.device) throw new Error("Initialize GGE before creating a Froxel pipeline.");
+    if (this.disposed) throw new Error("Cannot create a Froxel pipeline on a disposed GGE Engine.");
+    const { FroxelPipeline } = await import("../graphics/Volumetrics/FroxelPipeline.js");
+    if (this.disposed) throw new Error("Cannot create a Froxel pipeline on a disposed GGE Engine.");
+    const pipeline = new FroxelPipeline(this.device, grid);
+    this.froxelPipelines.add(pipeline);
+    return pipeline;
+  }
+
+  async updateFroxels(pipeline, options = {}) {
+    if (!this.device || !this.renderer) throw new Error("Initialize GGE before updating volumetric lighting.");
+    if (this.disposed) throw new Error("Cannot update froxels on a disposed GGE Engine.");
+    if (!this.froxelPipelines.has(pipeline)) {
+      throw new TypeError("updateFroxels requires a FroxelPipeline owned by this Engine.");
+    }
+    await pipeline.initialize();
+    const volumeTexture = await pipeline.update(options);
+    if (!this.froxelBinding || this.froxelBinding.texture !== volumeTexture ||
+        this.froxelBinding.grid !== pipeline.grid) {
+      this.froxelBinding = Object.freeze({ texture: volumeTexture, grid: pipeline.grid });
+      this.#rebuildHDRPipeline();
+    }
+    return volumeTexture;
+  }
+
+  clearFroxels() {
+    if (this.disposed) throw new Error("Cannot clear froxels on a disposed GGE Engine.");
+    if (!this.froxelBinding) return;
+    this.froxelBinding = null;
+    if (this.renderer) this.#rebuildHDRPipeline();
   }
 
   async createFroxelVolumePass(grid) {
@@ -438,6 +473,9 @@ export class Engine {
     this.restirDIPipelines.clear();
     for (const volumePass of this.froxelVolumePasses) volumePass.dispose();
     this.froxelVolumePasses.clear();
+    for (const pipeline of this.froxelPipelines) pipeline.dispose();
+    this.froxelPipelines.clear();
+    this.froxelBinding = null;
     for (const rayQueryPass of this.softwareBVHRayQueryPasses) rayQueryPass.dispose();
     this.softwareBVHRayQueryPasses.clear();
     for (const rayQueryPass of this.sceneBVHRayQueryPasses) rayQueryPass.dispose();
