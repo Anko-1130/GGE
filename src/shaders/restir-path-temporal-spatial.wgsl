@@ -53,6 +53,35 @@ fn random01(seed: u32) -> f32 {
   return f32(hash32(seed) >> 8u) * (1.0 / 16777216.0);
 }
 
+fn smithG1(noX: f32, roughness: f32) -> f32 {
+  let alphaSquared = max(roughness * roughness * roughness * roughness, 1e-6);
+  return 2.0 * noX / max(noX + sqrt(alphaSquared + (1.0 - alphaSquared) * noX * noX), 1e-8);
+}
+
+fn evaluateBRDF(surface: Surface, lightDirection: vec3<f32>) -> vec3<f32> {
+  let normal = normalize(surface.normalRoughness.xyz);
+  let viewDirection = normalize(surface.viewDirectionPadding.xyz);
+  let noV = max(dot(normal, viewDirection), 0.0);
+  let noL = max(dot(normal, lightDirection), 0.0);
+  if (noV <= 0.0 || noL <= 0.0) return vec3<f32>(0.0);
+  let halfVector = normalize(viewDirection + lightDirection);
+  let noH = max(dot(normal, halfVector), 0.0);
+  let voH = max(dot(viewDirection, halfVector), 0.0);
+  let roughness = clamp(surface.normalRoughness.w, 0.02, 1.0);
+  let metalness = clamp(surface.albedoMetalness.w, 0.0, 1.0);
+  let alpha = max(roughness * roughness, 0.001);
+  let alphaSquared = alpha * alpha;
+  let denominator = noH * noH * (alphaSquared - 1.0) + 1.0;
+  let distribution = alphaSquared / max(PI * denominator * denominator, 1e-8);
+  let geometry = smithG1(noV, roughness) * smithG1(noL, roughness);
+  let albedo = surface.albedoMetalness.rgb;
+  let f0 = mix(vec3<f32>(0.04), albedo, metalness);
+  let fresnel = f0 + (vec3<f32>(1.0) - f0) * pow(1.0 - clamp(voH, 0.0, 1.0), 5.0);
+  let specular = fresnel * distribution * geometry / max(4.0 * noV * noL, 1e-7);
+  let diffuse = albedo * ((1.0 - metalness) / PI) * (vec3<f32>(1.0) - fresnel);
+  return diffuse + specular;
+}
+
 fn luminance(color: vec3<f32>) -> f32 {
   return max(dot(color, vec3<f32>(0.2126, 0.7152, 0.0722)), 0.0);
 }
@@ -60,26 +89,22 @@ fn luminance(color: vec3<f32>) -> f32 {
 fn reevaluateTarget(surface: Surface, candidate: PathCandidate) -> f32 {
   if (surface.positionValid.w <= 0.0 ||
       candidate.identity.x == INVALID_INDEX && candidate.identity.w == 0u) return 0.0;
-  let normal = normalize(surface.normalRoughness.xyz);
-  let albedo = surface.albedoMetalness.rgb *
-    (1.0 - clamp(surface.albedoMetalness.w, 0.0, 1.0));
-  let diffuse = albedo / PI;
   let radiance = max(candidate.radianceTarget.rgb, vec3<f32>(0.0));
   if (candidate.identity.w == 1u) {
     let direction = normalize(candidate.positionDistance.xyz);
-    let cosine = max(dot(normal, direction), 0.0);
-    return luminance(diffuse * radiance * cosine);
+    let cosine = max(dot(normalize(surface.normalRoughness.xyz), direction), 0.0);
+    return luminance(evaluateBRDF(surface, direction) * radiance * cosine);
   }
   let delta = candidate.positionDistance.xyz - surface.positionValid.xyz;
   let distanceSquared = dot(delta, delta);
   if (distanceSquared <= 1e-8) return 0.0;
   let direction = delta * inverseSqrt(distanceSquared);
-  let cosinePrimary = max(dot(normal, direction), 0.0);
+  let cosinePrimary = max(dot(normalize(surface.normalRoughness.xyz), direction), 0.0);
   let secondaryNormal = normalize(candidate.normalProposalPdf.xyz);
   let cosineSecondary = max(dot(secondaryNormal, -direction), 0.0);
   if (cosinePrimary <= 0.0 || cosineSecondary <= 0.0) return 0.0;
   let geometry = cosinePrimary * cosineSecondary / distanceSquared;
-  return luminance(diffuse * radiance * geometry);
+  return luminance(evaluateBRDF(surface, direction) * radiance * geometry);
 }
 
 fn invalidCandidate() -> PathCandidate {
