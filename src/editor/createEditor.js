@@ -1,69 +1,70 @@
+import { Group, ObjectLoader } from "three/webgpu";
+import { TransformControls } from "three/addons/controls/TransformControls.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { TextureLoader } from "three";
+
+const esc = (s) => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const LAYOUT_KEY = "gge.editor.layout.v1";
 export function createEditor(root) {
   root.innerHTML = `
-    <main class="app-shell">
-      <header class="topbar">
-        <a class="wordmark" href="/" aria-label="Aether Engine home">
-          <span class="wordmark__mark">A</span>
-          <span class="wordmark__copy"><strong>AETHER ENGINE</strong><small>GRAPHICS GAME ENGINE</small></span>
-        </a>
-        <div class="topbar__right">
-          <span class="status-dot" id="engine-status-dot"></span>
-          <span class="status-label" id="engine-status">INITIALIZING</span>
-          <span class="version-label">GGE / 0.1.0</span>
-        </div>
-      </header>
-      <section class="viewport" id="viewport" aria-label="3D viewport">
-        <div class="viewport-hud">
-          <span class="eyebrow">REAL-TIME GRAPHICS / WEBGPU</span>
-          <span class="viewport-title">AETHER RENDERING LAB</span>
-          <span class="viewport-subtitle" id="adapter-label">DETECTING GPU ADAPTER</span>
-        </div>
-        <div class="metrics">
-          <span class="metric">FPS<strong id="metric-fps">--</strong></span>
-          <span class="metric">DRAW<strong id="metric-draws">--</strong></span>
-          <span class="metric">TRI<strong id="metric-triangles">--</strong></span>
-        </div>
-        <pre class="error-panel" id="engine-error" hidden></pre>
-      </section>
-      <footer class="bottombar">
-        <span>GGE / GRAPHICS GAME ENGINE</span>
-        <span class="bottombar__right" id="gpu-label">STRICT WEBGPU PIPELINE</span>
-      </footer>
-    </main>`;
-
-  const viewport = root.querySelector("#viewport");
-  const status = root.querySelector("#engine-status");
-  const statusDot = root.querySelector("#engine-status-dot");
-  const errorPanel = root.querySelector("#engine-error");
-  const adapterLabel = root.querySelector("#adapter-label");
-  const gpuLabel = root.querySelector("#gpu-label");
-  const fps = root.querySelector("#metric-fps");
-  const draws = root.querySelector("#metric-draws");
-  const triangles = root.querySelector("#metric-triangles");
-
-  return {
-    viewport,
-    setStatus(message, state = "busy") {
-      status.textContent = message;
-      statusDot.dataset.state = state === "error" ? "error" : state === "ready" || message.includes("READY") || message.includes("RENDERING") ? "ready" : "busy";
-    },
-    showError(error) {
-      errorPanel.hidden = false;
-      errorPanel.textContent = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
-      gpuLabel.textContent = "GPU INITIALIZATION ERROR";
-    },
-    setCapabilities(capabilities, computeValidation = null, clusteredValidation = null, shaderValidation = null) {
-      const info = capabilities.adapterInfo;
-      const adapterName = info?.description || info?.device || "WEBGPU ADAPTER ACTIVE";
-      const gpuComputeStatus = computeValidation?.passed && clusteredValidation?.passed && shaderValidation?.passed ? "GPU CULL + LIGHT BIN + SH9 GI + WGSL VERIFIED" : computeValidation?.passed ? "GPU CULL VERIFIED" : "";
-      adapterLabel.textContent = gpuComputeStatus ? `${adapterName} / ${gpuComputeStatus}` : adapterName;
-      const shaderStats = shaderValidation?.passed ? ` / WGSL ${shaderValidation.shaderCount} / PIPELINES ${shaderValidation.computePipelineCount}` : "";
-      gpuLabel.textContent = `WEBGPU / THREE r${capabilities.threeRevision} / ${capabilities.canvasFormat}${shaderStats}`;
-    },
-    updateMetrics(frame) {
-      fps.textContent = String(Math.round(frame.fps));
-      draws.textContent = String(frame.drawCalls);
-      triangles.textContent = frame.triangles.toLocaleString("en-US");
-    }
-  };
+  <main class="app-shell">
+    <header class="topbar"><a class="wordmark" href="/" aria-label="Graphics Game Engine"><span class="wordmark__copy"><strong>GRAPHICS GAME ENGINE</strong><small>REAL-TIME 3D EDITOR</small></span></a>
+      <div class="topbar__right"><i class="status-dot" id="engine-status-dot"></i><span id="engine-status">INITIALIZING</span><span class="version-label">GGE / 0.1.0</span></div></header>
+    <nav class="menubar"><div class="menu-group"><button data-menu="project">Project</button><button data-menu="edit">Edit</button><button data-menu="view">View</button><button data-menu="help">Help</button></div><span class="menu-context" id="project-name">UNTITLED PROJECT</span><div class="menu-actions"><button data-action="save">SAVE</button><button data-action="open-project">OPEN</button></div><div class="menu-popover" id="menu-popover" hidden></div></nav>
+    <div class="toolbar"><div class="tool-group"><button class="tool-button is-active" data-tool="select" title="Q">↖<span>Select</span></button><button class="tool-button" data-tool="translate" title="W">✥<span>Move</span></button><button class="tool-button" data-tool="rotate" title="E">⟳<span>Rotate</span></button><button class="tool-button" data-tool="scale" title="R">⤢<span>Scale</span></button></div><i class="toolbar-divider"></i><div class="tool-group"><button class="tool-button" data-action="duplicate">▣<span>Duplicate</span></button><button class="tool-button" data-action="delete">⌫<span>Delete</span></button><button class="tool-button" data-action="frame">◎<span>Frame</span></button></div><span class="toolbar-spacer"></span><span class="toolbar-hint" id="selection-label">NO SELECTION</span><button class="mobile-panel-toggle" data-action="panels">PANELS</button></div>
+    <section class="editor-workspace" id="editor-workspace">
+      <aside class="editor-panel hierarchy-panel" data-panel="Hierarchy"><div class="panel-heading"><strong>HIERARCHY</strong><button data-collapse="Hierarchy">−</button></div><div class="panel-toolbar"><button data-action="create-group">＋ CREATE GROUP</button><button data-action="refresh">↻</button></div><div class="hierarchy-tree" id="hierarchy-tree"></div></aside>
+      <div class="panel-splitter splitter-left" data-split="left"></div>
+      <main class="viewport" id="viewport" aria-label="3D scene viewport"><div class="viewport-hud"><span class="eyebrow">REAL-TIME GRAPHICS / WEBGPU</span><span class="viewport-title">SCENE VIEW</span><span class="viewport-subtitle" id="adapter-label">DETECTING GPU ADAPTER</span></div><span class="viewport-corner">PERSPECTIVE · LIT</span><div class="metrics"><span>FPS<strong id="metric-fps">--</strong></span><span>DRAW<strong id="metric-draws">--</strong></span><span>TRI<strong id="metric-triangles">--</strong></span></div><pre class="error-panel" id="engine-error" hidden></pre></main>
+      <div class="panel-splitter splitter-right" data-split="right"></div>
+      <aside class="editor-panel inspector-panel" data-panel="Inspector"><div class="panel-heading"><strong>INSPECTOR</strong><button data-collapse="Inspector">−</button></div><div class="inspector-content" id="inspector-content"><div class="empty-state">Select an object to inspect it.</div></div></aside>
+      <div class="panel-splitter splitter-bottom" data-split="bottom"></div>
+      <section class="editor-panel asset-panel" data-panel="Asset Browser"><div class="panel-heading"><strong>ASSET BROWSER</strong><div><button data-action="import">＋ IMPORT</button><button data-collapse="Asset Browser">−</button></div></div><div class="asset-toolbar"><span id="asset-count">0 ASSETS</span><span>MODELS · TEXTURES · MATERIALS</span></div><div class="asset-grid" id="asset-grid">Drop model or texture files here, or choose Import.</div></section>
+    </section>
+    <footer class="bottombar"><span>GRAPHICS GAME ENGINE</span><span id="gpu-label">STRICT WEBGPU PIPELINE</span></footer>
+    <input id="asset-input" type="file" accept=".glb,.gltf,.png,.jpg,.jpeg,.webp" multiple hidden><input id="project-input" type="file" accept=".gge,.json" hidden><div class="toast" id="editor-toast" role="status"></div>
+  </main>`;
+  const $ = s => root.querySelector(s), viewport=$("#viewport"), status=$("#engine-status"), dot=$("#engine-status-dot");
+  const hierarchy=$("#hierarchy-tree"), inspector=$("#inspector-content"), assetsEl=$("#asset-grid"), toast=$("#editor-toast");
+  let engine=null, scene=null, gizmo=null, selected=null, mode="select", assets=[], mobilePanel="Hierarchy", toastTimer;
+  const notify = msg => { toast.textContent=msg; toast.classList.add("show"); clearTimeout(toastTimer); toastTimer=setTimeout(()=>toast.classList.remove("show"),2200); };
+  const label = o => o.name || o.type || "Object";
+  const isPickable = o => o !== scene && !o.isCamera && !o.isLight && o.type !== "TransformControlsPlane";
+  function drawTree() {
+    if(!scene) return;
+    const walk=(parent,depth=0)=>parent.children.filter(isPickable).map(o=>`<button class="tree-row ${o===selected?"selected":""}" style="--depth:${depth}" data-uuid="${o.uuid}"><span class="tree-icon">${o.isMesh?"◇":o.isGroup?"▱":"○"}</span><span>${esc(label(o))}</span><small>${o.isMesh?"MESH":o.type.toUpperCase()}</small></button>${walk(o,depth+1)}`).join("");
+    hierarchy.innerHTML=walk(scene)||'<p class="empty-state">Scene is empty.</p>';
+  }
+  const num=(name,key,v)=>`<label class="property-field"><span>${name}</span><input type="number" step=".01" data-prop="${key}" value="${Number(v).toFixed(3)}"></label>`;
+  function drawInspector(){
+    if(!selected){inspector.innerHTML='<p class="empty-state">Select an object to inspect its properties.</p>';return;}
+    const p=selected.position,r=selected.rotation,s=selected.scale,m=Array.isArray(selected.material)?selected.material[0]:selected.material;
+    inspector.innerHTML=`<section class="property-section"><h3>OBJECT <small>${esc(selected.type.toUpperCase())}</small></h3><label class="property-field"><span>Name</span><input type="text" data-prop="name" value="${esc(selected.name)}"></label><label class="property-field"><span>Visible</span><input type="checkbox" data-prop="visible" ${selected.visible?"checked":""}></label></section>
+      <section class="property-section"><h3>TRANSFORM</h3><h4>POSITION</h4><div class="vector-grid">${num("X","position.x",p.x)}${num("Y","position.y",p.y)}${num("Z","position.z",p.z)}</div><h4>ROTATION · RADIANS</h4><div class="vector-grid">${num("X","rotation.x",r.x)}${num("Y","rotation.y",r.y)}${num("Z","rotation.z",r.z)}</div><h4>SCALE</h4><div class="vector-grid">${num("X","scale.x",s.x)}${num("Y","scale.y",s.y)}${num("Z","scale.z",s.z)}</div></section>
+      ${m?`<section class="property-section"><h3>MATERIAL <small>${esc(m.type.toUpperCase())}</small></h3>${m.color?`<label class="property-field"><span>Base Color</span><input type="color" data-prop="material.color" value="#${m.color.getHexString()}"></label>`:""}${Number.isFinite(m.roughness)?num("Roughness","material.roughness",m.roughness):""}${Number.isFinite(m.metalness)?num("Metalness","material.metalness",m.metalness):""}</section>`:""}<section class="property-section"><h3>COMPONENTS</h3><p class="component-row">${selected.isMesh?"Mesh Renderer":esc(selected.type)}</p><p class="component-row">Transform</p></section>`;
+  }
+  function select(o){selected=o&&isPickable(o)?o:null;if(gizmo){if(selected&&mode!=="select")gizmo.attach(selected);else gizmo.detach();}$("#selection-label").textContent=selected?label(selected).toUpperCase():"NO SELECTION";drawTree();drawInspector();}
+  function setMode(v){mode=v;root.querySelectorAll("[data-tool]").forEach(b=>b.classList.toggle("is-active",b.dataset.tool===v));if(gizmo){gizmo.setMode(v==="translate"?"translate":v==="rotate"?"rotate":"scale");if(selected&&v!=="select")gizmo.attach(selected);else gizmo.detach();}}
+  function duplicate(){if(!selected?.parent)return;const copy=selected.clone(true);copy.name=label(selected)+" Copy";copy.position.x+=.35;selected.parent.add(copy);select(copy);notify("Object duplicated");}
+  function removeSelected(){if(!selected?.parent)return;const o=selected;select(null);o.parent.remove(o);notify("Object removed");}
+  function saveProject(){if(!scene)return;const data=JSON.stringify({format:"GGE_PROJECT",version:1,name:$("#project-name").textContent,scene:scene.toJSON()});const url=URL.createObjectURL(new Blob([data],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="untitled.gge";a.click();URL.revokeObjectURL(url);notify("Project exported");}
+  async function loadProject(file){try{const data=JSON.parse(await file.text());if(data.format!=="GGE_PROJECT"||!data.scene)throw Error("Invalid GGE project file");const parsed=new ObjectLoader().parse(data.scene);scene.children.filter(o=>!o.isLight&&!o.isCamera&&o!==gizmo?.getHelper()).slice().forEach(o=>scene.remove(o));parsed.children.filter(o=>!o.isLight&&!o.isCamera).forEach(o=>scene.add(o));$("#project-name").textContent=esc(data.name||file.name);select(null);notify("Project loaded");}catch(e){notify("Open failed: "+e.message);}}
+  async function importFiles(files){for(const file of files){const ext=file.name.split(".").pop().toLowerCase(),url=URL.createObjectURL(file),model=["glb","gltf"].includes(ext);const item={name:file.name,type:model?"MODEL":"TEXTURE",url,status:"READY"};assets.push(item);if(model){try{const gltf=await new GLTFLoader().loadAsync(url);const object=gltf.scene||gltf.scenes[0];object.name=file.name.replace(/\.[^.]+$/,"");scene.add(object);}catch(e){item.status="FAILED";item.error=e.message;}}else{try{item.texture=await new TextureLoader().loadAsync(url);}catch{item.status="FAILED";}}}drawAssets();drawTree();}
+  function drawAssets(){$("#asset-count").textContent=assets.length+" ASSETS";assetsEl.innerHTML=assets.map((a,i)=>`<button class="asset-card" data-asset="${i}"><span class="asset-thumb">${a.type==="MODEL"?"◇":"▧"}</span><span class="asset-name">${esc(a.name)}</span><small>${a.type} · ${a.status}</small></button>`).join("")||"Drop model or texture files here, or choose Import.";}
+  function attachEngine(e,s){engine=e;scene=s;gizmo=new TransformControls(engine.camera,engine.renderer.domElement);gizmo.addEventListener("dragging-changed",ev=>{if(engine.controls)engine.controls.enabled=!ev.value;});gizmo.addEventListener("objectChange",drawInspector);scene.add(gizmo.getHelper());drawTree();}
+  function apply(input){if(!selected)return;const key=input.dataset.prop;if(key==="name")selected.name=input.value;else if(key==="visible")selected.visible=input.checked;else if(key==="material.color"){const m=Array.isArray(selected.material)?selected.material[0]:selected.material;m?.color?.set(input.value);}else{const [group,axis]=key.split(".");const value=Number(input.value);if(!Number.isFinite(value))return;if(group==="material"){const m=Array.isArray(selected.material)?selected.material[0]:selected.material;if(m&&axis in m)m[axis]=value;}else if(selected[group]&&axis)selected[group][axis]=value;}drawTree();if(key==="name")$("#selection-label").textContent=label(selected).toUpperCase();}
+  function togglePanel(name){const p=root.querySelector(`[data-panel="${name}"]`);if(!p)return;p.classList.toggle("collapsed");saveLayout();}
+  function saveLayout(){try{const cs=getComputedStyle(root);localStorage.setItem(LAYOUT_KEY,JSON.stringify({left:cs.getPropertyValue("--left-width").trim(),right:cs.getPropertyValue("--right-width").trim(),bottom:cs.getPropertyValue("--bottom-height").trim(),collapsed:[...root.querySelectorAll(".editor-panel.collapsed")].map(p=>p.dataset.panel)}));}catch{}}
+  function restoreLayout(){try{const v=JSON.parse(localStorage.getItem(LAYOUT_KEY)||"{}");for(const k of ["left","right","bottom"])if(v[k])root.style.setProperty("--"+(k==="left"?"left-width":k==="right"?"right-width":"bottom-height"),v[k]);(v.collapsed||[]).forEach(n=>root.querySelector(`[data-panel="${n}"]`)?.classList.add("collapsed"));}catch{}}
+  function resize(split,e){const sx=e.clientX,sy=e.clientY,cs=getComputedStyle(root),left=parseInt(cs.getPropertyValue("--left-width"))||230,right=parseInt(cs.getPropertyValue("--right-width"))||286,bottom=parseInt(cs.getPropertyValue("--bottom-height"))||190;split.setPointerCapture(e.pointerId);const move=v=>{if(split.dataset.split==="left")root.style.setProperty("--left-width",Math.max(165,Math.min(420,left+v.clientX-sx))+"px");if(split.dataset.split==="right")root.style.setProperty("--right-width",Math.max(210,Math.min(460,right-(v.clientX-sx)))+"px");if(split.dataset.split==="bottom")root.style.setProperty("--bottom-height",Math.max(110,Math.min(360,bottom-(v.clientY-sy)))+"px");};const end=()=>{split.removeEventListener("pointermove",move);split.removeEventListener("pointerup",end);saveLayout();};split.addEventListener("pointermove",move);split.addEventListener("pointerup",end);}
+  const menus={project:[["New project","new"],["Open project…","open"],["Save project","save"],["Import assets…","import"]],edit:[["Duplicate","duplicate"],["Delete","delete"]],view:[["Toggle Hierarchy","collapse:Hierarchy"],["Toggle Inspector","collapse:Inspector"],["Toggle Asset Browser","collapse:Asset Browser"],["Reset layout","reset"]],help:[["Keyboard shortcuts","shortcuts"]]};
+  function menu(name,button){const el=$("#menu-popover"),r=button.getBoundingClientRect();el.innerHTML=(menus[name]||[]).map(([t,a])=>`<button data-action="${a}">${t}</button>`).join("");el.style.left=r.left+"px";el.style.top=r.bottom+4+"px";el.hidden=false;}
+  function setMobilePanel(name){mobilePanel=name;root.querySelectorAll("[data-panel]").forEach(p=>p.classList.toggle("mobile-active",p.dataset.panel===name));}
+  root.addEventListener("click",e=>{const mb=e.target.closest("[data-menu]");if(mb){menu(mb.dataset.menu,mb);return;}const t=e.target.closest("[data-tool]");if(t){setMode(t.dataset.tool);return;}const c=e.target.closest("[data-collapse]");if(c){togglePanel(c.dataset.collapse);return;}const row=e.target.closest("[data-uuid]");if(row){select(scene.getObjectByProperty("uuid",row.dataset.uuid));return;}const action=e.target.closest("[data-action]");if(action){const a=action.dataset.action;$("#menu-popover").hidden=true;if(a==="save")saveProject();else if(a==="open-project")$("#project-input").click();else if(a==="open")$("#project-input").click();else if(a==="import"||a==="import-asset")$("#asset-input").click();else if(a==="duplicate")duplicate();else if(a==="delete")removeSelected();else if(a==="refresh")drawTree();else if(a==="create-group"){const g=new Group();g.name="New Group";(selected?.isGroup?selected:scene).add(g);select(g);}else if(a==="frame"&&selected)engine.controls?.target.copy(selected.position);else if(a==="panels")setMobilePanel(["Hierarchy","Inspector","Asset Browser"][(["Hierarchy","Inspector","Asset Browser"].indexOf(mobilePanel)+1)%3]);else if(a.startsWith("collapse:"))togglePanel(a.slice(8));else if(a==="new"){$("#project-name").textContent="UNTITLED PROJECT";notify("New project workspace ready");}else if(a==="reset"){root.style.setProperty("--left-width","230px");root.style.setProperty("--right-width","286px");root.style.setProperty("--bottom-height","190px");root.querySelectorAll(".editor-panel").forEach(p=>p.classList.remove("collapsed"));saveLayout();}else if(a==="shortcuts")notify("Q/W/E/R tools · Ctrl+D duplicate · Ctrl+S save · F frame");return;}const asset=e.target.closest("[data-asset]");if(asset)notify(assets[Number(asset.dataset.asset)]?.name||"Asset");});
+  root.addEventListener("change",e=>{if(e.target.matches("[data-prop]"))apply(e.target);});
+  root.addEventListener("keydown",e=>{if(["INPUT","TEXTAREA"].includes(e.target.tagName))return;if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="s"){e.preventDefault();saveProject();}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="d"){e.preventDefault();duplicate();}else if(["q","w","e","r"].includes(e.key.toLowerCase()))setMode(({q:"select",w:"translate",e:"rotate",r:"scale"})[e.key.toLowerCase()]);else if(e.key==="Delete"||e.key==="Backspace")removeSelected();else if(e.key.toLowerCase()==="f"&&selected)engine.controls?.target.copy(selected.position);});
+  $("#asset-input").addEventListener("change",e=>{void importFiles([...e.target.files]);e.target.value="";});$("#project-input").addEventListener("change",e=>{if(e.target.files[0])void loadProject(e.target.files[0]);e.target.value="";});
+  viewport.addEventListener("dragover",e=>{e.preventDefault();viewport.classList.add("drop-target");});viewport.addEventListener("dragleave",()=>viewport.classList.remove("drop-target"));viewport.addEventListener("drop",e=>{e.preventDefault();viewport.classList.remove("drop-target");void importFiles([...e.dataTransfer.files]);});assetsEl.addEventListener("dragover",e=>e.preventDefault());assetsEl.addEventListener("drop",e=>{e.preventDefault();void importFiles([...e.dataTransfer.files]);});
+  root.querySelectorAll("[data-split]").forEach(s=>s.addEventListener("pointerdown",e=>resize(s,e)));restoreLayout();setMobilePanel("Hierarchy");
+  return {viewport,attachEngine,setStatus(message,state="busy"){status.textContent=message;dot.dataset.state=state==="error"?"error":state==="ready"||message.includes("READY")?"ready":"busy";},showError(error){const p=$("#engine-error");p.hidden=false;p.textContent=error instanceof Error?error.name+": "+error.message:String(error);$("#gpu-label").textContent="GPU INITIALIZATION ERROR";},setCapabilities(c,compute=null,cluster=null,shader=null){const info=c.adapterInfo;$("#adapter-label").textContent=info?.description||info?.device||"WEBGPU ADAPTER ACTIVE";const extra=shader?.passed?` / WGSL ${shader.shaderCount} / PIPELINES ${shader.computePipelineCount}`:"";$("#gpu-label").textContent=`WEBGPU / THREE r${c.threeRevision} / ${c.canvasFormat}${extra}`;},updateMetrics(frame){$("#metric-fps").textContent=String(Math.round(frame.fps));$("#metric-draws").textContent=String(frame.drawCalls);$("#metric-triangles").textContent=frame.triangles.toLocaleString("en-US");}};
 }
