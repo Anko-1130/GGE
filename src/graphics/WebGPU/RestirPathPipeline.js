@@ -43,7 +43,7 @@ export class RestirPathPipeline {
     mode = "gi",
     candidatesPerPixel = 4,
     maxSampleCount = 32,
-    maxBounces = mode === "pt" ? 6 : 1,
+    maxBounces = mode === "pt" ? 6 : 2,
     maxSSSSteps = 32,
     historyWeight = 0.88,
     rayBias = 0.001,
