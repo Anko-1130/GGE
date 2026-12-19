@@ -20,6 +20,21 @@ import sdfRayMarch from "../../shaders/sdf-ray-march.wgsl?raw";
 import physicalDepthOfField from "../../shaders/physical-depth-of-field.wgsl?raw";
 import physicalDiffraction from "../../shaders/physical-diffraction.wgsl?raw";
 import froxelLightInjection from "../../shaders/froxel-light-injection.wgsl?raw";
+import restirDirectCandidates from "../../shaders/restir-direct-candidates.wgsl?raw";
+import restirTemporalSpatial from "../../shaders/restir-temporal-spatial.wgsl?raw";
+import restirShadowRays from "../../shaders/restir-shadow-rays.wgsl?raw";
+import restirDirectResolve from "../../shaders/restir-direct-resolve.wgsl?raw";
+import restirDenoise from "../../shaders/restir-denoise.wgsl?raw";
+import sceneBVHRayQuery from "../../shaders/scene-bvh-ray-query.wgsl?raw";
+import restirPathCandidateRays from "../../shaders/restir-path-candidate-rays.wgsl?raw";
+import restirPathCandidateEvaluate from "../../shaders/restir-path-candidate-evaluate.wgsl?raw";
+import restirPathReservoirSelect from "../../shaders/restir-path-reservoir-select.wgsl?raw";
+import restirPathTemporalSpatial from "../../shaders/restir-path-temporal-spatial.wgsl?raw";
+import restirPathVisibility from "../../shaders/restir-path-visibility-rays.wgsl?raw";
+import restirPathResolve from "../../shaders/restir-path-resolve.wgsl?raw";
+import pathPrimaryRays from "../../shaders/path-primary-rays.wgsl?raw";
+import pathTracing from "../../shaders/path-tracing.wgsl?raw";
+import pathTracingAccumulate from "../../shaders/path-tracing-accumulate.wgsl?raw";
 
 const SHADER_SOURCES = Object.freeze([
   ["visibility-cull", visibilityCull],
@@ -43,7 +58,22 @@ const SHADER_SOURCES = Object.freeze([
   ["sdf-ray-march", sdfRayMarch],
   ["physical-depth-of-field", physicalDepthOfField],
   ["physical-diffraction", physicalDiffraction],
-  ["froxel-light-injection", froxelLightInjection]
+  ["froxel-light-injection", froxelLightInjection],
+  ["restir-direct-candidates", restirDirectCandidates],
+  ["restir-temporal-spatial", restirTemporalSpatial],
+  ["restir-shadow-rays", restirShadowRays],
+  ["restir-direct-resolve", restirDirectResolve],
+  ["restir-denoise", restirDenoise],
+  ["scene-bvh-ray-query", sceneBVHRayQuery],
+  ["restir-path-candidate-rays", restirPathCandidateRays],
+  ["restir-path-candidate-evaluate", restirPathCandidateEvaluate],
+  ["restir-path-reservoir-select", restirPathReservoirSelect],
+  ["restir-path-temporal-spatial", restirPathTemporalSpatial],
+  ["restir-path-visibility-rays", restirPathVisibility],
+  ["restir-path-resolve", restirPathResolve],
+  ["path-primary-rays", pathPrimaryRays],
+  ["path-tracing", pathTracing],
+  ["path-tracing-accumulate", pathTracingAccumulate]
 ]);
 
 const PIPELINE_ENTRY_POINTS = Object.freeze([
@@ -65,7 +95,22 @@ const PIPELINE_ENTRY_POINTS = Object.freeze([
   ["sdf-ray-march", "main"],
   ["physical-depth-of-field", "main"],
   ["physical-diffraction", "main"],
-  ["froxel-light-injection", "main"]
+  ["froxel-light-injection", "main"],
+  ["restir-direct-candidates", "main"],
+  ["restir-temporal-spatial", "main"],
+  ["restir-shadow-rays", "main"],
+  ["restir-direct-resolve", "main"],
+  ["restir-denoise", "main"],
+  ["scene-bvh-ray-query", "main"],
+  ["restir-path-candidate-rays", "main"],
+  ["restir-path-candidate-evaluate", "main"],
+  ["restir-path-reservoir-select", "main"],
+  ["restir-path-temporal-spatial", "main"],
+  ["restir-path-visibility-rays", "main"],
+  ["restir-path-resolve", "main"],
+  ["path-primary-rays", "main"],
+  ["path-tracing", "main"],
+  ["path-tracing-accumulate", "main"]
 ]);
 
 export class ShaderValidationPlugin {
@@ -117,7 +162,7 @@ export class ShaderValidationPlugin {
     this.validationResult = Object.freeze({
       passed: true,
       shaderCount: results.length,
-      computePipelineCount: pipelineResults.length + 5,
+      computePipelineCount: pipelineResults.length,
       warningCount: warnings.length,
       warnings: Object.freeze(warnings)
     });
