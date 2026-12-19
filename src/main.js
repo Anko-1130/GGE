@@ -35,6 +35,7 @@ async function boot() {
     engine.atmosphereRefreshEnvironment = showcase.refreshEnvironment;
     engine.updateAtmosphereLighting?.();
     engine.setControls(showcase.controlsFactory(engine.renderer.domElement));
+    editor.attachEngine(engine, showcase.scene);
 
     const entity = engine.world.createEntity("showcase-rotor");
     engine.world.addComponent(entity, { type: "Renderable", object: showcase.animatedObject });

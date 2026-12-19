@@ -119,7 +119,7 @@ export function createShowcaseScene(renderer, skyBackgroundTexture = null, optio
   });
   heroMaterial.mrtNode = mrt({ bloomIntensity: float(0.85) });
   const animatedObject = new Mesh(new TorusKnotGeometry(1.12, 0.34, 320, 40, 2, 3), heroMaterial);
-  animatedObject.name = "Aether Hero Knot";
+  animatedObject.name = "GGE Showcase Knot";
   animatedObject.position.set(0, 1.15, 0);
   animatedObject.castShadow = true;
   animatedObject.receiveShadow = true;
