@@ -43,8 +43,7 @@ export function createACES2GLSLParameters(target = "rec709") {
   return Object.freeze({ generated, tables });
 }
 
-export const ACES2_VERTEX_SHADER = `#version 300 es
-precision highp float;
+export const ACES2_VERTEX_SHADER = `precision highp float;
 in vec3 position;
 in vec2 uv;
 out vec2 vUv;
@@ -54,17 +53,18 @@ void main() {
 }
 `;
 
-export const ACES2_FRAGMENT_SHADER = `#version 300 es
-precision highp float;
+export const ACES2_FRAGMENT_SHADER = `precision highp float;
 precision highp int;
 
 in vec2 vUv;
 out vec4 fragColor;
 
 uniform sampler2D tInput;
+uniform sampler2D tBloom;
 uniform sampler2D tGamutTable;
 uniform sampler2D tReachTable;
 uniform float uExposure;
+uniform float uBloomStrength;
 
 uniform mat3 uAp0ToAp1;
 uniform mat3 uAp1ToAp0;
@@ -382,7 +382,7 @@ vec3 displayEncode(vec3 linearLimitRgb) {
 
 void main() {
   vec4 source = texture(tInput, vUv);
-  vec3 sceneLinear = max(source.rgb * uExposure, vec3(0.0));
+  vec3 sceneLinear = max((source.rgb + texture(tBloom, vUv).rgb * uBloomStrength) * uExposure, vec3(0.0));
   vec3 sceneAP1 = SRGB_TO_AP1 * sceneLinear;
   vec3 sceneAP0 = uAp1ToAp0 * sceneAP1;
   vec3 rendered = aces2RenderingTransform(sceneAP0);
@@ -402,6 +402,8 @@ export function createACES2GLSLUniforms(parameters, textures) {
   const limit = p.jmh.limit;
   return {
     tInput: { value: null },
+    tBloom: { value: null },
+    uBloomStrength: { value: 0 },
     tGamutTable: { value: textures.gamut },
     tReachTable: { value: textures.reach },
     uExposure: { value: 1 },
