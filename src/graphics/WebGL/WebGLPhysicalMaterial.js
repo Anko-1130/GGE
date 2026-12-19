@@ -95,6 +95,9 @@ export function createWebGLPhysicalMaterial(options = {}) {
   const maps = validateMaps(options.maps);
   const microDetail = validateMicroDetail(options.microDetail, maps);
   const parallax = options.parallax ?? null;
+  if (microDetail && parallax === null) {
+    throw new TypeError("WebGL microDetail currently requires parallax settings so its shared surface UV is defined.");
+  }
   if (parallax !== null) {
     if (!parallax || typeof parallax !== "object" || Array.isArray(parallax)) {
       throw new TypeError("WebGL parallax settings must be an object or null.");
