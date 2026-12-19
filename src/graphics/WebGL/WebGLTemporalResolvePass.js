@@ -260,6 +260,9 @@ export class WebGLTemporalResolvePass {
         motionVectors.image?.height && motionVectors.image.height !== height) {
       throw new RangeError("WebGL TAA input texture dimensions do not match the resolve dimensions.");
     }
+    if (typeof historyValid !== "boolean") {
+      throw new TypeError("WebGL TAA historyValid must be a boolean.");
+    }
     if (!Number.isFinite(historyWeight) || historyWeight < 0 || historyWeight > 0.97) {
       throw new RangeError("WebGL TAA historyWeight must be in [0, 0.97].");
     }
