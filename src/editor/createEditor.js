@@ -219,7 +219,7 @@ export function createEditor(root) {
       else if(name==="create-group"){const activeScene=scene||pendingProject;if(!activeScene){notify("No scene loaded.");return;}const group=new Group();group.name="New Group";(selected?.isGroup?selected:activeScene).add(group);expandedNodes.add(group.uuid);select(group);}
       else if(name==="frame"&&selected&&engine?.controls){engine.controls.target.copy(selected.position);engine.controls.update();}
       else if(name.startsWith("collapse:"))togglePanel(name.slice(8));
-      else if(name==="new"){const activeScene=scene||pendingProject;if(activeScene)activeScene.children.filter(o=>!o.isLight&&!o.isCamera&&o!==gizmo?.getHelper()).slice().forEach(o=>activeScene.remove(o));select(null);pendingProject=null;assets=[];drawAssets();$("#project-name").textContent="Untitled Project";notify("New project created");}
+      else if(name==="new"){const activeScene=scene||pendingProject;if(activeScene)activeScene.children.filter(o=>!o.isLight&&!o.isCamera&&o!==gizmo?.getHelper()).slice().forEach(o=>activeScene.remove(o));select(null);pendingProject=null;assets=[];$("#project-name").textContent="Untitled Project";drawAssets();drawTree();notify("New project created");}
       else if(name==="reset"){root.style.removeProperty("--left-width");root.style.removeProperty("--right-width");root.style.removeProperty("--bottom-height");root.querySelectorAll(".editor-panel").forEach(p=>p.classList.remove("collapsed"));try{localStorage.removeItem(LAYOUT_KEY);}catch{}}
       else if(name==="shortcuts")notify("Q / W / E / R: tools    Ctrl / Cmd + S: Save    Ctrl / Cmd + D: Duplicate");
       return;
