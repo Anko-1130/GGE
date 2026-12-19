@@ -40,7 +40,16 @@ fn random01(seed: u32) -> f32 {
   return f32(hash32(seed) >> 8u) * (1.0 / 16777216.0);
 }
 
-fn cosineSample(normal: vec3<f32>, u: f32, v: f32) -> vec3<f32> {
+fn makeBasis(normal: vec3<f32>) -> mat3x3<f32> {
+  let helper = select(vec3<f32>(0.0, 0.0, 1.0),
+    vec3<f32>(0.0, 1.0, 0.0), abs(normal.z) > 0.999);
+  let tangent = normalize(cross(helper, normal));
+  return mat3x3<f32>(tangent, cross(normal, tangent), normal);
+}
+
+fn sampleCosine(normal: vec3<f32>, seed: u32) -> vec3<f32> {
+  let u = random01(seed);
+  let v = random01(seed ^ 0xa511e9b3u);
   let radius = sqrt(u);
   let angle = TWO_PI * v;
   let local = vec3<f32>(
@@ -48,11 +57,33 @@ fn cosineSample(normal: vec3<f32>, u: f32, v: f32) -> vec3<f32> {
     radius * sin(angle),
     sqrt(max(1.0 - u, 0.0))
   );
-  let helper = select(vec3<f32>(0.0, 0.0, 1.0),
-    vec3<f32>(0.0, 1.0, 0.0), abs(normal.z) > 0.999);
-  let tangent = normalize(cross(helper, normal));
-  let bitangent = cross(normal, tangent);
-  return normalize(tangent * local.x + bitangent * local.y + normal * local.z);
+  return normalize(makeBasis(normal) * local);
+}
+
+fn sampleGGX(normal: vec3<f32>, roughness: f32, seed: u32) -> vec3<f32> {
+  let alpha = max(roughness * roughness, 0.001);
+  let alphaSquared = alpha * alpha;
+  let u = random01(seed);
+  let v = random01(seed ^ 0x63d83595u);
+  let angle = TWO_PI * u;
+  let cosine = sqrt((1.0 - v) / max(1.0 + (alphaSquared - 1.0) * v, 1e-6));
+  let sine = sqrt(max(1.0 - cosine * cosine, 0.0));
+  return normalize(makeBasis(normal) *
+    vec3<f32>(sine * cos(angle), sine * sin(angle), cosine));
+}
+
+fn sampleBRDFDirection(surface: Surface, seed: u32) -> vec3<f32> {
+  let normal = normalize(surface.normalRoughness.xyz);
+  let viewDirection = normalize(surface.viewDirectionPadding.xyz);
+  let roughness = clamp(surface.normalRoughness.w, 0.02, 1.0);
+  let metalness = clamp(surface.albedoMetalness.w, 0.0, 1.0);
+  let specularProbability = clamp(0.25 + 0.5 * metalness, 0.05, 0.95);
+  if (random01(seed ^ 0x94d049bbu) < specularProbability) {
+    let halfVector = sampleGGX(normal, roughness, seed);
+    let reflected = reflect(-viewDirection, halfVector);
+    if (dot(reflected, normal) > 0.0) return normalize(reflected);
+  }
+  return sampleCosine(normal, seed ^ 0x369dea0fu);
 }
 
 @compute @workgroup_size(64)
@@ -68,7 +99,7 @@ fn main(@builtin(global_invocation_id) invocation: vec3<u32>) {
   }
   let normal = normalize(surface.normalRoughness.xyz);
   let seed = candidateIndex * 0x9e3779b9u ^ parameters.frameIndex * 0x85ebca6bu;
-  let direction = cosineSample(normal, random01(seed), random01(seed ^ 0xa511e9b3u));
+  let direction = sampleBRDFDirection(surface, seed);
   candidateRays[candidateIndex] = Ray(
     surface.positionValid.xyz + normal * parameters.rayBias,
     parameters.rayBias,
