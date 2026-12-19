@@ -1,0 +1,279 @@
+import { Color, PerspectiveCamera, Scene } from "three";
+import { World } from "./ECS/World.js";
+import { SystemScheduler } from "./ECS/SystemScheduler.js";
+import { GraphicsPluginRegistry } from "./GraphicsPluginRegistry.js";
+import { createStrictWebGLRenderer } from "./Renderer/StrictWebGLRenderer.js";
+import { WebGLHDRPipeline } from "../graphics/WebGL/WebGLHDRPipeline.js";
+
+const MAX_DELTA_SECONDS = 0.1;
+
+function readNativePixelRatio() {
+  const ratio = globalThis.window?.devicePixelRatio;
+  return Number.isFinite(ratio) && ratio > 0 ? ratio : 1;
+}
+
+/**
+ * A standalone WebGL 2 runtime.
+ *
+ * This deliberately does not inherit from or route through Engine: the latter
+ * owns WebGPU GPUDevice resources, WGSL compute passes and a WebGPU RenderGraph.
+ * Both runtimes share high-level ECS and plugin contracts, while rendering,
+ * resources, shaders and frame scheduling remain backend-native.
+ */
+export class WebGLEngine {
+  constructor({
+    viewport,
+    onStatus = () => {},
+    onError = () => {},
+    onFrame = () => {},
+    hdrOptions = {}
+  } = {}) {
+    if (!viewport) throw new TypeError("WebGLEngine requires a viewport element.");
+    this.viewport = viewport;
+    this.onStatus = onStatus;
+    this.onError = onError;
+    this.onFrame = onFrame;
+    this.hdrOptions = { ...hdrOptions };
+    this.world = new World();
+    this.systems = new SystemScheduler();
+    this.plugins = new GraphicsPluginRegistry();
+    this.backend = null;
+    this.renderer = null;
+    this.capabilities = null;
+    this.hdrPipeline = null;
+    this.scene = new Scene();
+    this.scene.background = new Color("#080b11");
+    this.camera = new PerspectiveCamera(55, 1, 0.05, 1200);
+    this.controls = null;
+    this.sceneUpdate = null;
+    this.resizeObserver = null;
+    this.frameHandle = 0;
+    this.lastFrameTime = 0;
+    this.frameNumber = 0;
+    this.viewportWidth = 0;
+    this.viewportHeight = 0;
+    this.initialized = false;
+    this.running = false;
+    this.disposed = false;
+    this._frame = this._frame.bind(this);
+    this._handleResize = this._handleResize.bind(this);
+  }
+
+  async initialize() {
+    if (this.initialized) return this;
+    if (this.disposed) throw new Error("A disposed WebGLEngine cannot be initialized.");
+    this.onStatus("ACQUIRING WEBGL2 CONTEXT");
+    let backend = null;
+    let pipeline = null;
+    try {
+      backend = createStrictWebGLRenderer({
+        powerPreference: "high-performance",
+        antialias: true,
+        onContextLost: () => {
+          this.running = false;
+          if (this.frameHandle) cancelAnimationFrame(this.frameHandle);
+          this.frameHandle = 0;
+          this.onStatus("WEBGL CONTEXT LOST", "error");
+          this.onError(new Error("GGE WebGL 2 context was lost."));
+        },
+        onContextRestored: () => {
+          // Context restoration invalidates all GPU resources. Rebuild is an
+          // explicit lifecycle transition; never keep rendering stale targets.
+          this.running = false;
+          this.onStatus("WEBGL CONTEXT RESTORED — REINITIALIZATION REQUIRED", "error");
+          this.onError(new Error("WebGL context restored; backend resources require reinitialization."));
+        }
+      });
+      this.backend = backend;
+      this.renderer = backend.renderer;
+      this.capabilities = backend.capabilities;
+      this.renderer.domElement.className = "viewport__canvas";
+      this.renderer.domElement.setAttribute("aria-label", "Graphics Game Engine WebGL scene viewport");
+      this.viewport.append(this.renderer.domElement);
+
+      pipeline = new WebGLHDRPipeline(this.renderer, this.hdrOptions);
+      this.hdrPipeline = pipeline;
+      const pluginContext = {
+        engine: this,
+        renderer: this.renderer,
+        capabilities: this.capabilities,
+        hdrPipeline: this.hdrPipeline,
+        backend: this.backend,
+        backendApi: "webgl2"
+      };
+      await this.plugins.initialize(pluginContext);
+      this.resizeObserver = new ResizeObserver(this._handleResize);
+      this.resizeObserver.observe(this.viewport);
+      this._handleResize();
+      this.initialized = true;
+      this.onStatus("WEBGL2 INITIALIZED");
+      return this;
+    } catch (error) {
+      try {
+        await this.plugins.dispose({
+          engine: this,
+          renderer: this.renderer,
+          capabilities: this.capabilities,
+          hdrPipeline: this.hdrPipeline,
+          backend: this.backend,
+          backendApi: "webgl2"
+        });
+      } catch (disposeError) {
+        this.onError(disposeError);
+      }
+      pipeline?.dispose();
+      backend?.dispose();
+      this.viewport.querySelector(".viewport__canvas")?.remove();
+      this.hdrPipeline = null;
+      this.renderer = null;
+      this.backend = null;
+      this.capabilities = null;
+      this.onStatus("WEBGL2 INITIALIZATION FAILED", "error");
+      throw error;
+    }
+  }
+
+  _handleResize() {
+    if (!this.renderer || !this.viewport) return;
+    const rect = this.viewport.getBoundingClientRect();
+    const width = Math.max(1, Math.floor(rect.width));
+    const headerHeight =
+      this.viewport.querySelector(".viewport-heading")?.getBoundingClientRect().height || 0;
+    const height = Math.max(1, Math.floor(rect.height - headerHeight));
+    // Preserve the device's native backing-store pixel ratio. Do not cap it
+    // to an arbitrary scale or reduce the viewport's actual pixel count.
+    this.renderer.setPixelRatio(readNativePixelRatio());
+    const changed = this.viewportWidth !== width || this.viewportHeight !== height;
+    this.viewportWidth = width;
+    this.viewportHeight = height;
+    this.renderer.setSize(width, height, false);
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+    if (this.hdrPipeline) {
+      this.hdrPipeline.resize(
+        Math.max(1, this.renderer.domElement.width),
+        Math.max(1, this.renderer.domElement.height)
+      );
+    }
+    if (changed) this.onFrame({ resized: true, width, height });
+  }
+
+  setScene(scene, camera, { update = null } = {}) {
+    if (!scene?.isScene || !camera?.isCamera) {
+      throw new TypeError("WebGLEngine.setScene expects a Three.js Scene and Camera.");
+    }
+    if (update !== null && typeof update !== "function") {
+      throw new TypeError("WebGL scene update must be a function or null.");
+    }
+    this.scene = scene;
+    this.camera = camera;
+    this.sceneUpdate = update;
+    this._handleResize();
+    return this.scene;
+  }
+
+  setControls(controls) {
+    this.controls?.dispose?.();
+    this.controls = controls;
+    return controls;
+  }
+
+  setHDRExposure(exposure) {
+    if (!this.hdrPipeline) throw new Error("Initialize WebGLEngine before setting HDR exposure.");
+    this.hdrPipeline.setExposure(exposure);
+    return exposure;
+  }
+
+  start() {
+    if (!this.initialized) throw new Error("Initialize WebGLEngine before starting its frame loop.");
+    if (this.disposed) throw new Error("Cannot start a disposed WebGLEngine.");
+    if (this.running) return;
+    this.running = true;
+    this.lastFrameTime = performance.now();
+    this.frameHandle = requestAnimationFrame(this._frame);
+    this.onStatus("WEBGL2 REAL-TIME RENDERING");
+  }
+
+  _frame(now) {
+    if (!this.running || this.disposed) return;
+    const rawDelta = Math.max(0, (now - this.lastFrameTime) / 1000);
+    const deltaTime = Math.min(rawDelta, MAX_DELTA_SECONDS);
+    this.lastFrameTime = now;
+    this.frameNumber += 1;
+    const elapsedTime = now / 1000;
+    const context = {
+      engine: this,
+      world: this.world,
+      scene: this.scene,
+      camera: this.camera,
+      renderer: this.renderer,
+      hdrPipeline: this.hdrPipeline,
+      capabilities: this.capabilities,
+      backend: this.backend,
+      backendApi: "webgl2",
+      deltaTime,
+      time: elapsedTime,
+      frame: this.frameNumber
+    };
+
+    try {
+      this.renderer.info.reset();
+      this.systems.update(this.world, deltaTime, elapsedTime);
+      this.plugins.update(context, deltaTime, elapsedTime);
+      this.controls?.update?.(deltaTime);
+      this.sceneUpdate?.(deltaTime, elapsedTime, context);
+      this.hdrPipeline.render(this.scene, this.camera);
+      this.onFrame({
+        frame: this.frameNumber,
+        deltaTime,
+        fps: rawDelta > 0 ? 1 / rawDelta : 0,
+        drawCalls: this.renderer.info.render.calls,
+        triangles: this.renderer.info.render.triangles,
+        backend: "webgl2",
+        width: this.renderer.domElement.width,
+        height: this.renderer.domElement.height
+      });
+    } catch (error) {
+      this.running = false;
+      this.onStatus("WEBGL FRAME EXECUTION ERROR", "error");
+      this.onError(error);
+      return;
+    }
+    this.frameHandle = requestAnimationFrame(this._frame);
+  }
+
+  stop() {
+    this.running = false;
+    if (this.frameHandle) cancelAnimationFrame(this.frameHandle);
+    this.frameHandle = 0;
+  }
+
+  async dispose() {
+    if (this.disposed) return;
+    this.stop();
+    this.disposed = true;
+    this.resizeObserver?.disconnect();
+    this.controls?.dispose?.();
+    try {
+      await this.plugins.dispose({
+        engine: this,
+        renderer: this.renderer,
+        capabilities: this.capabilities,
+        hdrPipeline: this.hdrPipeline,
+        backend: this.backend,
+        backendApi: "webgl2"
+      });
+    } catch (error) {
+      this.onError(error);
+    }
+    this.hdrPipeline?.dispose();
+    this.hdrPipeline = null;
+    this.world.dispose();
+    this.backend?.dispose();
+    this.backend = null;
+    this.renderer = null;
+    this.capabilities = null;
+    this.viewport.querySelector(".viewport__canvas")?.remove();
+    this.initialized = false;
+  }
+}
