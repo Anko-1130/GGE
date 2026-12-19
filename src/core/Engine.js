@@ -59,8 +59,6 @@ export class Engine {
     this.pathTracingBinding = null;
     this.sceneBVHUploads = new Set();
     this.pathTracingMaterialUploads = new Set();
-    this.sceneBVHUploads = new Set();
-    this.pathTracingMaterialUploads = new Set();
     this.softwareBVHRayQueryPasses = new Set();
     this.sceneBVHRayQueryPasses = new Set();
     this.sdfRayMarchPasses = new Set();
@@ -546,10 +544,6 @@ export class Engine {
     for (const pipeline of this.pathTracingPipelines) pipeline.dispose();
     this.pathTracingPipelines.clear();
     this.pathTracingBinding = null;
-    for (const uploaded of this.sceneBVHUploads) uploaded.dispose();
-    this.sceneBVHUploads.clear();
-    for (const uploaded of this.pathTracingMaterialUploads) uploaded.dispose();
-    this.pathTracingMaterialUploads.clear();
     for (const uploaded of this.sceneBVHUploads) uploaded.dispose();
     this.sceneBVHUploads.clear();
     for (const uploaded of this.pathTracingMaterialUploads) uploaded.dispose();
