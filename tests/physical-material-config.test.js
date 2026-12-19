@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createPhysicalMaterialConfig } from "../src/graphics/Materials/PhysicalMaterialConfig.js";
+import { createLayeredPhysicalMaterial } from "../src/graphics/Materials/createLayeredPhysicalMaterial.js";
 
 test("physical material config defaults to an energy-aware dielectric base", () => {
   const config = createPhysicalMaterialConfig();
@@ -73,4 +74,35 @@ test("physical material config rejects invalid layer energies and optical parame
     iridescenceThicknessMaximum: 100
   }), /Maximum iridescence thickness/);
   assert.throws(() => createPhysicalMaterialConfig({ anisotropyRotation: NaN }), /rotation/);
+});
+
+
+test("layered material factory uses the existing physical node BRDF path", () => {
+  const material = createLayeredPhysicalMaterial({
+    metalness: 0.35,
+    roughness: 0.22,
+    clearcoat: 0.8,
+    sheen: 0.1,
+    anisotropy: 0.4,
+    iridescence: 0.3,
+    transmission: 0.2,
+    thickness: 0.5
+  });
+  assert.equal(material.type, "MeshPhysicalNodeMaterial");
+  assert.equal(material.userData.ggePhysicalMaterial.model, "three-r187-energy-aware-physical-node-material");
+  assert.equal(material.userData.ggePhysicalMaterial.layeredLobes.clearcoat, true);
+  assert.equal(material.userData.ggePhysicalMaterial.layeredLobes.anisotropy, true);
+  material.dispose();
+});
+
+test("layered material factory exposes SSS only as the explicitly labelled r187 approximation", () => {
+  const material = createLayeredPhysicalMaterial({
+    color: [0.8, 0.55, 0.4],
+    sss: { color: [1, 0.3, 0.2], scale: 6 }
+  });
+  assert.equal(material.type, "MeshSSSNodeMaterial");
+  assert.equal(material.userData.ggeSSSMode, "three-r187-experimental-direct-translucency-approximation");
+  assert.equal(material.userData.ggePhysicalMaterial.layeredLobes.subsurfaceApproximation, true);
+  assert.ok(material.thicknessColorNode);
+  material.dispose();
 });
