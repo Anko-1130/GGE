@@ -10,7 +10,11 @@ import {
   vec3
 } from "three/tsl";
 import { createPhysicalMaterialConfig } from "./PhysicalMaterialConfig.js";
-import { createParallaxOcclusionUV } from "./ParallaxOcclusionNode.js";
+import {
+  createParallaxOcclusionUV,
+  createParallaxOcclusionVisibility
+} from "./ParallaxOcclusionNode.js";
+import { positionView } from "three/tsl";
 
 const MAP_PROPERTIES = Object.freeze({
   albedo: "map",
@@ -156,14 +160,58 @@ function applyParallaxTextureNodes(material, config, maps, parallax, microDetail
     material.thicknessNode = texture(maps.thickness, parallaxUV).g.mul(float(config.thickness));
   }
 
+  const originalLightingModel = material.setupLightingModel;
+  material.setupLightingModel = function (builder) {
+    const model = originalLightingModel.call(this, builder);
+    const baseDirect = model.direct.bind(model);
+    model.direct = (input, currentBuilder) => {
+      const visibility = createParallaxOcclusionVisibility(
+        maps.height,
+        parallaxUV,
+        input.lightDirection,
+        parallax
+      );
+      return baseDirect({
+        ...input,
+        lightColor: input.lightColor.mul(visibility)
+      }, currentBuilder);
+    };
+    if (typeof model.directRectArea === "function") {
+      const baseDirectRectArea = model.directRectArea.bind(model);
+      model.directRectArea = (input, currentBuilder) => {
+        const lightDirection = input.lightPosition.sub(positionView).normalize();
+        const visibility = createParallaxOcclusionVisibility(
+          maps.height,
+          parallaxUV,
+          lightDirection,
+          parallax
+        );
+        return baseDirectRectArea({
+          ...input,
+          lightColor: input.lightColor.mul(visibility)
+        }, currentBuilder);
+      };
+    }
+    return model;
+  };
+  const originalCacheKey = material.customProgramCacheKey.bind(material);
+  material.customProgramCacheKey = () =>
+    originalCacheKey() + ":gge-pom-self-shadow:" +
+    [parallax.heightScale ?? 0.04, parallax.shadowLayers ?? 16,
+      parallax.shadowBias ?? 0.002, parallax.shadowStrength ?? 1].join(":");
   material.userData.ggeParallaxOcclusion = Object.freeze({
     mode: "view-dependent-uv-ray-march",
     maxLayers: parallax.maxLayers ?? 32,
     minLayers: parallax.minLayers ?? 8,
     heightScale: parallax.heightScale ?? 0.04,
+    shadowLayers: parallax.shadowLayers ?? 16,
+    shadowBias: parallax.shadowBias ?? 0.002,
+    shadowStrength: parallax.shadowStrength ?? 1,
     sharedUVForMaps: true,
+    heightfieldSelfShadow: true,
+    areaLightShadowApproximation: "center-direction",
     geometricSilhouette: false,
-    castsGeometricParallaxShadow: false
+    meshShadowMapsRemainEnabled: true
   });
 }
 
