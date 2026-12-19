@@ -57,6 +57,8 @@ export class Engine {
     this.froxelBinding = null;
     this.pathTracingPipelines = new Set();
     this.pathTracingBinding = null;
+    this.restirPathPipelines = new Set();
+    this.indirectLightingBinding = null;
     this.sceneBVHUploads = new Set();
     this.pathTracingMaterialUploads = new Set();
     this.softwareBVHRayQueryPasses = new Set();
@@ -128,7 +130,8 @@ export class Engine {
     this.hdrPipeline?.dispose();
     this.hdrPipeline = null;
     this.hdrPipeline = new HDRPipeline(
-      this.renderer, this.scene, this.camera, this.hdrOptions, this.ddgiMaterialBridge, this.froxelBinding, this.pathTracingBinding
+      this.renderer, this.scene, this.camera, this.hdrOptions, this.ddgiMaterialBridge, this.froxelBinding, this.pathTracingBinding,
+      this.indirectLightingBinding
     );
   }
 
@@ -265,6 +268,57 @@ export class Engine {
     const pipeline = new RestirDIPipeline(this.device, options);
     this.restirDIPipelines.add(pipeline);
     return pipeline;
+  }
+
+  async createRestirGIPipeline(options = {}) {
+    if (!this.device) throw new Error("Initialize GGE before creating a ReSTIR GI pipeline.");
+    if (this.disposed) throw new Error("Cannot create a ReSTIR GI pipeline on a disposed GGE Engine.");
+    const { RestirPathPipeline } = await import("../graphics/WebGPU/RestirPathPipeline.js");
+    if (this.disposed) throw new Error("Cannot create a ReSTIR GI pipeline on a disposed GGE Engine.");
+    const pipeline = new RestirPathPipeline(this.device, { ...options, mode: "gi" });
+    this.restirPathPipelines.add(pipeline);
+    return pipeline;
+  }
+
+  async createRestirPTPipeline(options = {}) {
+    if (!this.device) throw new Error("Initialize GGE before creating a ReSTIR PT pipeline.");
+    if (this.disposed) throw new Error("Cannot create a ReSTIR PT pipeline on a disposed GGE Engine.");
+    const { RestirPathPipeline } = await import("../graphics/WebGPU/RestirPathPipeline.js");
+    if (this.disposed) throw new Error("Cannot create a ReSTIR PT pipeline on a disposed GGE Engine.");
+    const pipeline = new RestirPathPipeline(this.device, { ...options, mode: "pt" });
+    this.restirPathPipelines.add(pipeline);
+    return pipeline;
+  }
+
+  async updateRestirPath(pipeline, options = {}) {
+    if (!this.device || !this.renderer) throw new Error("Initialize GGE before updating ReSTIR path lighting.");
+    if (this.disposed) throw new Error("Cannot update ReSTIR path lighting on a disposed GGE Engine.");
+    if (!this.restirPathPipelines.has(pipeline)) {
+      throw new TypeError("updateRestirPath requires a ReSTIR GI/PT pipeline owned by this Engine.");
+    }
+    const width = options.width ?? Math.max(1, this.renderer.domElement.width);
+    const height = options.height ?? Math.max(1, this.renderer.domElement.height);
+    const result = await pipeline.render({ ...options, width, height });
+    if (!this.indirectLightingBinding ||
+        this.indirectLightingBinding.texture !== result.radianceTexture ||
+        this.indirectLightingBinding.width !== result.width ||
+        this.indirectLightingBinding.height !== result.height) {
+      this.indirectLightingBinding = Object.freeze({
+        texture: result.radianceTexture,
+        width: result.width,
+        height: result.height,
+        mode: result.mode
+      });
+      this.#rebuildHDRPipeline();
+    }
+    return result;
+  }
+
+  clearRestirPathLighting() {
+    if (this.disposed) throw new Error("Cannot clear ReSTIR path lighting on a disposed GGE Engine.");
+    if (!this.indirectLightingBinding) return;
+    this.indirectLightingBinding = null;
+    if (this.renderer) this.#rebuildHDRPipeline();
   }
 
   async createPathTracingPipeline(options = {}) {
@@ -544,6 +598,9 @@ export class Engine {
     for (const pipeline of this.pathTracingPipelines) pipeline.dispose();
     this.pathTracingPipelines.clear();
     this.pathTracingBinding = null;
+    for (const pathPipeline of this.restirPathPipelines) pathPipeline.dispose();
+    this.restirPathPipelines.clear();
+    this.indirectLightingBinding = null;
     for (const uploaded of this.sceneBVHUploads) uploaded.dispose();
     this.sceneBVHUploads.clear();
     for (const uploaded of this.pathTracingMaterialUploads) uploaded.dispose();
