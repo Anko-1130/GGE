@@ -126,3 +126,47 @@ test("SDF tracing reports misses and validates unsafe marching parameters", () =
     { type: "torus", center: [0, 0, 0], majorRadius: 0.2, minorRadius: 0.4 }
   ]), /smaller than/);
 });
+
+test("large SDF scenes build a balanced bounds hierarchy and preserve source material IDs", () => {
+  const primitives = Array.from({ length: 257 }, (_, index) => ({
+    type: "sphere",
+    center: [index * 8 - 1024, (index % 7) * 3, (index % 11) * 2],
+    radius: 0.75,
+    materialId: index + 100
+  }));
+  const scene = createSDFScene(primitives);
+  assert.ok(scene.hierarchy.nodes.length > 1);
+  assert.ok(scene.hierarchy.nodes.length < primitives.length);
+  assert.equal(scene.hierarchy.orderedPrimitiveIndices.length, primitives.length);
+  assert.equal(new Set(scene.hierarchy.orderedPrimitiveIndices).size, primitives.length);
+
+  for (const sourceIndex of [0, 17, 128, 256]) {
+    const primitive = primitives[sourceIndex];
+    const sample = evaluateSDFScene(scene, primitive.center);
+    assert.ok(Math.abs(sample.distance + primitive.radius) < 1e-6);
+    assert.equal(sample.primitiveIndex, sourceIndex);
+    assert.equal(sample.materialId, sourceIndex + 100);
+  }
+
+  const packed = packSDFPrimitives(scene);
+  assert.equal(packed.nodeStrideBytes, 48);
+  assert.equal(packed.nodeWords.byteLength, packed.nodeCount * 48);
+  assert.equal(packed.words.byteLength, primitives.length * 64);
+  const ordered = scene.hierarchy.orderedPrimitiveIndices;
+  for (let leafRecord = 0; leafRecord < ordered.length; leafRecord += 1) {
+    assert.equal(packed.words[leafRecord * 16 + 2], ordered[leafRecord]);
+    assert.equal(packed.words[leafRecord * 16 + 1], ordered[leafRecord] + 100);
+  }
+});
+
+test("SDF hierarchy keeps bounds conservative for capsule and torus shapes", () => {
+  const scene = createSDFScene([
+    { type: "capsule", a: [-3, 0, 0], b: [3, 0, 0], radius: 1, materialId: 4 },
+    { type: "torus", center: [20, 0, 0], majorRadius: 4, minorRadius: 0.5, materialId: 9 },
+    ...Array.from({ length: 8 }, (_, index) => ({
+      type: "sphere", center: [100 + index * 5, 0, 0], radius: 1
+    }))
+  ]);
+  assert.equal(evaluateSDFScene(scene, [0, 0, 0]).materialId, 4);
+  assert.equal(evaluateSDFScene(scene, [24.5, 0, 0]).materialId, 9);
+});
