@@ -115,3 +115,33 @@ test("software BVH rejects invalid geometry, options and rays", () => {
     direction: [0, 0, 0]
   }), /cannot be zero/);
 });
+
+test("BVH preserves and interpolates vertex normals, UVs and triangle material IDs", () => {
+  const bvh = buildTriangleBVH(
+    new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]),
+    null,
+    {
+      normals: new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]),
+      uvs: new Float32Array([0, 0, 1, 0, 0, 1]),
+      materialIds: new Uint32Array([17])
+    }
+  );
+  const hit = intersectRayTriangleBVH(bvh, {
+    origin: [0.25, 0.25, 1],
+    direction: [0, 0, -1]
+  });
+  assert.deepEqual(hit.uv, [0.25, 0.25]);
+  assert.deepEqual(hit.shadingNormal, [0, 0, 1]);
+  assert.equal(hit.materialId, 17);
+  const packed = packTriangleBVH(bvh);
+  assert.equal(packed.attributeWords.byteLength, 64);
+  assert.equal(packed.triangleWords[13], 17);
+  assert.equal(packed.attributeWords[15], 3);
+});
+
+test("BVH validates optional vertex attributes and triangle material tables", () => {
+  const positions = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]);
+  assert.throws(() => buildTriangleBVH(positions, null, { normals: [0, 0, 1] }), /one finite float32 vec3/);
+  assert.throws(() => buildTriangleBVH(positions, null, { uvs: [0, 0] }), /one finite float32 vec2/);
+  assert.throws(() => buildTriangleBVH(positions, null, { materialIds: [1, -1] }), /one uint32/);
+});
