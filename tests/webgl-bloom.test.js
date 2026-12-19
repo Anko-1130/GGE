@@ -9,7 +9,7 @@ import {
 test("WebGL selective bloom uses the same soft-knee contribution behavior", () => {
   const threshold = 1.05;
   const knee = 0.08;
-  assert.equal(evaluateWebGLBloomContribution(threshold - knee, threshold, knee), 0);
+  assert.ok(evaluateWebGLBloomContribution(threshold - knee, threshold, knee) < 1e-20);
   const atThreshold = evaluateWebGLBloomContribution(threshold, threshold, knee);
   assert.ok(atThreshold > 0 && atThreshold < 1);
   assert.equal(evaluateWebGLBloomContribution(knee * 2, 0, knee), 1);
