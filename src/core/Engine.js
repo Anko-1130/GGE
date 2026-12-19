@@ -271,30 +271,6 @@ export class Engine {
     return pipeline;
   }
 
-  async updateRestirDI(pipeline, options = {}) {
-    if (!this.device || !this.renderer) throw new Error("Initialize GGE before updating ReSTIR DI lighting.");
-    if (this.disposed) throw new Error("Cannot update ReSTIR DI lighting on a disposed GGE Engine.");
-    if (!this.restirDIPipelines.has(pipeline)) {
-      throw new TypeError("updateRestirDI requires a ReSTIR DI pipeline owned by this Engine.");
-    }
-    const width = options.width ?? Math.max(1, this.renderer.domElement.width);
-    const height = options.height ?? Math.max(1, this.renderer.domElement.height);
-    const result = await pipeline.render({ ...options, width, height });
-    if (!this.indirectLightingBinding ||
-        this.indirectLightingBinding.texture !== result.radianceTexture ||
-        this.indirectLightingBinding.width !== result.width ||
-        this.indirectLightingBinding.height !== result.height) {
-      this.indirectLightingBinding = Object.freeze({
-        texture: result.radianceTexture,
-        width: result.width,
-        height: result.height,
-        mode: result.mode
-      });
-      this.#rebuildHDRPipeline();
-    }
-    return result;
-  }
-
   async createRestirGIPipeline(options = {}) {
     if (!this.device) throw new Error("Initialize GGE before creating a ReSTIR GI pipeline.");
     if (this.disposed) throw new Error("Cannot create a ReSTIR GI pipeline on a disposed GGE Engine.");

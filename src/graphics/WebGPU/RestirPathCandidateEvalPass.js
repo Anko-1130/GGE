@@ -1,8 +1,6 @@
 import candidateEvaluateShader from "../../shaders/restir-path-candidate-evaluate.wgsl?raw";
-import {
-  RESTIR_PATH_CANDIDATE_STRIDE_BYTES,
-  RESTIR_PATH_RAY_STRIDE_BYTES
-} from "./RestirPathCandidateRayPass.js";
+import { RESTIR_PATH_RAY_STRIDE_BYTES } from "./RestirPathCandidateRayPass.js";
+import { RESTIR_PATH_CANDIDATE_STRIDE_BYTES } from "./RestirPathReservoirSelectPass.js";
 import { SCENE_BVH_HIT_STRIDE_BYTES } from "./SceneBVHRayQueryPass.js";
 import { RESTIR_SURFACE_STRIDE_BYTES } from "./RestirCandidateLayout.js";
 
