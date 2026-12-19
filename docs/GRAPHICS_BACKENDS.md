@@ -17,7 +17,7 @@ The ambition is for WebGL 2 to reach WebGPU-class visual results and, in workloa
 
 Performance work must preserve the intended output. The following are not acceptable as generic ways to make a backend faster:
 
-- Reducing viewport render resolution, pixel count, render scale or display refresh/motion quality to reach an FPS target.
+- Reducing viewport render resolution, pixel count, render scale, default Bloom/GTAO effect resolution or display refresh/motion quality to reach an FPS target.
 - Silently reducing shader precision, HDR range, color gamut, bit depth, texture fidelity or material response.
 - Reducing shadow map resolution, shadow cascades, reflection fidelity, lighting quality, geometry fidelity or animation update quality as a backend fallback.
 - Disabling visual features, reducing sample counts or substituting a visibly weaker approximation solely because a frame is expensive.
@@ -120,7 +120,7 @@ The first independent WebGL graphics path is being built as its own stack. The f
 ### Implemented foundations
 - `StrictWebGLRenderer`: creates and owns an actual WebGL 2 context, validates the renderer backend, handles context-loss events and disposes its context.
 - `WebGLCapabilities`: reports texture/renderbuffer limits and checks optional float-render-target, anisotropic-filtering, timer-query and shader-compilation extensions.
-- `WebGLHDRPipeline`: renders the scene to an RGBA16F scene-linear target and refuses to substitute an 8-bit target when `EXT_color_buffer_float` is unavailable. Multisample count is bounded by the context's reported maximum; viewport dimensions are not reduced.
+- `WebGLHDRPipeline`: renders the scene to an RGBA16F scene-linear target and refuses to substitute an 8-bit target when `EXT_color_buffer_float` is unavailable. Multisample count is validated against the context; viewport dimensions are not reduced. Default selective bloom is full viewport resolution.
 - `ACES2OutputTransformGLSL`: separate GLSL 3.00 fragment implementation of the Academy ACES 2 transform. It uses the same CPU-generated target parameters and padded 362-entry cusp, upper-hull and Reach-M data, uploaded through WebGL float textures and fetched explicitly. It has Rec.709, P3-D65 and Rec.2020 target support in the parameter path.
 - `WebGLPhysicalMaterial`: constructs native `MeshPhysicalMaterial` instances through Three.js' WebGL GLSL renderer path, including supported metallic-roughness, IOR, clearcoat, sheen, anisotropy, iridescence and transmission properties.
 - `createWebGLLighting`: uses the WebGL-native CSM addon with practical cascades, fade, shadow-map sizing and texel-stabilized cascade fitting.
@@ -128,7 +128,7 @@ The first independent WebGL graphics path is being built as its own stack. The f
 - `WebGLAtmospherePipeline`: independently generates RGBA16F transmittance (512×128, 96 integration steps), multiple-scattering (128×64, 48 directions × 12 path steps) and sky-view (1536×768, 96 integration steps) LUTs with GLSL 3.00 fragment passes. It preserves Rayleigh/Mie/ozone attenuation, first-/approximate second-order scattering, ground bounce, solar disc, stars, Milky Way structure, zodiacal light, airglow, aurora, pollution glow and phase-dependent lunar disc. The render-target textures stay GPU-resident; no full sky-image CPU readback is performed.
 - `createWebGLShowcaseScene` now initializes the independent atmosphere by default when no external sky texture is supplied, creates its PMREM environment and exposes parameter/time-of-day update methods. The atmosphere sky LUT is integrated as the background and PMREM source. WebGL diffuse SH9 projection is still not integrated, so do not claim this atmosphere path publishes DDGI/SH9 data.
 
-- `WebGLSelectiveBloomPass`: isolates opt-in bloom objects on a dedicated object layer, injects a per-material GLSL radiance contribution scalar, extracts highlights with the same scene-linear soft-knee function, performs separable Gaussian blur into RGBA16F targets, and combines bloom before the GLSL ACES 2 transform. The main scene remains full viewport resolution; the auxiliary bloom target follows the existing HDR configuration's bloom resolution scale.
+- `WebGLSelectiveBloomPass`: isolates opt-in bloom objects on a dedicated object layer, injects a per-material GLSL radiance contribution scalar, extracts highlights with the same scene-linear soft-knee function, performs separable Gaussian blur into full-resolution RGBA16F targets, and combines bloom before the GLSL ACES 2 transform.
 - The WebGL showcase marks its hero material with a 0.85 bloom contribution, matching the existing showcase's material-level bloom intent.
 - `createWebGLLighting` now caches camera world/projection matrices and skips redundant CSM cascade updates while the camera remains unchanged. Shadow-map resolution and cascade count are preserved.
 - CPU-only snow/ice geometry constructors are shared independently of either renderer; they do not contain backend GPU logic.
