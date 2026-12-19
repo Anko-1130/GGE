@@ -116,7 +116,7 @@ function validateOptions(options) {
     radius = 0.48,
     threshold = 1.05,
     smoothWidth = 0.08,
-    resolutionScale = 0.5,
+    resolutionScale = 1,
     layer = WEBGL_BLOOM_LAYER
   } = options;
   if (typeof enabled !== "boolean") throw new TypeError("WebGL bloom enabled must be boolean.");
