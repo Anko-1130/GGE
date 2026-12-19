@@ -152,7 +152,7 @@ export async function createWebGLShowcaseScene(renderer, skyBackgroundTexture = 
       multipleScattering: WEBGL_ATMOSPHERE_QUALITY.multipleScattering,
       skyView: WEBGL_ATMOSPHERE_QUALITY.skyView,
       cpuReadback: false,
-      diffuseSH9: "not-yet-integrated"
+      diffuseSH9: "available-on-demand"
     });
   }
   scene.userData.ggeLighting = Object.freeze({
@@ -408,6 +408,13 @@ export async function createWebGLShowcaseScene(renderer, skyBackgroundTexture = 
     return true;
   }
 
+  async function getAtmosphereDiffuseSH9() {
+    if (!atmospherePipeline) {
+      throw new Error("This WebGL showcase does not own an atmosphere pipeline.");
+    }
+    return atmospherePipeline.projectDiffuseSH9();
+  }
+
   async function setAtmosphereParameters(nextOptions = {}) {
     if (!atmospherePipeline) {
       throw new Error("This WebGL showcase does not own an atmosphere pipeline.");
@@ -440,6 +447,7 @@ export async function createWebGLShowcaseScene(renderer, skyBackgroundTexture = 
     refreshEnvironment,
     setAtmosphereParameters,
     setAtmosphereTimeOfDay,
+    getAtmosphereDiffuseSH9,
     update() {
       lighting.update();
     },
