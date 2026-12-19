@@ -33,20 +33,26 @@ export class AtmosphereTransmittanceLUT {
       });
       this.uniformBuffer = this.device.createBuffer({
         label: "GGE Atmosphere Parameters",
-        size: 48,
+        size: 80,
         usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
       });
       const model = this.model;
-      const uniforms = new ArrayBuffer(48);
-      new Float32Array(uniforms, 0, 8).set([
+      const uniforms = new ArrayBuffer(80);
+      new Float32Array(uniforms, 0, 16).set([
         model.groundRadius,
         model.atmosphereRadius,
         model.rayleighScaleHeight,
         model.mieScaleHeight,
         ...model.rayleighScattering,
-        model.mieScattering
+        model.mieScattering,
+        ...model.ozoneAbsorption,
+        0,
+        model.ozonePeakAltitude,
+        model.ozoneHalfWidth,
+        model.mieAbsorption,
+        0
       ]);
-      new Uint32Array(uniforms, 32, 4).set([0, 0, model.integrationSteps, 0]);
+      new Uint32Array(uniforms, 64, 4).set([0, 0, model.integrationSteps, 0]);
       this.device.queue.writeBuffer(this.uniformBuffer, 0, uniforms);
       return this;
     })();
@@ -87,7 +93,7 @@ export class AtmosphereTransmittanceLUT {
       ]
     });
     const encoder = this.device.createCommandEncoder({ label: "GGE Atmosphere Transmittance LUT" });
-    const pass = encoder.beginComputePass({ label: "Integrate Rayleigh and Mie Optical Depth" });
+    const pass = encoder.beginComputePass({ label: "Integrate Rayleigh, Aerosol and Ozone Optical Depth" });
     pass.setPipeline(this.pipeline);
     pass.setBindGroup(0, bindGroup);
     pass.dispatchWorkgroups(Math.ceil(width / WORKGROUP_SIZE), Math.ceil(height / WORKGROUP_SIZE));

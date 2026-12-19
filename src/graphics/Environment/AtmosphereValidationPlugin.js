@@ -1,7 +1,7 @@
 import { AtmosphereTransmittanceLUT } from "./AtmosphereTransmittanceLUT.js";
 import { AtmosphereSkyViewLUT } from "./AtmosphereSkyViewLUT.js";
 import { AtmosphereMultiScatteringLUT } from "./AtmosphereMultiScatteringLUT.js";
-import { calculateSolarDirection, createSkyViewParameters } from "./SkyViewConfig.js";
+import { calculateSolarDirection, calculateMoonDirection, createSkyViewParameters } from "./SkyViewConfig.js";
 import { projectEquirectangularToSH9 } from "../GI/EquirectangularSH9.js";
 import {
   Color,
@@ -29,11 +29,15 @@ function smoothstep(edge0, edge1, value) {
   return t * t * (3 - 2 * t);
 }
 
-const SKY_VIEW_WIDTH = 1024;
-const SKY_VIEW_HEIGHT = 512;
-const SKY_VIEW_INTEGRATION_STEPS = 64;
-const MULTI_WIDTH = 64;
-const MULTI_HEIGHT = 32;
+const TRANSMITTANCE_WIDTH = 512;
+const TRANSMITTANCE_HEIGHT = 128;
+const SKY_VIEW_WIDTH = 1536;
+const SKY_VIEW_HEIGHT = 768;
+const SKY_VIEW_INTEGRATION_STEPS = 96;
+const MULTI_WIDTH = 128;
+const MULTI_HEIGHT = 64;
+const MULTI_DIRECTION_SAMPLES = 48;
+const MULTI_PATH_STEPS = 12;
 
 function validateSkyPixels(data, width, height) {
   let positive = 0;
@@ -73,8 +77,8 @@ export class AtmosphereValidationPlugin {
 
   async initialize({ engine, device }) {
     this.engine = engine;
-    this.lut = new AtmosphereTransmittanceLUT(device);
-    this.transmittanceTexture = await this.lut.generate(256, 64);
+    this.lut = new AtmosphereTransmittanceLUT(device, { integrationSteps: 96 });
+    this.transmittanceTexture = await this.lut.generate(TRANSMITTANCE_WIDTH, TRANSMITTANCE_HEIGHT);
     const transmittanceSamples = await this.lut.readback();
     if (transmittanceSamples.length !== 256 * 64 * 4) {
       throw new Error("Atmosphere transmittance readback returned an invalid pixel count.");
@@ -95,7 +99,10 @@ export class AtmosphereValidationPlugin {
     }
     if (nonZeroTransmission === 0) throw new Error("Atmosphere LUT produced no transmitted light.");
 
-    this.multiScattering = new AtmosphereMultiScatteringLUT(device);
+    this.multiScattering = new AtmosphereMultiScatteringLUT(device, {}, {
+      directionSamples: MULTI_DIRECTION_SAMPLES,
+      pathSteps: MULTI_PATH_STEPS
+    });
     this.multiScatteringTexture = await this.multiScattering.generate(
       this.transmittanceTexture, MULTI_WIDTH, MULTI_HEIGHT
     );
@@ -136,8 +143,8 @@ export class AtmosphereValidationPlugin {
       transmittanceHeight: 64,
       multipleScatteringWidth: MULTI_WIDTH,
       multipleScatteringHeight: MULTI_HEIGHT,
-      multipleScatteringDirections: 24,
-      multipleScatteringPathSteps: 8,
+      multipleScatteringDirections: MULTI_DIRECTION_SAMPLES,
+      multipleScatteringPathSteps: MULTI_PATH_STEPS,
       skyWidth: SKY_VIEW_WIDTH,
       skyHeight: SKY_VIEW_HEIGHT,
       integrationSteps: SKY_VIEW_INTEGRATION_STEPS,
@@ -147,10 +154,13 @@ export class AtmosphereValidationPlugin {
     });
 
     engine.setAtmosphereParameters = (options = {}) => this.setAtmosphereParameters(options);
-    engine.setAtmosphereTimeOfDay = (hours, { latitude = 35.68, dayOfYear = 172 } = {}) =>
-      this.setAtmosphereParameters({
-        sunDirection: calculateSolarDirection(hours, latitude, dayOfYear)
-      });
+    engine.setAtmosphereTimeOfDay = (hours, {
+      latitude = 35.68, dayOfYear = 172, moonPhase, ...skyOptions
+    } = {}) => this.setAtmosphereParameters({
+      ...skyOptions,
+      sunDirection: calculateSolarDirection(hours, latitude, dayOfYear),
+      ...(moonPhase === undefined ? {} : { moonPhase })
+    });
     engine.updateAtmosphereLighting = () => this.#updateLighting();
     engine.atmosphereParameters = this.skyView.options;
   }
@@ -181,7 +191,7 @@ export class AtmosphereValidationPlugin {
   #updateLighting() {
     const engine = this.engine;
     if (!engine?.atmosphereLighting || !this.skyView) return false;
-    const { sunDirection, solarIrradiance } = this.skyView.options;
+    const { sunDirection, solarIrradiance, moonPhase } = this.skyView.options;
     const elevation = sunDirection[1];
     const solarScale = solarIrradiance / 20;
     const day = smoothstep(-0.12, 0.1, elevation);
@@ -192,7 +202,8 @@ export class AtmosphereValidationPlugin {
       sunDirection,
       3.6 * day * solarScale,
       solarColor,
-      0.025 * night
+      0.06 * night * (0.5 - 0.5 * Math.cos(moonPhase * Math.PI * 2)),
+      calculateMoonDirection(sunDirection, moonPhase)
     );
     return true;
   }

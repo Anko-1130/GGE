@@ -6,8 +6,8 @@ const WORKGROUP_SIZE = 8;
 function validateOptions(options) {
   const solarIrradiance = options.solarIrradiance ?? 20;
   const mieG = options.mieG ?? 0.8;
-  const directionSamples = options.directionSamples ?? 24;
-  const pathSteps = options.pathSteps ?? 8;
+  const directionSamples = options.directionSamples ?? 48;
+  const pathSteps = options.pathSteps ?? 12;
   if (!Number.isFinite(solarIrradiance) || solarIrradiance < 0) {
     throw new RangeError("Multiple-scattering solar irradiance must be non-negative.");
   }
@@ -55,7 +55,7 @@ export class AtmosphereMultiScatteringLUT {
       });
       this.uniformBuffer = this.device.createBuffer({
         label: "GGE Atmosphere Multiple Scattering Parameters",
-        size: 64,
+        size: 96,
         usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
       });
       this.sampler = this.device.createSampler({
@@ -97,13 +97,15 @@ export class AtmosphereMultiScatteringLUT {
     }
     const model = this.model;
     const options = this.options;
-    const data = new ArrayBuffer(64);
-    new Float32Array(data, 0, 12).set([
+    const data = new ArrayBuffer(96);
+    new Float32Array(data, 0, 20).set([
       model.groundRadius, model.atmosphereRadius, model.rayleighScaleHeight, model.mieScaleHeight,
       ...model.rayleighScattering, model.mieScattering,
-      options.solarIrradiance, options.mieG, 0, 0
+      options.solarIrradiance, options.mieG, 0, 0,
+      ...model.ozoneAbsorption, 0,
+      model.ozonePeakAltitude, model.ozoneHalfWidth, model.mieAbsorption, 0
     ]);
-    new Uint32Array(data, 48, 4).set([
+    new Uint32Array(data, 80, 4).set([
       options.directionSamples,
       options.pathSteps,
       width,
@@ -133,7 +135,7 @@ export class AtmosphereMultiScatteringLUT {
       ]
     });
     const encoder = this.device.createCommandEncoder({ label: "GGE Atmosphere Multiple Scattering LUT" });
-    const computePass = encoder.beginComputePass({ label: "Integrate Second-Order Atmospheric Scattering" });
+    const computePass = encoder.beginComputePass({ label: "Integrate High-Order Atmospheric Scattering Source" });
     computePass.setPipeline(this.pipeline);
     computePass.setBindGroup(0, bindGroup);
     computePass.dispatchWorkgroups(Math.ceil(width / WORKGROUP_SIZE), Math.ceil(height / WORKGROUP_SIZE));

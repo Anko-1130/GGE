@@ -83,8 +83,11 @@ export function createLighting(scene, {
   moon.target.position.set(0, 0, 0);
   scene.add(key, key.target, moon, moon.target);
 
-  function setSunDirection(nextDirection, nextIntensity = key.intensity, nextColor = null, moonIntensity = moon.intensity) {
+  function setSunDirection(nextDirection, nextIntensity = key.intensity, nextColor = null, moonIntensity = moon.intensity, nextMoonDirection = null) {
     const normalized = normalizeDirection(nextDirection);
+    const normalizedMoon = nextMoonDirection === null
+      ? normalized.map(value => -value)
+      : normalizeDirection(nextMoonDirection);
     if (!Number.isFinite(nextIntensity) || nextIntensity < 0 || nextIntensity > 100) {
       throw new RangeError("Directional light intensity must be in [0, 100].");
     }
@@ -98,7 +101,7 @@ export function createLighting(scene, {
     key.position.set(...normalized).multiplyScalar(100);
     key.intensity = nextIntensity;
     if (nextColor !== null) key.color.set(nextColor);
-    moon.position.set(...normalized).multiplyScalar(-80);
+    moon.position.set(...normalizedMoon).multiplyScalar(80);
     moon.intensity = moonIntensity;
     // CSMShadowNode allocates its main frustum lazily during shader setup.
     // Before that point, the updated light direction is used by the initial fit.
