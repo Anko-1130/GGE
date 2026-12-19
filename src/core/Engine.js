@@ -550,6 +550,10 @@ export class Engine {
     this.sceneBVHUploads.clear();
     for (const uploaded of this.pathTracingMaterialUploads) uploaded.dispose();
     this.pathTracingMaterialUploads.clear();
+    for (const uploaded of this.sceneBVHUploads) uploaded.dispose();
+    this.sceneBVHUploads.clear();
+    for (const uploaded of this.pathTracingMaterialUploads) uploaded.dispose();
+    this.pathTracingMaterialUploads.clear();
     for (const rayQueryPass of this.softwareBVHRayQueryPasses) rayQueryPass.dispose();
     this.softwareBVHRayQueryPasses.clear();
     for (const rayQueryPass of this.sceneBVHRayQueryPasses) rayQueryPass.dispose();
