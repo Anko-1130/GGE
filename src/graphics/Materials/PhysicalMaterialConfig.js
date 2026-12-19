@@ -55,8 +55,9 @@ function coefficientTriplet(value, name) {
 
 /**
  * Validated, linear-light material descriptor for MeshPhysicalNodeMaterial.
- * Optional SSS deliberately selects r187's experimental direct-translucency
- * approximation and must not be described as a full BSSRDF.
+ * Raster SSS uses r187's direct-translucency preview. The same profile also
+ * carries explicit sigmaA/sigmaS/g coefficients for the path tracer's
+ * geometry-constrained random-walk BSSRDF transport.
  */
 export function createPhysicalMaterialConfig(options = {}) {
   if (!options || typeof options !== "object" || Array.isArray(options)) {

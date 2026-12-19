@@ -61,6 +61,10 @@ test("physical material config labels the r187 SSS approximation separately from
   assert.ok(Object.isFrozen(config.sss));
   assert.deepEqual(config.sss.color, [1, 0.35, 0.22]);
   assert.equal(config.sss.power, 2.4);
+  assert.deepEqual(config.sss.sigmaA, [0.001, 0.004, 0.01]);
+  assert.deepEqual(config.sss.sigmaS, [2, 1.5, 1]);
+  assert.equal(config.sss.anisotropy, 0.8);
+  assert.equal(config.sss.thickness, 1);
   assert.throws(() => createPhysicalMaterialConfig({ metalness: 0.01, sss: {} }), /dielectric/);
 });
 
@@ -102,7 +106,11 @@ test("layered material factory exposes SSS only as the explicitly labelled r187 
     sss: { color: [1, 0.3, 0.2], scale: 6 }
   });
   assert.equal(material.type, "MeshSSSNodeMaterial");
-  assert.equal(material.userData.ggeSSSMode, "three-r187-experimental-direct-translucency-approximation");
+  assert.equal(material.userData.ggeSSSMode, "raster-preview-direct-translucency-with-path-traced-random-walk-bssrdf");
+  assert.deepEqual(material.userData.ggePathTracingMaterial.sigmaA, [0.001, 0.004, 0.01]);
+  assert.deepEqual(material.userData.ggePathTracingMaterial.sigmaS, [2, 1.5, 1]);
+  assert.equal(material.userData.ggePathTracingMaterial.subsurface, true);
+  assert.equal(material.userData.ggePathTracingMaterial.anisotropy, 0.8);
   assert.equal(material.userData.ggePhysicalMaterial.layeredLobes.subsurfaceApproximation, true);
   assert.ok(material.thicknessColorNode);
   material.dispose();
@@ -214,4 +222,10 @@ test("POM and microdetail configurations reject missing maps and invalid paramet
   assert.throws(() => createLayeredPhysicalMaterial({
     maps: { albedo: {} }
   }), /Three.js Texture/);
+});
+
+test("physical material validates random-walk absorption, scattering and phase anisotropy", () => {
+  assert.throws(() => createPhysicalMaterialConfig({ sss: { sigmaA: [-1, 0, 0] } }), /coefficients/);
+  assert.throws(() => createPhysicalMaterialConfig({ sss: { sigmaS: [1, Infinity, 1] } }), /coefficients/);
+  assert.throws(() => createPhysicalMaterialConfig({ sss: { anisotropy: 1 } }), /phase anisotropy/);
 });
