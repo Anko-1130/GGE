@@ -80,3 +80,43 @@ export function packRestirLights(lights) {
   });
   return result;
 }
+
+export const RESTIR_INVALID_PIXEL = 0xffffffff;
+
+export function packRestirReprojectionMap(indices, pixelCount = indices?.length) {
+  if (!Array.isArray(indices) && !ArrayBuffer.isView(indices)) {
+    throw new TypeError("ReSTIR reprojection indices must be an array or typed array.");
+  }
+  if (!Number.isSafeInteger(pixelCount) || pixelCount < 1 || indices.length !== pixelCount) {
+    throw new RangeError("ReSTIR reprojection map must contain exactly one entry per pixel.");
+  }
+  return new Uint32Array(Array.from(indices, (value, index) => {
+    if (value === null || value === undefined || value === RESTIR_INVALID_PIXEL) return RESTIR_INVALID_PIXEL;
+    if (!Number.isSafeInteger(value) || value < 0 || value > 0xffffffff) {
+      throw new RangeError("ReSTIR reprojection map entry " + index + " must be a uint32 or invalid sentinel.");
+    }
+    return value;
+  }));
+}
+
+export function packRestirSpatialNeighbors(neighbors, pixelCount = neighbors?.length) {
+  if (!Array.isArray(neighbors) || !Number.isSafeInteger(pixelCount) ||
+      pixelCount < 1 || neighbors.length !== pixelCount) {
+    throw new RangeError("ReSTIR spatial map must contain one neighbor set per pixel.");
+  }
+  const packed = new Uint32Array(pixelCount * 4);
+  neighbors.forEach((set, pixel) => {
+    if ((!Array.isArray(set) && !ArrayBuffer.isView(set)) || set.length !== 4) {
+      throw new TypeError("ReSTIR spatial neighbor set " + pixel + " must contain exactly four entries.");
+    }
+    for (let index = 0; index < 4; index += 1) {
+      const value = set[index];
+      if (value !== RESTIR_INVALID_PIXEL &&
+          (!Number.isSafeInteger(value) || value < 0 || value >= pixelCount)) {
+        throw new RangeError("ReSTIR spatial neighbor index is outside the current frame.");
+      }
+      packed[pixel * 4 + index] = value;
+    }
+  });
+  return packed;
+}
