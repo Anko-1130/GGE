@@ -36,7 +36,11 @@ uniform float ggeMicroColorStrength;
 uniform float ggeMicroRoughnessStrength;
 
 mat3 ggePOMTangentFrame() {
+#ifdef FLAT_SHADED
+  vec3 normal = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
+#else
   vec3 normal = normalize(vNormal);
+#endif
 #ifdef DOUBLE_SIDED
   if (!gl_FrontFacing) normal = -normal;
 #endif
