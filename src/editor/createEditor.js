@@ -132,7 +132,7 @@ export function createEditor(root) {
         parsed.children.filter(o=>!o.isLight&&!o.isCamera).forEach(o=>scene.add(o));
       }
       $("#project-name").textContent=(data.name||file.name).replace(/\.gge$/i,"");
-      select(null);drawTree();notify("Project opened");
+      select(null);drawTree();drawProjectTree();notify("Project opened");
     }catch(error){notify("Could not open project: "+error.message);}
   }
   async function importFiles(files){
