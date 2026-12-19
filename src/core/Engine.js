@@ -347,11 +347,18 @@ export class Engine {
     if (this.renderer) this.#rebuildHDRPipeline();
   }
 
+  clearRestirDILighting() {
+    if (this.disposed) throw new Error("Cannot clear ReSTIR DI lighting on a disposed GGE Engine.");
+    let changed = false;
+    for (const pipeline of this.restirDIPipelines) changed = this.indirectLightingBindings.delete(pipeline) || changed;
+    if (changed && this.renderer) this.#rebuildHDRPipeline();
+  }
+
   clearRestirPathLighting() {
     if (this.disposed) throw new Error("Cannot clear ReSTIR path lighting on a disposed GGE Engine.");
-    if (this.indirectLightingBindings.size === 0) return;
-    this.indirectLightingBindings.clear();
-    if (this.renderer) this.#rebuildHDRPipeline();
+    let changed = false;
+    for (const pipeline of this.restirPathPipelines) changed = this.indirectLightingBindings.delete(pipeline) || changed;
+    if (changed && this.renderer) this.#rebuildHDRPipeline();
   }
 
   async uploadPathTracingTextureArray(options = {}) {
