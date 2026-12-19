@@ -102,3 +102,18 @@ export {
   PATH_MATERIAL_STRIDE_BYTES
 } from "./WebGPU/PathTracingMaterialLayout.js";
 export { uploadSceneBVH } from "./WebGPU/SceneBVH.js";
+
+export {
+  createLensSystem,
+  createLensGhostLUT,
+  traceLensGhostRay,
+  evaluateLensRefractiveIndex,
+  evaluateLensSurfaceSag,
+  evaluateLensSurfaceNormal,
+  evaluateFresnelReflectance,
+  refractOpticalRay
+} from "./Optics/LensSystem.js";
+export {
+  createLensGhostTextures,
+  createPhysicalLensGhostNode
+} from "./Optics/PhysicalLensGhostNode.js";
