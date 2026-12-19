@@ -129,3 +129,8 @@ export {
 export { RestirPathTemporalSpatialPass } from "./WebGPU/RestirPathTemporalSpatialPass.js";
 export { RestirPathVisibilityPass } from "./WebGPU/RestirPathVisibilityPass.js";
 export { RestirPathResolvePass } from "./WebGPU/RestirPathResolvePass.js";
+
+export {
+  uploadPathTracingTextureArray,
+  PATH_MATERIAL_TEXTURE_LAYER_SENTINEL
+} from "./WebGPU/PathTracingMaterialLayout.js";
