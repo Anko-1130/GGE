@@ -48,3 +48,5 @@ export {
   packSDFPrimitives
 } from "./WebGPU/SDFRayMarch.js";
 export { SDFRayMarchPass } from "./WebGPU/SDFRayMarchPass.js";
+
+export { createParallaxOcclusionUV } from "./Materials/ParallaxOcclusionNode.js";

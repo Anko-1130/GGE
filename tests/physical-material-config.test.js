@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { Texture } from "three/webgpu";
 import { createPhysicalMaterialConfig } from "../src/graphics/Materials/PhysicalMaterialConfig.js";
 import { createLayeredPhysicalMaterial } from "../src/graphics/Materials/createLayeredPhysicalMaterial.js";
 
@@ -105,4 +106,107 @@ test("layered material factory exposes SSS only as the explicitly labelled r187 
   assert.equal(material.userData.ggePhysicalMaterial.layeredLobes.subsurfaceApproximation, true);
   assert.ok(material.thicknessColorNode);
   material.dispose();
+});
+
+
+test("POM materials share one parallax UV across all surface layers and microdetail maps", () => {
+  const maps = {
+    height: new Texture(),
+    albedo: new Texture(),
+    normal: new Texture(),
+    roughness: new Texture(),
+    metalness: new Texture(),
+    clearcoat: new Texture(),
+    clearcoatRoughness: new Texture(),
+    clearcoatNormal: new Texture(),
+    sheenColor: new Texture(),
+    sheenRoughness: new Texture(),
+    iridescence: new Texture(),
+    iridescenceThickness: new Texture(),
+    transmission: new Texture(),
+    thickness: new Texture(),
+    microColor: new Texture(),
+    microRoughness: new Texture()
+  };
+  const material = createLayeredPhysicalMaterial({
+    color: [0.8, 0.7, 0.6],
+    roughness: 0.5,
+    metalness: 0.2,
+    clearcoat: 0.8,
+    clearcoatRoughness: 0.15,
+    sheen: 0.25,
+    iridescence: 0.4,
+    transmission: 0.1,
+    thickness: 0.6,
+    maps,
+    parallax: { heightScale: 0.035, minLayers: 8, maxLayers: 40 },
+    microDetail: { uvScale: 12, colorStrength: 0.18, roughnessStrength: 0.3 }
+  });
+  assert.equal(material.type, "MeshPhysicalNodeMaterial");
+  assert.ok(material.colorNode);
+  assert.ok(material.normalNode);
+  assert.ok(material.roughnessNode);
+  assert.ok(material.metalnessNode);
+  assert.ok(material.clearcoatNode);
+  assert.ok(material.clearcoatRoughnessNode);
+  assert.ok(material.clearcoatNormalNode);
+  assert.ok(material.sheenNode);
+  assert.ok(material.sheenRoughnessNode);
+  assert.ok(material.iridescenceNode);
+  assert.ok(material.iridescenceThicknessNode);
+  assert.ok(material.transmissionNode);
+  assert.ok(material.thicknessNode);
+  assert.deepEqual(material.userData.ggeParallaxOcclusion, {
+    mode: "view-dependent-uv-ray-march",
+    maxLayers: 40,
+    minLayers: 8,
+    heightScale: 0.035,
+    sharedUVForMaps: true,
+    geometricSilhouette: false,
+    castsGeometricParallaxShadow: false
+  });
+  assert.deepEqual(material.userData.ggePhysicalMaterial.maps, Object.keys(maps));
+  assert.equal(material.userData.ggePhysicalMaterial.microDetail, true);
+  material.dispose();
+});
+
+test("physical material supports standard maps without requiring POM", () => {
+  const albedo = new Texture();
+  const normal = new Texture();
+  const roughness = new Texture();
+  const material = createLayeredPhysicalMaterial({
+    maps: { albedo, normal, roughness }
+  });
+  assert.strictEqual(material.map, albedo);
+  assert.strictEqual(material.normalMap, normal);
+  assert.strictEqual(material.roughnessMap, roughness);
+  assert.equal(material.userData.ggeParallaxOcclusion, undefined);
+  material.dispose();
+});
+
+test("POM and microdetail configurations reject missing maps and invalid parameters", () => {
+  const height = new Texture();
+  const albedo = new Texture();
+  assert.throws(() => createLayeredPhysicalMaterial({
+    parallax: {},
+    maps: { height }
+  }), /at least one aligned/);
+  assert.throws(() => createLayeredPhysicalMaterial({
+    parallax: {},
+    maps: { albedo }
+  }), /maps.height/);
+  assert.throws(() => createLayeredPhysicalMaterial({
+    parallax: { maxLayers: 80 },
+    maps: { height, albedo }
+  }), /layer range/);
+  assert.throws(() => createLayeredPhysicalMaterial({
+    maps: { albedo },
+    microDetail: { colorStrength: 2 }
+  }), /colorStrength/);
+  assert.throws(() => createLayeredPhysicalMaterial({
+    maps: { height }
+  }), /only accepted/);
+  assert.throws(() => createLayeredPhysicalMaterial({
+    maps: { albedo: {} }
+  }), /Three.js Texture/);
 });

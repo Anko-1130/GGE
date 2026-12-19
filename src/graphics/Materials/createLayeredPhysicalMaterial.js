@@ -1,9 +1,193 @@
 import { Color, MeshPhysicalNodeMaterial, MeshSSSNodeMaterial } from "three/webgpu";
-import { color, float } from "three/tsl";
+import {
+  color,
+  float,
+  mix,
+  normalMap,
+  texture,
+  uv,
+  vec2,
+  vec3
+} from "three/tsl";
 import { createPhysicalMaterialConfig } from "./PhysicalMaterialConfig.js";
+import { createParallaxOcclusionUV } from "./ParallaxOcclusionNode.js";
+
+const MAP_PROPERTIES = Object.freeze({
+  albedo: "map",
+  normal: "normalMap",
+  roughness: "roughnessMap",
+  metalness: "metalnessMap",
+  ao: "aoMap",
+  clearcoat: "clearcoatMap",
+  clearcoatRoughness: "clearcoatRoughnessMap",
+  clearcoatNormal: "clearcoatNormalMap",
+  sheenColor: "sheenColorMap",
+  sheenRoughness: "sheenRoughnessMap",
+  anisotropy: "anisotropyMap",
+  iridescence: "iridescenceMap",
+  iridescenceThickness: "iridescenceThicknessMap",
+  transmission: "transmissionMap",
+  thickness: "thicknessMap"
+});
+
+function validateTextureMaps(maps = {}) {
+  if (!maps || typeof maps !== "object" || Array.isArray(maps)) {
+    throw new TypeError("Physical material maps must be an object.");
+  }
+  const output = {};
+  for (const [name, value] of Object.entries(maps)) {
+    if (name !== "height" && name !== "microColor" && name !== "microRoughness" &&
+        !Object.hasOwn(MAP_PROPERTIES, name)) {
+      throw new RangeError("Unsupported physical material map: " + name);
+    }
+    if (!value?.isTexture) {
+      throw new TypeError("Physical material map '" + name + "' must be a Three.js Texture.");
+    }
+    output[name] = value;
+  }
+  return output;
+}
+
+function validateMicroDetail(options, maps) {
+  if (options === undefined || options === null) {
+    if (maps.microColor || maps.microRoughness) {
+      throw new TypeError("Microdetail maps require microDetail settings.");
+    }
+    return null;
+  }
+  if (!options || typeof options !== "object" || Array.isArray(options)) {
+    throw new TypeError("microDetail must be an object.");
+  }
+  const uvScale = options.uvScale ?? 8;
+  const colorStrength = options.colorStrength ?? 0.2;
+  const roughnessStrength = options.roughnessStrength ?? 0.35;
+  if (!Number.isFinite(uvScale) || uvScale <= 0 || uvScale > 256) {
+    throw new RangeError("Microdetail uvScale must be in (0, 256].");
+  }
+  for (const [name, value] of [["colorStrength", colorStrength], ["roughnessStrength", roughnessStrength]]) {
+    if (!Number.isFinite(value) || value < 0 || value > 1) {
+      throw new RangeError("Microdetail " + name + " must be in [0, 1].");
+    }
+  }
+  return Object.freeze({ uvScale, colorStrength, roughnessStrength });
+}
+
+function assignMaterialMaps(material, maps) {
+  for (const [name, property] of Object.entries(MAP_PROPERTIES)) {
+    if (maps[name]) material[property] = maps[name];
+  }
+}
+
+function applyParallaxTextureNodes(material, config, maps, parallax, microDetail) {
+  const parallaxUV = createParallaxOcclusionUV(maps.height, uv(), parallax);
+  const detailUV = microDetail ? parallaxUV.mul(float(microDetail.uvScale)) : parallaxUV;
+
+  if (maps.albedo) {
+    let sampledAlbedo = texture(maps.albedo, parallaxUV).rgb;
+    if (maps.microColor && microDetail.colorStrength > 0) {
+      const detailSignal = texture(maps.microColor, detailUV).rgb.mul(2);
+      const modulation = mix(
+        vec3(1),
+        detailSignal,
+        float(microDetail.colorStrength)
+      );
+      sampledAlbedo = sampledAlbedo.mul(modulation);
+    }
+    material.colorNode = sampledAlbedo.mul(color(new Color(...config.color)));
+  }
+
+  if (maps.normal) {
+    material.normalNode = normalMap(texture(maps.normal, parallaxUV).rgb, vec2(1, 1));
+  }
+
+  if (maps.roughness) {
+    let sampledRoughness = texture(maps.roughness, parallaxUV).g;
+    if (maps.microRoughness && microDetail.roughnessStrength > 0) {
+      const detailRoughness = mix(
+        float(1),
+        texture(maps.microRoughness, detailUV).g,
+        float(microDetail.roughnessStrength)
+      );
+      sampledRoughness = sampledRoughness.mul(detailRoughness);
+    }
+    material.roughnessNode = sampledRoughness.mul(float(config.roughness));
+  }
+
+  if (maps.metalness) {
+    material.metalnessNode = texture(maps.metalness, parallaxUV).b.mul(float(config.metalness));
+  }
+
+  if (maps.clearcoat) {
+    material.clearcoatNode = texture(maps.clearcoat, parallaxUV).r.mul(float(config.clearcoat));
+  }
+  if (maps.clearcoatRoughness) {
+    material.clearcoatRoughnessNode = texture(maps.clearcoatRoughness, parallaxUV).g
+      .mul(float(config.clearcoatRoughness));
+  }
+  if (maps.clearcoatNormal) {
+    material.clearcoatNormalNode = normalMap(texture(maps.clearcoatNormal, parallaxUV).rgb, vec2(1, 1));
+  }
+  if (maps.sheenColor) {
+    material.sheenNode = texture(maps.sheenColor, parallaxUV).rgb
+      .mul(color(new Color(...config.sheenColor)))
+      .mul(float(config.sheen));
+  }
+  if (maps.sheenRoughness) {
+    material.sheenRoughnessNode = texture(maps.sheenRoughness, parallaxUV).a
+      .mul(float(config.sheenRoughness));
+  }
+  if (maps.iridescence) {
+    material.iridescenceNode = texture(maps.iridescence, parallaxUV).r
+      .mul(float(config.iridescence));
+  }
+  if (maps.iridescenceThickness) {
+    const thicknessWeight = texture(maps.iridescenceThickness, parallaxUV).g;
+    material.iridescenceThicknessNode = mix(
+      float(config.iridescenceThicknessMinimum),
+      float(config.iridescenceThicknessMaximum),
+      thicknessWeight
+    );
+  }
+  if (maps.transmission) {
+    material.transmissionNode = texture(maps.transmission, parallaxUV).r
+      .mul(float(config.transmission));
+  }
+  if (maps.thickness) {
+    material.thicknessNode = texture(maps.thickness, parallaxUV).g.mul(float(config.thickness));
+  }
+
+  material.userData.ggeParallaxOcclusion = Object.freeze({
+    mode: "view-dependent-uv-ray-march",
+    maxLayers: parallax.maxLayers ?? 32,
+    minLayers: parallax.minLayers ?? 8,
+    heightScale: parallax.heightScale ?? 0.04,
+    sharedUVForMaps: true,
+    geometricSilhouette: false,
+    castsGeometricParallaxShadow: false
+  });
+}
 
 export function createLayeredPhysicalMaterial(options = {}) {
+  if (!options || typeof options !== "object" || Array.isArray(options)) {
+    throw new TypeError("Layered physical material options must be an object.");
+  }
   const config = createPhysicalMaterialConfig(options);
+  const maps = validateTextureMaps(options.maps);
+  const microDetail = validateMicroDetail(options.microDetail, maps);
+  const parallax = options.parallax ?? null;
+  if (parallax !== null) {
+    if (!parallax || typeof parallax !== "object" || Array.isArray(parallax)) {
+      throw new TypeError("Parallax settings must be an object or null.");
+    }
+    if (!maps.height) throw new TypeError("POM requires maps.height.");
+    if (!["albedo", "normal", "roughness", "metalness"].some((name) => maps[name])) {
+      throw new TypeError("POM requires at least one aligned albedo, normal, roughness or metalness map.");
+    }
+  }
+  if (maps.height && parallax === null) {
+    throw new TypeError("A height map is only accepted when parallax settings are enabled.");
+  }
+
   const MaterialType = config.sss ? MeshSSSNodeMaterial : MeshPhysicalNodeMaterial;
   const material = new MaterialType({
     color: new Color(...config.color),
@@ -29,6 +213,11 @@ export function createLayeredPhysicalMaterial(options = {}) {
     dispersion: config.dispersion
   });
 
+  assignMaterialMaps(material, maps);
+  if (parallax !== null) {
+    applyParallaxTextureNodes(material, config, maps, parallax, microDetail);
+  }
+
   if (config.sss) {
     material.thicknessColorNode = color(new Color(...config.sss.color));
     material.thicknessDistortionNode = float(config.sss.distortion);
@@ -49,7 +238,9 @@ export function createLayeredPhysicalMaterial(options = {}) {
       iridescence: config.iridescence > 0,
       transmission: config.transmission > 0,
       subsurfaceApproximation: Boolean(config.sss)
-    })
+    }),
+    maps: Object.freeze(Object.keys(maps)),
+    microDetail: Boolean(microDetail)
   });
   return material;
 }
