@@ -330,9 +330,19 @@ export function createLensSystem(options = {}) {
       conicConstant, asphereA4, asphereA6, coatingReflectance, absorptionPerMm
     });
   });
+  if (Math.abs(surfaces[0].iorBefore - 1) > 1e-5 ||
+      Math.abs(surfaces[surfaces.length - 1].iorAfter - 1) > 1e-5) {
+    throw new RangeError("The object and sensor-side media must be air (IOR 1).");
+  }
   for (let index = 1; index < surfaces.length; index += 1) {
     if (surfaces[index].vertexZ <= surfaces[index - 1].vertexZ) {
       throw new RangeError("Lens surfaces must be ordered by strictly increasing vertexZ.");
+    }
+    const previous = surfaces[index - 1];
+    const current = surfaces[index];
+    if (Math.abs(previous.iorAfter - current.iorBefore) > 1e-6 ||
+        Math.abs(previous.abbeAfter - current.abbeBefore) > 1e-6) {
+      throw new RangeError("The refractive medium between surfaces must have matching IOR and Abbe dispersion.");
     }
   }
   const sensorWidthMm = finiteRange(options.sensorWidthMm ?? 36, "Lens sensor width", 1, 100);
