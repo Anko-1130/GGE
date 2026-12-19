@@ -1,6 +1,14 @@
 import { Color, DirectionalLight, Vector3 } from "three";
 import { CSM } from "three/addons/csm/CSM.js";
 
+export function hasWebGLShadowCameraChanged(previous, current) {
+  if (!previous || !current || previous.length !== 16 || current.length !== 16) return true;
+  for (let index = 0; index < 16; index += 1) {
+    if (previous[index] !== current[index]) return true;
+  }
+  return false;
+}
+
 function normalizeDirection(direction) {
   if ((!Array.isArray(direction) && !ArrayBuffer.isView(direction)) ||
       direction.length !== 3 ||
@@ -84,7 +92,20 @@ export function createWebGLLighting(scene, {
     light.shadow.radius = shadowRadius;
     light.shadow.mapSize.set(shadowResolution, shadowResolution);
   }
-  csm.updateFrustums();
+  const lastCameraWorld = new Float64Array(16);
+  const lastCameraProjection = new Float64Array(16);
+  const storeCameraMatrices = () => {
+    lastCameraWorld.set(camera.matrixWorld.elements);
+    lastCameraProjection.set(camera.projectionMatrix.elements);
+  };
+  const refreshCascadeFrame = () => {
+    camera.updateMatrixWorld();
+    csm.updateFrustums();
+    csm.update();
+    storeCameraMatrices();
+  };
+  refreshCascadeFrame();
+
   const moon = new DirectionalLight(0x9dbbff, 0);
   moon.name = "GGE WebGL Lunar Fill";
   moon.layers.enable(1);
@@ -99,8 +120,21 @@ export function createWebGLLighting(scene, {
     moon,
     sunDirection: Object.freeze([...direction]),
     update() {
-      if (disposed) return;
+      if (disposed) return false;
+      camera.updateMatrixWorld();
+      const projectionChanged = hasWebGLShadowCameraChanged(
+        lastCameraProjection,
+        camera.projectionMatrix.elements
+      );
+      const worldChanged = hasWebGLShadowCameraChanged(
+        lastCameraWorld,
+        camera.matrixWorld.elements
+      );
+      if (!projectionChanged && !worldChanged) return false;
+      if (projectionChanged) csm.updateFrustums();
       csm.update();
+      storeCameraMatrices();
+      return true;
     },
     setSunDirection(nextDirection, nextIntensity = intensity, moonIntensity = moon.intensity) {
       if (disposed) throw new Error("WebGL lighting has been disposed.");
@@ -114,7 +148,7 @@ export function createWebGLLighting(scene, {
       for (const light of csm.lights) light.intensity = nextIntensity;
       moon.position.set(...next).multiplyScalar(-80);
       moon.intensity = moonIntensity;
-      csm.updateFrustums();
+      refreshCascadeFrame();
       return Object.freeze([...next]);
     },
     dispose() {
