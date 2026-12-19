@@ -69,7 +69,7 @@ vec2 ggeParallaxOcclusionUV(vec2 baseUV, mat3 tangentFrame, vec3 viewDirection) 
   if (ggePOMHeightScale <= 0.0) return baseUV;
   vec3 tangentView = transpose(tangentFrame) * normalize(viewDirection);
   float absViewZ = abs(tangentView.z);
-  float safeViewZ = sign(tangentView.z) * max(absViewZ, 0.05);
+  float safeViewZ = (tangentView.z < 0.0 ? -1.0 : 1.0) * max(absViewZ, 0.05);
   float layerCount = mix(
     float(ggePOMMaxLayers),
     float(ggePOMMinLayers),
@@ -97,7 +97,9 @@ vec2 ggeParallaxOcclusionUV(vec2 baseUV, mat3 tangentFrame, vec3 viewDirection) 
   float afterDepth = afterSurfaceDepth - currentLayerDepth;
   float beforeDepth = beforeSurfaceDepth - (currentLayerDepth - layerDepthStep);
   float depthDifference = afterDepth - beforeDepth;
-  float safeDenominator = sign(depthDifference) * max(abs(depthDifference), 1e-5);
+  float safeDenominator = depthDifference < 0.0
+    ? -max(abs(depthDifference), 1e-5)
+    : max(abs(depthDifference), 1e-5);
   float interpolation = clamp(afterDepth / safeDenominator, 0.0, 1.0);
   return mix(currentUV, previousUV, interpolation);
 }
@@ -106,6 +108,7 @@ float ggePOMSelfVisibility(vec2 surfaceUV, mat3 tangentFrame, vec3 lightDirectio
   if (ggePOMHeightScale <= 0.0 || ggePOMShadowStrength <= 0.0) return 1.0;
   vec3 tangentLight = transpose(tangentFrame) * normalize(lightDirectionView);
   float lightZ = tangentLight.z;
+  if (lightZ <= 0.0) return 0.0;
   float safeLightZ = max(lightZ, 0.05);
   vec2 uvStep = tangentLight.xy / safeLightZ *
     (ggePOMHeightScale / float(ggePOMShadowLayers));
@@ -123,28 +126,10 @@ float ggePOMSelfVisibility(vec2 surfaceUV, mat3 tangentFrame, vec3 lightDirectio
       break;
     }
   }
-  if (lightZ <= 0.0) visibility = 0.0;
   return visibility;
 }
 `;
 
-const POM_MAP_COORDINATE_GLSL = MATERIAL_MAPS.map(([define, varying, transform]) => `
-#ifdef ${define}
-vec2 ggeShifted_${varying} = ${varying} + (${transform} * vec3(ggePOMOffset, 0.0)).xy;
-#define ${varying} ggeShifted_${varying}
-#endif
-`).join("\n");
-
-const BLOOM_AND_MICRODETAIL_GLSL = `
-#ifdef USE_MAP
-  if (ggeMicroColorStrength > 0.0) {
-    vec2 ggeMicroUV = (ggeMicroColorTransform *
-      vec3(ggePOMUV * ggeMicroUVScale, 1.0)).xy;
-    vec3 ggeMicroSignal = texture2D(ggeMicroColorMap, ggeMicroUV).rgb * 2.0;
-    diffuseColor.rgb *= mix(vec3(1.0), ggeMicroSignal, ggeMicroColorStrength);
-  }
-#endif
-`;
 
 function validatePOMOptions(heightMap, options = {}) {
   if (!heightMap?.isTexture) throw new TypeError("WebGL POM requires a valid height texture.");
@@ -287,8 +272,17 @@ function injectSelfShadow(shaderSource) {
   if (typeof chunk !== "string") {
     throw new Error("WebGL POM could not access Three.js light shader chunk.");
   }
+  let lightInjectionCount = 0;
   for (const [pattern, replacement] of markers) {
-    chunk = chunk.replace(pattern, match => match + "\n\t\t" + replacement);
+    chunk = chunk.replace(pattern, match => {
+      lightInjectionCount += 1;
+      return match + "\n\t\t" + replacement;
+    });
+  }
+  if (lightInjectionCount < 3) {
+    throw new Error(
+      "WebGL POM could not attach self-shadowing to Three.js direct-light paths."
+    );
   }
   const marker = "#include <lights_fragment_begin>";
   if (!shaderSource.includes(marker)) {
