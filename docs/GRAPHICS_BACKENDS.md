@@ -123,6 +123,7 @@ The first independent WebGL graphics path is being built as its own stack. The f
 - `WebGLHDRPipeline`: renders the scene to an RGBA16F scene-linear target and refuses to substitute an 8-bit target when `EXT_color_buffer_float` is unavailable. Multisample count is validated against the context; viewport dimensions are not reduced. Default selective bloom is full viewport resolution.
 - `ACES2OutputTransformGLSL`: separate GLSL 3.00 fragment implementation of the Academy ACES 2 transform. It uses the same CPU-generated target parameters and padded 362-entry cusp, upper-hull and Reach-M data, uploaded through WebGL float textures and fetched explicitly. It has Rec.709, P3-D65 and Rec.2020 target support in the parameter path.
 - `WebGLPhysicalMaterial`: constructs native `MeshPhysicalMaterial` instances through Three.js' WebGL GLSL renderer path, including supported metallic-roughness, IOR, clearcoat, sheen, anisotropy, iridescence and transmission properties.
+- `WebGLParallaxOcclusion`: adds a backend-native GLSL parallax-occlusion path with the same 8–32 default view-ray traversal, interpolation, shared UV offsets across all supported surface maps, 16-step height-field self-shadowing and center-direction area-light approximation. It composes with Three.js WebGL CSM shader hooks and keeps geometric silhouettes and mesh shadow-map geometry unchanged. Optional micro-color and micro-roughness maps share the shifted parallax UV and retain independent texture transforms.
 - `createWebGLLighting`: uses the WebGL-native CSM addon with practical cascades, fade, shadow-map sizing and texel-stabilized cascade fitting.
 - `createWebGLShowcaseScene`: assembles a separate WebGL showcase using native WebGL materials, PMREM and CSM. It does not import WebGPU NodeMaterials or CSMShadowNode.
 - `WebGLAtmospherePipeline`: independently generates RGBA16F transmittance (512×128, 96 integration steps), multiple-scattering (128×64, 48 directions × 12 path steps) and sky-view (1536×768, 96 integration steps) LUTs with GLSL 3.00 fragment passes. It preserves Rayleigh/Mie/ozone attenuation, first-/approximate second-order scattering, ground bounce, solar disc, stars, Milky Way structure, zodiacal light, airglow, aurora, pollution glow and phase-dependent lunar disc. The render-target textures stay GPU-resident; no full sky-image CPU readback is performed.
@@ -137,12 +138,12 @@ The first independent WebGL graphics path is being built as its own stack. The f
 ### Explicitly not yet integrated on WebGL
 - POM and microdetail material shader paths. The WebGL material factory throws when these paths are requested rather than silently omitting them.
 - A raster SSS implementation. Physical `sigmaA`, `sigmaS`, phase and thickness metadata is retained, but the current WebGL material reports raster SSS as not integrated.
-- POM and microdetail material shader paths, raster SSS, temporal AA/history, Hi-Z SSR, DDGI material publication, ReSTIR, path tracing, GPU visibility compaction, froxel volumetrics, physical DoF/diffraction and physical lens-ghost passes.
+- Raster SSS, temporal AA/history, Hi-Z SSR, DDGI material publication, ReSTIR, path tracing, GPU visibility compaction, froxel volumetrics, physical DoF/diffraction and physical lens-ghost passes.
 - An integrated WebGL frame loop/editor runtime and automatic backend selection.
 
 These are real parity gaps. They must be implemented with WebGL-native algorithms and integrated into the active scene/HDR pipeline before the WebGL backend can be promoted as a full GGE peer. In particular, no WebGPU-only validation plugin should be passed a WebGL context, and no unsupported WebGL feature should be made to appear ready by omitting it.
 
 ### Current validation status
-- Node tests cover WebGL capability discovery, ACES 2 table packing, native physical material contracts, bloom contribution masks, CSM matrix caching and atmosphere LUT quality/shader contracts.
+- Node tests cover WebGL capability discovery, ACES 2 table packing, native physical material/POM contracts, bloom contribution masks, CSM matrix caching and atmosphere LUT/SH9 quality contracts.
 - CI is expected to run the repository's complete test/build/Academy CTL gates on the pull request.
 - GLSL compilation, framebuffer validation on actual browser implementations, image-difference comparison and sustained performance profiling are still outstanding. A successful JavaScript build alone does not validate the GPU shader or visual output.
