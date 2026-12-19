@@ -73,3 +73,11 @@ export {
   packSceneBVH
 } from "./WebGPU/SceneBVH.js";
 export { SceneBVHRayQueryPass } from "./WebGPU/SceneBVHRayQueryPass.js";
+export { RestirDirectCandidatePass } from "./WebGPU/RestirDirectCandidatePass.js";
+export { RestirTemporalSpatialPass } from "./WebGPU/RestirTemporalSpatialPass.js";
+export {
+  packRestirSurfaces,
+  packRestirLights,
+  RESTIR_SURFACE_STRIDE_BYTES,
+  RESTIR_LIGHT_STRIDE_BYTES
+} from "./WebGPU/RestirCandidateLayout.js";
