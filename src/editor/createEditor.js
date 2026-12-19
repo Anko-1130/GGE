@@ -52,7 +52,7 @@ export function createEditor(root) {
       <span class="toolbar-hint" id="selection-label">No selection</span>
       <label class="mobile-panel-label" for="mobile-panel-select">Panel</label>
       <select class="mobile-panel-select" id="mobile-panel-select" aria-label="Choose editor panel">
-        <option value="Scene">Scene</option><option value="Hierarchy">Hierarchy</option><option value="Inspector">Inspector</option><option value="Asset Browser">Assets</option><option value="Console">Console</option>
+        <option value="Scene">Scene</option><option value="Hierarchy">Hierarchy</option><option value="Project">Project</option><option value="Inspector">Inspector</option><option value="Asset Browser">Assets</option><option value="Console">Console</option>
       </select>
     </div>
     <section class="editor-workspace" id="editor-workspace">
@@ -63,15 +63,29 @@ export function createEditor(root) {
       <aside class="editor-panel inspector-panel" data-panel="Inspector"><div class="panel-heading"><strong>INSPECTOR</strong><button class="panel-collapse" data-collapse="Inspector" title="Collapse Inspector" aria-label="Collapse Inspector">${icon("minus")}</button></div><div class="panel-toolbar inspector-toolbar"><label class="search-box">${icon("search")}<input id="inspector-search" type="search" placeholder="Search properties" autocomplete="off"></label></div><div class="inspector-content" id="inspector-content"><div class="empty-state">Select an object to inspect its properties.</div></div></aside>
       <div class="panel-splitter splitter-bottom" data-split="bottom"></div>
       <section class="bottom-dock">
-        <section class="editor-panel asset-panel" data-panel="Asset Browser"><div class="panel-heading"><strong>ASSET BROWSER</strong><div class="panel-heading-actions"><button class="small-action" data-action="import" title="Import assets">${icon("plus")}<span>Import</span></button><button class="panel-collapse" data-collapse="Asset Browser" title="Collapse Asset Browser" aria-label="Collapse Asset Browser">${icon("minus")}</button></div></div><div class="asset-toolbar"><label class="search-box">${icon("search")}<input id="asset-search" type="search" placeholder="Search assets" autocomplete="off"></label><span id="asset-count">0 assets</span></div><div class="asset-grid" id="asset-grid"></div></section>
-        <section class="editor-panel console-panel" data-panel="Console"><div class="panel-heading"><strong>CONSOLE</strong><button class="small-action" data-action="clear-console">Clear</button></div><div class="console-output" id="console-output" aria-live="polite"></div></section>
+        <section class="editor-panel project-panel" data-panel="Project">
+          <div class="panel-heading"><strong>PROJECT</strong></div>
+          <div class="panel-toolbar"><label class="search-box">${icon("search")}<input id="project-search" type="search" placeholder="Search project" autocomplete="off"></label></div>
+          <div class="project-tree" id="project-tree"></div>
+        </section>
+        <div class="bottom-splitter project-splitter" data-split="project" role="separator" aria-label="Resize Project panel"></div>
+        <section class="editor-panel asset-panel" data-panel="Asset Browser">
+          <div class="panel-heading"><strong>ASSETS</strong><div class="panel-heading-actions"><button class="small-action" data-action="import" title="Import assets">${icon("plus")}<span>Import</span></button><button class="panel-collapse" data-collapse="Asset Browser" title="Collapse Assets" aria-label="Collapse Assets">${icon("minus")}</button></div></div>
+          <div class="asset-toolbar"><label class="search-box">${icon("search")}<input id="asset-search" type="search" placeholder="Search assets" autocomplete="off"></label><span id="asset-count">0 assets</span></div>
+          <div class="asset-grid" id="asset-grid"></div>
+        </section>
+        <div class="bottom-splitter console-splitter" data-split="console" role="separator" aria-label="Resize Console panel"></div>
+        <section class="editor-panel console-panel" data-panel="Console">
+          <div class="panel-heading"><strong>CONSOLE</strong><button class="small-action" data-action="clear-console">Clear</button></div>
+          <div class="console-output" id="console-output" aria-live="polite"></div>
+        </section>
       </section>
     </section>
     
     <input id="asset-input" type="file" accept=".glb,.gltf,.png,.jpg,.jpeg,.webp" multiple hidden><input id="project-input" type="file" accept=".gge,.json" hidden><div class="toast" id="editor-toast" role="status"></div>
   </main>`;
   const $ = s => root.querySelector(s), viewport=$("#viewport"), status=$("#engine-status"), dot=$("#engine-status-dot");
-  const hierarchy=$("#hierarchy-tree"), inspector=$("#inspector-content"), assetsEl=$("#asset-grid"), toast=$("#editor-toast");
+  const hierarchy=$("#hierarchy-tree"), inspector=$("#inspector-content"), assetsEl=$("#asset-grid"), projectTree=$("#project-tree"), toast=$("#editor-toast");
   let engine=null, scene=null, gizmo=null, selected=null, mode="select", assets=[], mobilePanel="Scene", toastTimer, pendingProject=null;
   const expandedNodes = new Set();
   function logConsole(message,level="info"){const output=$("#console-output");if(!output)return;const line=document.createElement("p"),time=document.createElement("time"),body=document.createElement("span");time.textContent=new Date().toLocaleTimeString("en-GB",{hour12:false});body.className="console-"+level;body.textContent=String(message);line.append(time,body);output.append(line);output.scrollTop=output.scrollHeight;}
@@ -139,13 +153,25 @@ export function createEditor(root) {
         catch(error){item.status="FAILED";item.error=error.message;logConsole("Could not load "+file.name+": "+error.message,"error");}
       }
     }
-    drawAssets();drawTree();
+    drawAssets();drawTree();drawProjectTree();
   }
   function drawAssets(){
     const query=$("#asset-search").value.trim().toLowerCase();
     const filtered=assets.map((asset,index)=>({asset,index})).filter(({asset})=>!query||asset.name.toLowerCase().includes(query)||asset.type.toLowerCase().includes(query));
     $("#asset-count").textContent=assets.length+" assets";
     assetsEl.innerHTML=filtered.map(({asset,index})=>'<button class="asset-card" data-asset="'+index+'"><span class="asset-thumb">'+icon(asset.type==="MODEL"?"cube":"image","asset-icon")+'</span><span class="asset-name" title="'+esc(asset.name)+'">'+esc(asset.name)+'</span><small>'+(asset.type==="MODEL"?"Model":"Texture")+" · "+(asset.status==="FAILED"?"Failed":"Ready")+"</small></button>").join("")||(query?'<div class="asset-empty">No matching assets.</div>':'<div class="asset-empty">No assets yet. Use Import to add models or textures.</div>');
+    drawProjectTree();
+  }
+  function drawProjectTree(){
+    if(!projectTree)return;
+    const query=$("#project-search").value.trim().toLowerCase();
+    const models=assets.map((asset,index)=>({asset,index})).filter(item=>item.asset.type==="MODEL"&&(!query||item.asset.name.toLowerCase().includes(query)));
+    const textures=assets.map((asset,index)=>({asset,index})).filter(item=>item.asset.type==="TEXTURE"&&(!query||item.asset.name.toLowerCase().includes(query)));
+    const sceneName=($("#project-name").textContent||"Current Scene").trim();
+    const sceneEntry=(scene||pendingProject)?'<div class="project-item project-current">'+icon("object","project-icon")+'<span>Current Scene</span></div>':'<div class="project-empty">No scene loaded</div>';
+    const assetGroup=(name,items,type)=>items.length?'<div class="project-folder-label">'+icon("chevronDown","project-chevron")+icon("folder","project-icon")+'<span>'+name+'</span><small>'+items.length+'</small></div><div class="project-folder-items">'+items.map(({asset,index})=>'<button class="project-item" data-project-asset="'+index+'">'+icon(type==="MODEL"?"cube":"image","project-icon")+'<span title="'+esc(asset.name)+'">'+esc(asset.name)+'</span></button>').join("")+'</div>':'';
+    const empty=query&&!models.length&&!textures.length?'<div class="project-empty">No matching files</div>':'';
+    projectTree.innerHTML='<div class="project-root">'+icon("folder","project-icon")+'<strong>'+esc(sceneName)+'</strong></div><div class="project-section"><div class="project-folder-label">'+icon("chevronDown","project-chevron")+icon("object","project-icon")+'<span>Scenes</span><small>'+(scene||pendingProject?1:0)+'</small></div><div class="project-folder-items">'+sceneEntry+'</div></div><div class="project-section"><div class="project-folder-label">'+icon("chevronDown","project-chevron")+icon("folder","project-icon")+'<span>Assets</span><small>'+assets.length+'</small></div>'+assetGroup("Models",models,"MODEL")+assetGroup("Textures",textures,"TEXTURE")+empty+'</div>';
   }
   function attachEngine(e,s){
     engine=e;scene=s;gizmo=new TransformControls(engine.camera,engine.renderer.domElement);
@@ -154,7 +180,7 @@ export function createEditor(root) {
     if(pendingProject){scene.children.filter(o=>!o.isLight&&!o.isCamera&&o!==gizmo.getHelper()).slice().forEach(o=>scene.remove(o));pendingProject.children.filter(o=>!o.isLight&&!o.isCamera).forEach(o=>scene.add(o));pendingProject=null;}
     for(const asset of assets)if(asset.object&&!asset.object.parent)scene.add(asset.object);
     scene.traverse(o=>{if(o.children.length)expandedNodes.add(o.uuid);});
-    drawTree();logConsole("Scene ready.");
+    drawTree();drawAssets();drawProjectTree();logConsole("Scene ready.");
   }
   function refreshInspectorValues(){
     if(!selected)return;
@@ -163,9 +189,9 @@ export function createEditor(root) {
   }
   function apply(input){if(!selected)return;const key=input.dataset.prop;if(key==="name")selected.name=input.value;else if(key==="visible"||["castShadow","receiveShadow","frustumCulled"].includes(key))selected[key]=input.checked;else if(key==="material.color"){const m=Array.isArray(selected.material)?selected.material[0]:selected.material;m?.color?.set(input.value);}else{const [group,axis]=key.split(".");const value=Number(input.value);if(!Number.isFinite(value))return;if(group==="material"){const m=Array.isArray(selected.material)?selected.material[0]:selected.material;if(m&&axis in m)m[axis]=value;}else if(selected[group]&&axis)selected[group][axis]=value;}drawTree();if(key==="name")$("#selection-label").textContent=label(selected);}
   function togglePanel(name){if(window.matchMedia("(max-width: 900px)").matches)return;const p=root.querySelector(`[data-panel="${name}"]`);if(!p)return;p.classList.toggle("collapsed");saveLayout();}
-  function saveLayout(){try{const cs=getComputedStyle(root);localStorage.setItem(LAYOUT_KEY,JSON.stringify({left:cs.getPropertyValue("--left-width").trim(),right:cs.getPropertyValue("--right-width").trim(),bottom:cs.getPropertyValue("--bottom-height").trim(),collapsed:[...root.querySelectorAll(".editor-panel.collapsed")].map(p=>p.dataset.panel)}));}catch{}}
-  function restoreLayout(){try{const v=JSON.parse(localStorage.getItem(LAYOUT_KEY)||"{}");for(const k of ["left","right","bottom"])if(v[k])root.style.setProperty("--"+(k==="left"?"left-width":k==="right"?"right-width":"bottom-height"),v[k]);(v.collapsed||[]).forEach(n=>root.querySelector(`[data-panel="${n}"]`)?.classList.add("collapsed"));}catch{}}
-  function resize(split,e){const sx=e.clientX,sy=e.clientY,workspace=$("#editor-workspace").getBoundingClientRect(),left=root.querySelector(".hierarchy-panel").getBoundingClientRect().width,right=root.querySelector(".inspector-panel").getBoundingClientRect().width,bottom=workspace.bottom-root.querySelector(".bottom-dock").getBoundingClientRect().top;split.setPointerCapture(e.pointerId);const move=v=>{if(split.dataset.split==="left")root.style.setProperty("--left-width",Math.max(190,Math.min(360,left+v.clientX-sx))+"px");if(split.dataset.split==="right")root.style.setProperty("--right-width",Math.max(240,Math.min(420,right-(v.clientX-sx)))+"px");if(split.dataset.split==="bottom")root.style.setProperty("--bottom-height",Math.max(150,Math.min(workspace.height*.45,bottom-(v.clientY-sy)))+"px");};const end=()=>{split.removeEventListener("pointermove",move);split.removeEventListener("pointerup",end);saveLayout();};split.addEventListener("pointermove",move);split.addEventListener("pointerup",end);}
+  function saveLayout(){try{const cs=getComputedStyle(root);localStorage.setItem(LAYOUT_KEY,JSON.stringify({left:cs.getPropertyValue("--left-width").trim(),right:cs.getPropertyValue("--right-width").trim(),bottom:cs.getPropertyValue("--bottom-height").trim(),project:cs.getPropertyValue("--project-width").trim(),console:cs.getPropertyValue("--console-width").trim(),collapsed:[...root.querySelectorAll(".editor-panel.collapsed")].map(p=>p.dataset.panel)}));}catch{}}
+  function restoreLayout(){try{const v=JSON.parse(localStorage.getItem(LAYOUT_KEY)||"{}");for(const [key,property] of [["left","left-width"],["right","right-width"],["bottom","bottom-height"],["project","project-width"],["console","console-width"]])if(v[key])root.style.setProperty("--"+property,v[key]);(v.collapsed||[]).forEach(n=>root.querySelector(`[data-panel="${n}"]`)?.classList.add("collapsed"));}catch{}}
+  function resize(split,e){const sx=e.clientX,sy=e.clientY,workspace=$("#editor-workspace").getBoundingClientRect(),dock=$(".bottom-dock").getBoundingClientRect(),left=root.querySelector(".hierarchy-panel").getBoundingClientRect().width,right=root.querySelector(".inspector-panel").getBoundingClientRect().width,bottom=workspace.bottom-dock.top,project=root.querySelector(".project-panel").getBoundingClientRect().width,consoleWidth=root.querySelector(".console-panel").getBoundingClientRect().width;split.setPointerCapture(e.pointerId);const move=v=>{const dx=v.clientX-sx,dy=v.clientY-sy;if(split.dataset.split==="left")root.style.setProperty("--left-width",Math.max(190,Math.min(360,left+dx))+"px");if(split.dataset.split==="right")root.style.setProperty("--right-width",Math.max(240,Math.min(420,right-dx))+"px");if(split.dataset.split==="bottom")root.style.setProperty("--bottom-height",Math.max(150,Math.min(workspace.height*.45,bottom-dy))+"px");if(split.dataset.split==="project")root.style.setProperty("--project-width",Math.max(160,Math.min(320,project+dx))+"px");if(split.dataset.split==="console")root.style.setProperty("--console-width",Math.max(210,Math.min(420,consoleWidth-dx))+"px");};const end=()=>{split.removeEventListener("pointermove",move);split.removeEventListener("pointerup",end);saveLayout();};split.addEventListener("pointermove",move);split.addEventListener("pointerup",end);}
   const menus={project:[["New project","new"],["Open project…","open"],["Save project","save"],["Import assets…","import"]],edit:[["Duplicate","duplicate"],["Delete","delete"]],view:[["Toggle Hierarchy","collapse:Hierarchy"],["Toggle Inspector","collapse:Inspector"],["Toggle Asset Browser","collapse:Asset Browser"],["Reset layout","reset"]],help:[["Keyboard shortcuts","shortcuts"]]};
   function menu(name,button){const el=$("#menu-popover"),r=button.getBoundingClientRect();el.innerHTML=(menus[name]||[]).map(([t,a])=>`<button data-action="${a}">${t}</button>`).join("");el.style.left=r.left+"px";el.style.top=r.bottom+4+"px";el.hidden=false;}
   function setMobilePanel(name){mobilePanel=name;root.querySelectorAll("[data-panel]").forEach(p=>p.classList.toggle("mobile-active",p.dataset.panel===name));viewport.classList.toggle("mobile-active",name==="Scene");const picker=$("#mobile-panel-select");if(picker)picker.value=name;}
@@ -198,9 +224,10 @@ export function createEditor(root) {
       else if(name==="shortcuts")notify("Q / W / E / R: tools    Ctrl / Cmd + S: Save    Ctrl / Cmd + D: Duplicate");
       return;
     }
-    const assetButton=e.target.closest("[data-asset]");
+    const assetButton=e.target.closest("[data-asset], [data-project-asset]");
     if(assetButton){
-      const item=assets[Number(assetButton.dataset.asset)];
+      const index=Number(assetButton.dataset.asset??assetButton.dataset.projectAsset);
+      const item=assets[index];
       if(item?.object)select(item.object);
       else if(item?.texture&&selected?.material){const materials=Array.isArray(selected.material)?selected.material:[selected.material];for(const material of materials){material.map=item.texture;material.needsUpdate=true;}notify("Texture assigned");}
     }
@@ -208,10 +235,11 @@ export function createEditor(root) {
   root.addEventListener("change",e=>{if(e.target.matches("[data-prop]"))apply(e.target);if(e.target.id==="mobile-panel-select")setMobilePanel(e.target.value);});
   $("#hierarchy-search").addEventListener("input",drawTree);
   $("#asset-search").addEventListener("input",drawAssets);
+  $("#project-search").addEventListener("input",drawProjectTree);
   $("#inspector-search").addEventListener("input",filterInspector);
   root.addEventListener("keydown",e=>{if(["INPUT","TEXTAREA"].includes(e.target.tagName))return;if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="s"){e.preventDefault();saveProject();}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="d"){e.preventDefault();duplicate();}else if(["q","w","e","r"].includes(e.key.toLowerCase()))setMode(({q:"select",w:"translate",e:"rotate",r:"scale"})[e.key.toLowerCase()]);else if(e.key==="Delete"||e.key==="Backspace")removeSelected();else if(e.key.toLowerCase()==="f"&&selected&&engine?.controls){engine.controls.target.copy(selected.position);engine.controls.update();}});
   $("#asset-input").addEventListener("change",e=>{void importFiles([...e.target.files]);e.target.value="";});$("#project-input").addEventListener("change",e=>{if(e.target.files[0])void loadProject(e.target.files[0]);e.target.value="";});
   const raycaster=new Raycaster(),pointer=new Vector2();let pointerStart=null;viewport.addEventListener("pointerdown",e=>{pointerStart={x:e.clientX,y:e.clientY};});viewport.addEventListener("pointerup",e=>{if(!pointerStart||!engine||!scene||!engine.renderer?.domElement)return;const moved=Math.hypot(e.clientX-pointerStart.x,e.clientY-pointerStart.y);pointerStart=null;if(moved>5||gizmo?.dragging)return;const rect=engine.renderer.domElement.getBoundingClientRect();pointer.set(((e.clientX-rect.left)/rect.width)*2-1,-((e.clientY-rect.top)/rect.height)*2+1);raycaster.setFromCamera(pointer,engine.camera);const hits=raycaster.intersectObjects(scene.children.filter(isPickable),true);const hit=hits.find(item=>isPickable(item.object));select(hit?.object||null);});viewport.addEventListener("dragover",e=>{e.preventDefault();viewport.classList.add("drop-target");});viewport.addEventListener("dragleave",()=>viewport.classList.remove("drop-target"));viewport.addEventListener("drop",e=>{e.preventDefault();viewport.classList.remove("drop-target");void importFiles([...e.dataTransfer.files]);});assetsEl.addEventListener("dragover",e=>e.preventDefault());assetsEl.addEventListener("drop",e=>{e.preventDefault();void importFiles([...e.dataTransfer.files]);});
-  root.querySelectorAll("[data-split]").forEach(s=>s.addEventListener("pointerdown",e=>resize(s,e)));restoreLayout();drawTree();drawAssets();drawInspector();setMobilePanel("Scene");logConsole("Editor ready.");
+  root.querySelectorAll("[data-split]").forEach(s=>s.addEventListener("pointerdown",e=>resize(s,e)));restoreLayout();drawTree();drawAssets();drawProjectTree();drawInspector();setMobilePanel("Scene");logConsole("Editor ready.");
   return {viewport,attachEngine,setStatus(message,state="busy"){status.textContent=message;dot.dataset.state=state==="error"?"error":state==="ready"||message.includes("READY")?"ready":"busy";},showError(error){const detail=error instanceof Error?error.message:String(error);status.textContent="WEBGPU UNAVAILABLE";dot.dataset.state="error";logConsole(detail,"error");},setCapabilities(){status.textContent="WEBGPU READY";dot.dataset.state="ready";},updateMetrics(){}};
 }
