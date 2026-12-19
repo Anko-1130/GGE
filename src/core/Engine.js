@@ -48,6 +48,26 @@ export class Engine {
       for (const material of materials) material.needsUpdate = true;
     };
     this.ddgiUpdatePasses = new Set();
+    this.restirReservoirPasses = new Set();
+    this.restirDirectCandidatePasses = new Set();
+    this.restirTemporalSpatialPasses = new Set();
+    this.restirDIPipelines = new Set();
+    this.froxelVolumePasses = new Set();
+    this.froxelPipelines = new Set();
+    this.froxelBinding = null;
+    this.pathTracingPipelines = new Set();
+    this.pathTracingBinding = null;
+    this.restirPathPipelines = new Set();
+    this.indirectLightingBindings = new Map();
+    this.sceneBVHUploads = new Set();
+    this.pathTracingMaterialUploads = new Set();
+    this.pathTracingTextureUploads = new Set();
+    this.softwareBVHRayQueryPasses = new Set();
+    this.sceneBVHRayQueryPasses = new Set();
+    this.sdfRayMarchPasses = new Set();
+    this.physicalDepthOfFieldPasses = new Set();
+    this.airyDiffractionPasses = new Set();
+    this.froxelLightingInjectionPasses = new Set();
     this.resizeObserver = null;
     this.frameHandle = 0;
     this.lastFrameTime = 0;
@@ -111,7 +131,8 @@ export class Engine {
     this.hdrPipeline?.dispose();
     this.hdrPipeline = null;
     this.hdrPipeline = new HDRPipeline(
-      this.renderer, this.scene, this.camera, this.hdrOptions, this.ddgiMaterialBridge
+      this.renderer, this.scene, this.camera, this.hdrOptions, this.ddgiMaterialBridge, this.froxelBinding, this.pathTracingBinding,
+      Array.from(this.indirectLightingBindings.values())
     );
   }
 
@@ -122,6 +143,14 @@ export class Engine {
     const merged = { ...this.hdrOptions, ...options };
     if (options.bloom && typeof options.bloom === "object" && !Array.isArray(options.bloom)) {
       merged.bloom = { ...this.hdrOptions.bloom, ...options.bloom };
+    }
+    if (options.optics && typeof options.optics === "object" && !Array.isArray(options.optics)) {
+      merged.optics = { ...this.hdrOptions.optics, ...options.optics };
+      for (const key of ["camera", "dof", "airy", "lensFlare", "chromaticAberration", "lensSystem"]) {
+        if (options.optics[key] && typeof options.optics[key] === "object" && !Array.isArray(options.optics[key])) {
+          merged.optics[key] = { ...this.hdrOptions.optics[key], ...options.optics[key] };
+        }
+      }
     }
     const validated = createHDRPipelineConfig(merged);
     this.hdrOptions = validated;
@@ -202,6 +231,309 @@ export class Engine {
     return updatePass;
   }
 
+  async createRestirReservoirPass(options = {}) {
+    if (!this.device) throw new Error("Initialize GGE before creating a ReSTIR reservoir pass.");
+    if (this.disposed) throw new Error("Cannot create a ReSTIR reservoir pass on a disposed GGE Engine.");
+    const { RestirReservoirPass } = await import("../graphics/WebGPU/RestirReservoirPass.js");
+    if (this.disposed) throw new Error("Cannot create a ReSTIR reservoir pass on a disposed GGE Engine.");
+    const pass = new RestirReservoirPass(this.device, options);
+    this.restirReservoirPasses.add(pass);
+    return pass;
+  }
+
+  async createRestirDirectCandidatePass() {
+    if (!this.device) throw new Error("Initialize GGE before creating a ReSTIR DI candidate pass.");
+    if (this.disposed) throw new Error("Cannot create a ReSTIR DI candidate pass on a disposed GGE Engine.");
+    const { RestirDirectCandidatePass } = await import("../graphics/WebGPU/RestirDirectCandidatePass.js");
+    if (this.disposed) throw new Error("Cannot create a ReSTIR DI candidate pass on a disposed GGE Engine.");
+    const pass = new RestirDirectCandidatePass(this.device);
+    this.restirDirectCandidatePasses.add(pass);
+    return pass;
+  }
+
+  async createRestirTemporalSpatialPass(options = {}) {
+    if (!this.device) throw new Error("Initialize GGE before creating a ReSTIR reuse pass.");
+    if (this.disposed) throw new Error("Cannot create a ReSTIR reuse pass on a disposed GGE Engine.");
+    const { RestirTemporalSpatialPass } = await import("../graphics/WebGPU/RestirTemporalSpatialPass.js");
+    if (this.disposed) throw new Error("Cannot create a ReSTIR reuse pass on a disposed GGE Engine.");
+    const pass = new RestirTemporalSpatialPass(this.device, options);
+    this.restirTemporalSpatialPasses.add(pass);
+    return pass;
+  }
+
+  async createRestirDIPipeline(options = {}) {
+    if (!this.device) throw new Error("Initialize GGE before creating the ReSTIR DI pipeline.");
+    if (this.disposed) throw new Error("Cannot create a ReSTIR DI pipeline on a disposed GGE Engine.");
+    const { RestirDIPipeline } = await import("../graphics/WebGPU/RestirDIPipeline.js");
+    if (this.disposed) throw new Error("Cannot create a ReSTIR DI pipeline on a disposed GGE Engine.");
+    const pipeline = new RestirDIPipeline(this.device, options);
+    this.restirDIPipelines.add(pipeline);
+    return pipeline;
+  }
+
+  async updateRestirDI(pipeline, options = {}) {
+    if (!this.device || !this.renderer) throw new Error("Initialize GGE before updating ReSTIR DI lighting.");
+    if (this.disposed) throw new Error("Cannot update ReSTIR DI lighting on a disposed GGE Engine.");
+    if (!this.restirDIPipelines.has(pipeline)) {
+      throw new TypeError("updateRestirDI requires a ReSTIR DI pipeline owned by this Engine.");
+    }
+    const width = options.width ?? Math.max(1, this.renderer.domElement.width);
+    const height = options.height ?? Math.max(1, this.renderer.domElement.height);
+    const result = await pipeline.render({ ...options, width, height });
+    const previousBinding = this.indirectLightingBindings.get(pipeline);
+    if (!previousBinding ||
+        previousBinding.texture !== result.radianceTexture ||
+        previousBinding.width !== result.width ||
+        previousBinding.height !== result.height) {
+      this.indirectLightingBindings.set(pipeline, Object.freeze({
+        texture: result.radianceTexture,
+        width: result.width,
+        height: result.height,
+        mode: result.mode
+      }));
+      this.#rebuildHDRPipeline();
+    }
+    return result;
+  }
+
+  async createRestirGIPipeline(options = {}) {
+    if (!this.device) throw new Error("Initialize GGE before creating a ReSTIR GI pipeline.");
+    if (this.disposed) throw new Error("Cannot create a ReSTIR GI pipeline on a disposed GGE Engine.");
+    const { RestirPathPipeline } = await import("../graphics/WebGPU/RestirPathPipeline.js");
+    if (this.disposed) throw new Error("Cannot create a ReSTIR GI pipeline on a disposed GGE Engine.");
+    const pipeline = new RestirPathPipeline(this.device, { ...options, mode: "gi" });
+    this.restirPathPipelines.add(pipeline);
+    return pipeline;
+  }
+
+  async createRestirPTPipeline(options = {}) {
+    if (!this.device) throw new Error("Initialize GGE before creating a ReSTIR PT pipeline.");
+    if (this.disposed) throw new Error("Cannot create a ReSTIR PT pipeline on a disposed GGE Engine.");
+    const { RestirPathPipeline } = await import("../graphics/WebGPU/RestirPathPipeline.js");
+    if (this.disposed) throw new Error("Cannot create a ReSTIR PT pipeline on a disposed GGE Engine.");
+    const pipeline = new RestirPathPipeline(this.device, { ...options, mode: "pt" });
+    this.restirPathPipelines.add(pipeline);
+    return pipeline;
+  }
+
+  async updateRestirPath(pipeline, options = {}) {
+    if (!this.device || !this.renderer) throw new Error("Initialize GGE before updating ReSTIR path lighting.");
+    if (this.disposed) throw new Error("Cannot update ReSTIR path lighting on a disposed GGE Engine.");
+    if (!this.restirPathPipelines.has(pipeline)) {
+      throw new TypeError("updateRestirPath requires a ReSTIR GI/PT pipeline owned by this Engine.");
+    }
+    const width = options.width ?? Math.max(1, this.renderer.domElement.width);
+    const height = options.height ?? Math.max(1, this.renderer.domElement.height);
+    const result = await pipeline.render({ ...options, width, height });
+    const previousBinding = this.indirectLightingBindings.get(pipeline);
+    if (!previousBinding ||
+        previousBinding.texture !== result.radianceTexture ||
+        previousBinding.width !== result.width ||
+        previousBinding.height !== result.height) {
+      this.indirectLightingBindings.set(pipeline, Object.freeze({
+        texture: result.radianceTexture,
+        width: result.width,
+        height: result.height,
+        mode: result.mode
+      }));
+      this.#rebuildHDRPipeline();
+    }
+    return result;
+  }
+
+  clearRestirLighting(pipeline) {
+    if (this.disposed) throw new Error("Cannot clear ReSTIR lighting on a disposed GGE Engine.");
+    if (!this.indirectLightingBindings.delete(pipeline)) return;
+    if (this.renderer) this.#rebuildHDRPipeline();
+  }
+
+  clearRestirDILighting() {
+    if (this.disposed) throw new Error("Cannot clear ReSTIR DI lighting on a disposed GGE Engine.");
+    let changed = false;
+    for (const pipeline of this.restirDIPipelines) changed = this.indirectLightingBindings.delete(pipeline) || changed;
+    if (changed && this.renderer) this.#rebuildHDRPipeline();
+  }
+
+  clearRestirPathLighting() {
+    if (this.disposed) throw new Error("Cannot clear ReSTIR path lighting on a disposed GGE Engine.");
+    let changed = false;
+    for (const pipeline of this.restirPathPipelines) changed = this.indirectLightingBindings.delete(pipeline) || changed;
+    if (changed && this.renderer) this.#rebuildHDRPipeline();
+  }
+
+  async uploadPathTracingTextureArray(options = {}) {
+    if (!this.device) throw new Error("Initialize GGE before uploading path tracing texture arrays.");
+    if (this.disposed) throw new Error("Cannot upload path tracing textures on a disposed GGE Engine.");
+    const { uploadPathTracingTextureArray } = await import("../graphics/WebGPU/PathTracingMaterialLayout.js");
+    const uploaded = uploadPathTracingTextureArray(this.device, options);
+    this.pathTracingTextureUploads.add(uploaded);
+    return uploaded;
+  }
+
+  async createPathTracingPipeline(options = {}) {
+    if (!this.device) throw new Error("Initialize GGE before creating a path tracing pipeline.");
+    if (this.disposed) throw new Error("Cannot create a path tracing pipeline on a disposed GGE Engine.");
+    const { PathTracingPipeline } = await import("../graphics/WebGPU/PathTracingPipeline.js");
+    if (this.disposed) throw new Error("Cannot create a path tracing pipeline on a disposed GGE Engine.");
+    const pipeline = new PathTracingPipeline(this.device, options);
+    this.pathTracingPipelines.add(pipeline);
+    return pipeline;
+  }
+
+  async updatePathTracing(pipeline, options = {}) {
+    if (!this.device || !this.renderer) throw new Error("Initialize GGE before updating path tracing.");
+    if (this.disposed) throw new Error("Cannot update path tracing on a disposed GGE Engine.");
+    if (!this.pathTracingPipelines.has(pipeline)) {
+      throw new TypeError("updatePathTracing requires a PathTracingPipeline owned by this Engine.");
+    }
+    const width = options.width ?? Math.max(1, this.renderer.domElement.width);
+    const height = options.height ?? Math.max(1, this.renderer.domElement.height);
+    const result = await pipeline.render({
+      ...options,
+      camera: options.camera ?? this.camera,
+      width,
+      height
+    });
+    if (!this.pathTracingBinding || this.pathTracingBinding.texture !== result.radianceTexture ||
+        this.pathTracingBinding.width !== result.width || this.pathTracingBinding.height !== result.height) {
+      this.pathTracingBinding = Object.freeze({
+        texture: result.radianceTexture,
+        width: result.width,
+        height: result.height
+      });
+      this.#rebuildHDRPipeline();
+    }
+    return result;
+  }
+
+  clearPathTracing() {
+    if (this.disposed) throw new Error("Cannot clear path tracing on a disposed GGE Engine.");
+    if (!this.pathTracingBinding) return;
+    this.pathTracingBinding = null;
+    if (this.renderer) this.#rebuildHDRPipeline();
+  }
+
+  async uploadSceneBVH(scene, options = {}) {
+    if (!this.device) throw new Error("Initialize GGE before uploading a scene BVH.");
+    if (this.disposed) throw new Error("Cannot upload a scene BVH on a disposed GGE Engine.");
+    const { uploadSceneBVH } = await import("../graphics/WebGPU/SceneBVH.js");
+    const uploaded = uploadSceneBVH(this.device, scene, options);
+    this.sceneBVHUploads.add(uploaded);
+    return uploaded;
+  }
+
+  async uploadPathTracingMaterials(materials, options = {}) {
+    if (!this.device) throw new Error("Initialize GGE before uploading path tracing materials.");
+    if (this.disposed) throw new Error("Cannot upload path tracing materials on a disposed GGE Engine.");
+    const { uploadPathTracingMaterials } = await import("../graphics/WebGPU/PathTracingMaterialLayout.js");
+    const uploaded = uploadPathTracingMaterials(this.device, materials, options);
+    this.pathTracingMaterialUploads.add(uploaded);
+    return uploaded;
+  }
+
+  async createFroxelPipeline(grid) {
+    if (!this.device) throw new Error("Initialize GGE before creating a Froxel pipeline.");
+    if (this.disposed) throw new Error("Cannot create a Froxel pipeline on a disposed GGE Engine.");
+    const { FroxelPipeline } = await import("../graphics/Volumetrics/FroxelPipeline.js");
+    if (this.disposed) throw new Error("Cannot create a Froxel pipeline on a disposed GGE Engine.");
+    const pipeline = new FroxelPipeline(this.device, grid);
+    this.froxelPipelines.add(pipeline);
+    return pipeline;
+  }
+
+  async updateFroxels(pipeline, options = {}) {
+    if (!this.device || !this.renderer) throw new Error("Initialize GGE before updating volumetric lighting.");
+    if (this.disposed) throw new Error("Cannot update froxels on a disposed GGE Engine.");
+    if (!this.froxelPipelines.has(pipeline)) {
+      throw new TypeError("updateFroxels requires a FroxelPipeline owned by this Engine.");
+    }
+    await pipeline.initialize();
+    const volumeTexture = await pipeline.update(options);
+    if (!this.froxelBinding || this.froxelBinding.texture !== volumeTexture ||
+        this.froxelBinding.grid !== pipeline.grid) {
+      this.froxelBinding = Object.freeze({ texture: volumeTexture, grid: pipeline.grid });
+      this.#rebuildHDRPipeline();
+    }
+    return volumeTexture;
+  }
+
+  clearFroxels() {
+    if (this.disposed) throw new Error("Cannot clear froxels on a disposed GGE Engine.");
+    if (!this.froxelBinding) return;
+    this.froxelBinding = null;
+    if (this.renderer) this.#rebuildHDRPipeline();
+  }
+
+  async createFroxelVolumePass(grid) {
+    if (!this.device) throw new Error("Initialize GGE before creating a froxel volume pass.");
+    if (this.disposed) throw new Error("Cannot create a froxel volume pass on a disposed GGE Engine.");
+    const { FroxelVolumePass } = await import("../graphics/Volumetrics/FroxelVolumePass.js");
+    if (this.disposed) throw new Error("Cannot create a froxel volume pass on a disposed GGE Engine.");
+    const pass = new FroxelVolumePass(this.device, grid);
+    this.froxelVolumePasses.add(pass);
+    return pass;
+  }
+
+  async createSoftwareBVHRayQueryPass() {
+    if (!this.device) throw new Error("Initialize GGE before creating a software BVH ray-query pass.");
+    if (this.disposed) throw new Error("Cannot create a BVH ray-query pass on a disposed GGE Engine.");
+    const { SoftwareBVHRayQueryPass } = await import("../graphics/WebGPU/SoftwareBVHRayQueryPass.js");
+    if (this.disposed) throw new Error("Cannot create a BVH ray-query pass on a disposed GGE Engine.");
+    const pass = new SoftwareBVHRayQueryPass(this.device);
+    this.softwareBVHRayQueryPasses.add(pass);
+    return pass;
+  }
+
+  async createSceneBVHRayQueryPass() {
+    if (!this.device) throw new Error("Initialize GGE before creating a scene BVH ray-query pass.");
+    if (this.disposed) throw new Error("Cannot create a scene BVH ray-query pass on a disposed GGE Engine.");
+    const { SceneBVHRayQueryPass } = await import("../graphics/WebGPU/SceneBVHRayQueryPass.js");
+    if (this.disposed) throw new Error("Cannot create a scene BVH ray-query pass on a disposed GGE Engine.");
+    const pass = new SceneBVHRayQueryPass(this.device);
+    this.sceneBVHRayQueryPasses.add(pass);
+    return pass;
+  }
+
+  async createSDFRayMarchPass() {
+    if (!this.device) throw new Error("Initialize GGE before creating an SDF ray-march pass.");
+    if (this.disposed) throw new Error("Cannot create an SDF ray-march pass on a disposed GGE Engine.");
+    const { SDFRayMarchPass } = await import("../graphics/WebGPU/SDFRayMarchPass.js");
+    if (this.disposed) throw new Error("Cannot create an SDF ray-march pass on a disposed GGE Engine.");
+    const pass = new SDFRayMarchPass(this.device);
+    this.sdfRayMarchPasses.add(pass);
+    return pass;
+  }
+
+  async createPhysicalDepthOfFieldPass(options = {}) {
+    if (!this.device) throw new Error("Initialize GGE before creating a physical depth-of-field pass.");
+    if (this.disposed) throw new Error("Cannot create a depth-of-field pass on a disposed GGE Engine.");
+    const { PhysicalDepthOfFieldPass } = await import("../graphics/Optics/PhysicalDepthOfFieldPass.js");
+    if (this.disposed) throw new Error("Cannot create a depth-of-field pass on a disposed GGE Engine.");
+    const pass = new PhysicalDepthOfFieldPass(this.device, options);
+    this.physicalDepthOfFieldPasses.add(pass);
+    return pass;
+  }
+
+  async createAiryDiffractionPass(options = {}) {
+    if (!this.device) throw new Error("Initialize GGE before creating an Airy diffraction pass.");
+    if (this.disposed) throw new Error("Cannot create an Airy diffraction pass on a disposed GGE Engine.");
+    const { AiryDiffractionPass } = await import("../graphics/Optics/AiryDiffractionPass.js");
+    if (this.disposed) throw new Error("Cannot create an Airy diffraction pass on a disposed GGE Engine.");
+    const pass = new AiryDiffractionPass(this.device, options);
+    this.airyDiffractionPasses.add(pass);
+    return pass;
+  }
+
+  async createFroxelLightingInjectionPass(grid) {
+    if (!this.device) throw new Error("Initialize GGE before creating a froxel lighting-injection pass.");
+    if (this.disposed) throw new Error("Cannot create a froxel lighting-injection pass on a disposed GGE Engine.");
+    const { FroxelLightingInjectionPass } = await import("../graphics/Volumetrics/FroxelLightingInjectionPass.js");
+    if (this.disposed) throw new Error("Cannot create a froxel lighting-injection pass on a disposed GGE Engine.");
+    const pass = new FroxelLightingInjectionPass(this.device, grid);
+    this.froxelLightingInjectionPasses.add(pass);
+    return pass;
+  }
+
   setHDRExposure(exposure) {
     const validated = createHDRPipelineConfig({ ...this.hdrOptions, exposure });
     this.hdrOptions = validated;
@@ -228,9 +560,13 @@ export class Engine {
     const width = Math.max(1, Math.floor(rect.width));
     const height = Math.max(1, Math.floor(rect.height));
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const changed = this.viewportWidth !== width || this.viewportHeight !== height;
+    this.viewportWidth = width;
+    this.viewportHeight = height;
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
+    if (changed && this.hdrPipeline) this.#rebuildHDRPipeline();
   }
 
   start() {
@@ -295,6 +631,43 @@ export class Engine {
     this.hdrPipeline = null;
     for (const updatePass of this.ddgiUpdatePasses) updatePass.dispose();
     this.ddgiUpdatePasses.clear();
+    for (const reservoirPass of this.restirReservoirPasses) reservoirPass.dispose();
+    this.restirReservoirPasses.clear();
+    for (const candidatePass of this.restirDirectCandidatePasses) candidatePass.dispose();
+    this.restirDirectCandidatePasses.clear();
+    for (const reusePass of this.restirTemporalSpatialPasses) reusePass.dispose();
+    this.restirTemporalSpatialPasses.clear();
+    for (const pipeline of this.restirDIPipelines) pipeline.dispose();
+    this.restirDIPipelines.clear();
+    for (const volumePass of this.froxelVolumePasses) volumePass.dispose();
+    this.froxelVolumePasses.clear();
+    for (const pipeline of this.froxelPipelines) pipeline.dispose();
+    this.froxelPipelines.clear();
+    this.froxelBinding = null;
+    for (const pipeline of this.pathTracingPipelines) pipeline.dispose();
+    this.pathTracingPipelines.clear();
+    this.pathTracingBinding = null;
+    for (const pathPipeline of this.restirPathPipelines) pathPipeline.dispose();
+    this.restirPathPipelines.clear();
+    this.indirectLightingBindings.clear();
+    for (const uploaded of this.sceneBVHUploads) uploaded.dispose();
+    this.sceneBVHUploads.clear();
+    for (const uploaded of this.pathTracingMaterialUploads) uploaded.dispose();
+    this.pathTracingMaterialUploads.clear();
+    for (const uploaded of this.pathTracingTextureUploads) uploaded.dispose();
+    this.pathTracingTextureUploads.clear();
+    for (const rayQueryPass of this.softwareBVHRayQueryPasses) rayQueryPass.dispose();
+    this.softwareBVHRayQueryPasses.clear();
+    for (const rayQueryPass of this.sceneBVHRayQueryPasses) rayQueryPass.dispose();
+    this.sceneBVHRayQueryPasses.clear();
+    for (const sdfPass of this.sdfRayMarchPasses) sdfPass.dispose();
+    this.sdfRayMarchPasses.clear();
+    for (const opticsPass of this.physicalDepthOfFieldPasses) opticsPass.dispose();
+    this.physicalDepthOfFieldPasses.clear();
+    for (const diffractionPass of this.airyDiffractionPasses) diffractionPass.dispose();
+    this.airyDiffractionPasses.clear();
+    for (const injectionPass of this.froxelLightingInjectionPasses) injectionPass.dispose();
+    this.froxelLightingInjectionPasses.clear();
     this.ddgiMaterialBridge?.dispose();
     this.renderGraph?.dispose();
     this.world.dispose();

@@ -100,3 +100,125 @@ test("engine runs DDGI observations through GPU update and publishes the final m
   assert.equal(engine.ddgiMaterialBridge.intensity, 0.8);
   engine.ddgiMaterialBridge.dispose();
 });
+
+
+test("engine exposes the ReSTIR pass factory only after WebGPU initialization", async () => {
+  const engine = new Engine({ viewport: {} });
+  await assert.rejects(engine.createRestirReservoirPass(), /Initialize GGE/);
+  assert.equal(engine.restirReservoirPasses.size, 0);
+  await engine.dispose();
+});
+
+
+test("engine exposes the froxel volume pass factory only after WebGPU initialization", async () => {
+  const engine = new Engine({ viewport: {} });
+  await assert.rejects(engine.createFroxelVolumePass({}), /Initialize GGE/);
+  assert.equal(engine.froxelVolumePasses.size, 0);
+  await engine.dispose();
+});
+
+
+test("engine exposes the software BVH ray-query factory only after WebGPU initialization", async () => {
+  const engine = new Engine({ viewport: {} });
+  await assert.rejects(engine.createSoftwareBVHRayQueryPass(), /Initialize GGE/);
+  assert.equal(engine.softwareBVHRayQueryPasses.size, 0);
+  await engine.dispose();
+});
+
+
+test("engine exposes the SDF ray-march factory only after WebGPU initialization", async () => {
+  const engine = new Engine({ viewport: {} });
+  await assert.rejects(engine.createSDFRayMarchPass(), /Initialize GGE/);
+  assert.equal(engine.sdfRayMarchPasses.size, 0);
+  await engine.dispose();
+});
+
+
+test("engine exposes the physical depth-of-field factory only after WebGPU initialization", async () => {
+  const engine = new Engine({ viewport: {} });
+  await assert.rejects(engine.createPhysicalDepthOfFieldPass({
+    width: 640,
+    height: 360
+  }), /Initialize GGE/);
+  assert.equal(engine.physicalDepthOfFieldPasses.size, 0);
+  await engine.dispose();
+});
+
+
+test("engine exposes the Airy diffraction pass factory only after WebGPU initialization", async () => {
+  const engine = new Engine({ viewport: {} });
+  await assert.rejects(engine.createAiryDiffractionPass({
+    width: 640,
+    height: 360,
+    kernel: {}
+  }), /Initialize GGE/);
+  assert.equal(engine.airyDiffractionPasses.size, 0);
+  await engine.dispose();
+});
+
+
+test("engine exposes the froxel light-injection factory only after WebGPU initialization", async () => {
+  const engine = new Engine({ viewport: {} });
+  await assert.rejects(engine.createFroxelLightingInjectionPass({}), /Initialize GGE/);
+  assert.equal(engine.froxelLightingInjectionPasses.size, 0);
+  await engine.dispose();
+});
+
+test("engine exposes the scene TLAS ray-query factory only after WebGPU initialization", async () => {
+  const engine = new Engine({ viewport: {} });
+  await assert.rejects(engine.createSceneBVHRayQueryPass(), /Initialize GGE/);
+  assert.equal(engine.sceneBVHRayQueryPasses.size, 0);
+  await engine.dispose();
+});
+
+test("engine exposes an end-to-end ReSTIR DI pipeline factory before GPU initialization", async () => {
+  const engine = new Engine({ viewport: {} });
+  await assert.rejects(engine.createRestirDIPipeline(), /Initialize GGE/);
+  assert.equal(engine.restirDIPipelines.size, 0);
+  await engine.dispose();
+});
+
+test("engine merges nested physical optical options without losing existing camera controls", () => {
+  const engine = new Engine({
+    viewport: {},
+    hdrOptions: {
+      optics: {
+        camera: { focalLengthMm: 85, fNumber: 1.8 },
+        dof: { enabled: true, bokehScale: 1.2 }
+      }
+    }
+  });
+  const updated = engine.setHDRPipelineOptions({
+    optics: {
+      camera: { focusDistanceMeters: 3 },
+      airy: { enabled: true, wavelengthsNm: [620, 530, 460] }
+    }
+  });
+  assert.equal(updated.optics.camera.focalLengthMm, 85);
+  assert.equal(updated.optics.camera.fNumber, 1.8);
+  assert.equal(updated.optics.camera.focusDistanceMeters, 3);
+  assert.equal(updated.optics.dof.enabled, true);
+  assert.equal(updated.optics.dof.bokehScale, 1.2);
+  assert.equal(updated.optics.airy.enabled, true);
+  assert.deepEqual(updated.optics.airy.wavelengthsNm, [620, 530, 460]);
+  engine.ddgiMaterialBridge.dispose();
+});
+
+test("engine exposes path tracing factories and rejects use before WebGPU initialization", async () => {
+  const engine = new Engine({ viewport: {} });
+  await assert.rejects(engine.createPathTracingPipeline(), /Initialize GGE/);
+  await assert.rejects(engine.uploadSceneBVH({}), /Initialize GGE/);
+  await assert.rejects(engine.uploadPathTracingMaterials([]), /Initialize GGE/);
+  assert.equal(engine.pathTracingPipelines.size, 0);
+  await engine.dispose();
+});
+
+test("engine exposes ReSTIR GI and PT factories and indirect lighting controls", async () => {
+  const engine = new Engine({ viewport: {} });
+  await assert.rejects(engine.createRestirGIPipeline(), /Initialize GGE/);
+  await assert.rejects(engine.createRestirPTPipeline(), /Initialize GGE/);
+  await assert.rejects(engine.updateRestirPath({}, {}), /Initialize GGE/);
+  assert.equal(engine.restirPathPipelines.size, 0);
+  assert.equal(engine.indirectLightingBindings.size, 0);
+  await engine.dispose();
+});
