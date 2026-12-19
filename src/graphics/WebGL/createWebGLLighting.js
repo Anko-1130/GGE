@@ -136,17 +136,33 @@ export function createWebGLLighting(scene, {
       storeCameraMatrices();
       return true;
     },
-    setSunDirection(nextDirection, nextIntensity = intensity, moonIntensity = moon.intensity) {
+    setSunDirection(
+      nextDirection,
+      nextIntensity = intensity,
+      moonIntensity = moon.intensity,
+      nextMoonDirection = null,
+      nextColor = null
+    ) {
       if (disposed) throw new Error("WebGL lighting has been disposed.");
       const next = normalizeDirection(nextDirection);
+      const moonDirection = nextMoonDirection === null
+        ? next.map(value => -value)
+        : normalizeDirection(nextMoonDirection);
       if (!Number.isFinite(nextIntensity) || nextIntensity < 0 || nextIntensity > 100 ||
           !Number.isFinite(moonIntensity) || moonIntensity < 0 || moonIntensity > 1) {
         throw new RangeError("WebGL sun/moon intensities are outside their valid ranges.");
       }
+      if (nextColor !== null && typeof nextColor !== "string" && !nextColor?.isColor &&
+          !(typeof nextColor === "number" && Number.isFinite(nextColor))) {
+        throw new TypeError("WebGL sun color must be a Color, finite hex value or CSS color string.");
+      }
       csm.lightDirection.set(...next);
       csm.lightIntensity = nextIntensity;
-      for (const light of csm.lights) light.intensity = nextIntensity;
-      moon.position.set(...next).multiplyScalar(-80);
+      for (const light of csm.lights) {
+        light.intensity = nextIntensity;
+        if (nextColor !== null) light.color.set(nextColor);
+      }
+      moon.position.set(...moonDirection).multiplyScalar(80);
       moon.intensity = moonIntensity;
       refreshCascadeFrame();
       return Object.freeze([...next]);
