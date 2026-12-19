@@ -179,7 +179,8 @@ export function createEditor(root) {
     const expander=e.target.closest("[data-expand]");
     if(expander){const id=expander.dataset.expand;if(expandedNodes.has(id))expandedNodes.delete(id);else expandedNodes.add(id);drawTree();return;}
     const row=e.target.closest("[data-uuid]");
-    if(row&&scene){select(scene.getObjectByProperty("uuid",row.dataset.uuid));return;}
+    const activeScene=scene||pendingProject;
+    if(row&&activeScene){select(activeScene.getObjectByProperty("uuid",row.dataset.uuid));return;}
     const action=e.target.closest("[data-action]");
     if(action){
       const name=action.dataset.action;$("#menu-popover").hidden=true;
