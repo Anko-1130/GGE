@@ -51,6 +51,7 @@ export class Engine {
     this.restirReservoirPasses = new Set();
     this.restirDirectCandidatePasses = new Set();
     this.restirTemporalSpatialPasses = new Set();
+    this.restirDIPipelines = new Set();
     this.froxelVolumePasses = new Set();
     this.softwareBVHRayQueryPasses = new Set();
     this.sceneBVHRayQueryPasses = new Set();
@@ -250,6 +251,16 @@ export class Engine {
     return pass;
   }
 
+  async createRestirDIPipeline(options = {}) {
+    if (!this.device) throw new Error("Initialize GGE before creating the ReSTIR DI pipeline.");
+    if (this.disposed) throw new Error("Cannot create a ReSTIR DI pipeline on a disposed GGE Engine.");
+    const { RestirDIPipeline } = await import("../graphics/WebGPU/RestirDIPipeline.js");
+    if (this.disposed) throw new Error("Cannot create a ReSTIR DI pipeline on a disposed GGE Engine.");
+    const pipeline = new RestirDIPipeline(this.device, options);
+    this.restirDIPipelines.add(pipeline);
+    return pipeline;
+  }
+
   async createFroxelVolumePass(grid) {
     if (!this.device) throw new Error("Initialize GGE before creating a froxel volume pass.");
     if (this.disposed) throw new Error("Cannot create a froxel volume pass on a disposed GGE Engine.");
@@ -423,6 +434,8 @@ export class Engine {
     this.restirDirectCandidatePasses.clear();
     for (const reusePass of this.restirTemporalSpatialPasses) reusePass.dispose();
     this.restirTemporalSpatialPasses.clear();
+    for (const pipeline of this.restirDIPipelines) pipeline.dispose();
+    this.restirDIPipelines.clear();
     for (const volumePass of this.froxelVolumePasses) volumePass.dispose();
     this.froxelVolumePasses.clear();
     for (const rayQueryPass of this.softwareBVHRayQueryPasses) rayQueryPass.dispose();
