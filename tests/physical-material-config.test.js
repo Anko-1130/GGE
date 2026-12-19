@@ -228,4 +228,5 @@ test("physical material validates random-walk absorption, scattering and phase a
   assert.throws(() => createPhysicalMaterialConfig({ sss: { sigmaA: [-1, 0, 0] } }), /coefficients/);
   assert.throws(() => createPhysicalMaterialConfig({ sss: { sigmaS: [1, Infinity, 1] } }), /coefficients/);
   assert.throws(() => createPhysicalMaterialConfig({ sss: { anisotropy: 1 } }), /phase anisotropy/);
+  assert.throws(() => createPhysicalMaterialConfig({ sss: { sigmaS: [0, 0, 0] } }), /positive scattering coefficient/);
 });
