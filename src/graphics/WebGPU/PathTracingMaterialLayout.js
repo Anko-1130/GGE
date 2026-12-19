@@ -1,4 +1,5 @@
-export const PATH_MATERIAL_STRIDE_BYTES = 80;
+export const PATH_MATERIAL_STRIDE_BYTES = 96;
+export const PATH_MATERIAL_TEXTURE_LAYER_SENTINEL = 0xffffffff;
 
 function finiteVector(value, count, label, { minimum = -1e20, maximum = 1e20 } = {}) {
   if ((!Array.isArray(value) && !ArrayBuffer.isView(value)) || value.length !== count ||
@@ -9,11 +10,20 @@ function finiteVector(value, count, label, { minimum = -1e20, maximum = 1e20 } =
   return Array.from(value);
 }
 
+function textureLayer(value, label) {
+  if (value === undefined || value === null) return PATH_MATERIAL_TEXTURE_LAYER_SENTINEL;
+  if (!Number.isSafeInteger(value) || value < 0 || value >= PATH_MATERIAL_TEXTURE_LAYER_SENTINEL) {
+    throw new RangeError(label + " must be an unsigned texture-array layer index.");
+  }
+  return value;
+}
+
 export function packPathTracingMaterials(materials) {
   if (!Array.isArray(materials) || materials.length < 1) {
     throw new TypeError("Path tracing requires at least one material record.");
   }
-  const records = new Float32Array(materials.length * 20);
+  const records = new Float32Array(materials.length * 24);
+  const textureLayers = new Uint32Array(records.buffer);
   materials.forEach((material, index) => {
     if (!material || typeof material !== "object") {
       throw new TypeError("Path tracing material " + index + " must be an object.");
@@ -39,16 +49,21 @@ export function packPathTracingMaterials(materials) {
         throw new RangeError("Path tracing material " + label + " is outside its physical range.");
       }
     }
-    const offset = index * 20;
+    const offset = index * 24;
     records.set([...albedo, roughness], offset);
     records.set([...emission, metalness], offset + 4);
     records.set([...sigmaA, ior], offset + 8);
     records.set([...sigmaS, anisotropy], offset + 12);
     records.set([subsurface ? 1 : 0, thickness, 0, 0], offset + 16);
+    textureLayers.set([
+      textureLayer(material.baseColorTextureLayer, "baseColorTextureLayer"),
+      textureLayer(material.emissionTextureLayer, "emissionTextureLayer"),
+      textureLayer(material.metalRoughnessTextureLayer, "metalRoughnessTextureLayer"),
+      textureLayer(material.normalTextureLayer, "normalTextureLayer")
+    ], offset + 20);
   });
   return records;
 }
-
 
 export function uploadPathTracingMaterials(device, materials, { label = "GGE Path Tracing Materials" } = {}) {
   if (!device || typeof device.createBuffer !== "function" || !device.queue?.writeBuffer) {
