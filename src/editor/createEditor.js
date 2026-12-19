@@ -4,7 +4,30 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { TextureLoader } from "three";
 
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const LAYOUT_KEY = "gge.editor.layout.v1";
+const LAYOUT_KEY = "gge.editor.layout.v2";
+const ICON_PATHS = {
+  select: '<path d="M5 3 20 17l-6 .8-2.5 4.2-3-8.1L5 3Z"/>',
+  move: '<path d="M12 2v20M2 12h20M12 2l-3 3m3-3 3 3M22 12l-3-3m3 3-3 3M12 22l-3-3m3 3 3-3M2 12l3-3m-3 3 3 3"/>',
+  rotate: '<path d="M20 7v5h-5"/><path d="M20 12a8 8 0 1 1-2.35-5.65L20 9"/>',
+  scale: '<path d="M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5"/><path d="M8 8l-5-5m13 5 5-5M8 16l-5 5m13-5 5 5"/>',
+  duplicate: '<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>',
+  trash: '<path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3"/>',
+  focus: '<path d="M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5"/><circle cx="12" cy="12" r="3"/>',
+  cube: '<path d="m12 2 9 5v10l-9 5-9-5V7l9-5Z"/><path d="m3.5 7.5 8.5 5 8.5-5M12 12.5V22"/>',
+  folder: '<path d="M3 6a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6Z"/>',
+  image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9" r="1.5"/><path d="m21 15-5-5L5 20"/>',
+  light: '<path d="M9 18h6m-5 4h4"/><path d="M8.2 14.5A7 7 0 1 1 15.8 14.5c-.9.7-1.3 1.7-1.3 2.5h-5c0-.8-.4-1.8-1.3-2.5Z"/>',
+  camera: '<rect x="3" y="6" width="18" height="14" rx="2"/><path d="m8 6 1.5-2h5L16 6"/><circle cx="12" cy="13" r="4"/>',
+  object: '<circle cx="12" cy="12" r="7"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/>',
+  chevronRight: '<path d="m9 18 6-6-6-6"/>',
+  chevronDown: '<path d="m6 9 6 6 6-6"/>',
+  minus: '<path d="M5 12h14"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>',
+  save: '<path d="M5 3h12l4 4v14H3V3h2Z"/><path d="M7 3v6h10V3M7 21v-8h10v8"/>',
+  open: '<path d="M3 7h7l2 2h9v10H3V7Z"/><path d="M3 7V5a2 2 0 0 1 2-2h5l2 2"/>',
+};
+function icon(name, className = "icon") { return '<svg class="' + className + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICON_PATHS[name] || ICON_PATHS.object) + '</svg>'; }
 export function createEditor(root) {
   root.innerHTML = `
   <main class="app-shell">
@@ -56,9 +79,18 @@ export function createEditor(root) {
   const label = o => o.name || o.type || "Object";
   const isPickable = o => o !== scene && !o.isCamera && !o.isLight && o.type !== "TransformControlsPlane" && !(gizmo && (o === gizmo.getHelper() || gizmo.getHelper().getObjectById(o.id)));
   function drawTree() {
-    if(!scene) return;
-    const walk=(parent,depth=0)=>parent.children.filter(isPickable).map(o=>`<button class="tree-row ${o===selected?"selected":""}" style="--depth:${depth}" data-uuid="${o.uuid}"><span class="tree-icon">${o.isMesh?"◇":o.isGroup?"▱":"○"}</span><span>${esc(label(o))}</span><small>${o.isMesh?"MESH":o.type.toUpperCase()}</small></button>${walk(o,depth+1)}`).join("");
-    hierarchy.innerHTML=walk(scene)||'<p class="empty-state">Scene is empty.</p>';
+    if(!scene){hierarchy.innerHTML = '<div class="empty-state">No scene loaded.</div>';return;}
+    const query=$("#hierarchy-search").value.trim().toLowerCase();
+    const contains=(o)=>!query||label(o).toLowerCase().includes(query)||o.children.some(contains);
+    const render=(parent,depth=0)=>parent.children.filter(isPickable).filter(contains).map(o=>{
+      const children=o.children.filter(isPickable);
+      const expanded=!!query||expandedNodes.has(o.uuid);
+      const arrow=children.length?'<button class="tree-expander" data-expand="'+o.uuid+'" aria-expanded="'+expanded+'" aria-label="'+(expanded?"Collapse":"Expand")+' '+esc(label(o))+'">'+icon(expanded?"chevronDown":"chevronRight")+"</button>":'<span class="tree-expander-spacer"></span>';
+      const row='<div class="tree-entry" style="--depth:'+depth+'">'+arrow+'<button class="tree-row '+(o===selected?"selected":"")'" data-uuid="'+o.uuid+'">'+icon(o.isMesh?"cube":o.isGroup?"folder":o.isLight?"light":o.isCamera?"camera":"object","tree-icon")+'<span class="tree-name">'+esc(label(o))+'</span><small>'+esc(o.type)+'</small></button></div>';
+      return '<div class="tree-node">'+row+(children.length&&expanded?'<div class="tree-children">'+render(o,depth+1)+'</div>':"")+'</div>';
+    }).join("");
+    const rows=render(scene);
+    hierarchy.innerHTML='<div class="tree-root">'+icon("folder")+'<strong>Scene</strong></div>'+(rows||'<div class="empty-state">No matching objects.</div>');
   }
   const num=(name,key,v)=>`<label class="property-field"><span>${name}</span><input type="number" step=".01" data-prop="${key}" value="${Number(v).toFixed(3)}"></label>`;
   function drawInspector(){
@@ -74,9 +106,30 @@ export function createEditor(root) {
   function removeSelected(){if(!selected?.parent)return;const o=selected;select(null);o.parent.remove(o);notify("Object removed");}
   function saveProject(){if(!scene)return;const helper=gizmo?.getHelper();if(helper)scene.remove(helper);const serialized=scene.toJSON();if(helper)scene.add(helper);const data=JSON.stringify({format:"GGE_PROJECT",version:1,name:$("#project-name").textContent,scene:serialized});const url=URL.createObjectURL(new Blob([data],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="untitled.gge";a.click();URL.revokeObjectURL(url);notify("Project exported");}
   async function loadProject(file){try{const data=JSON.parse(await file.text());if(data.format!=="GGE_PROJECT"||!data.scene)throw Error("Invalid GGE project file");const parsed=new ObjectLoader().parse(data.scene);scene.children.filter(o=>!o.isLight&&!o.isCamera&&o!==gizmo?.getHelper()).slice().forEach(o=>scene.remove(o));parsed.children.filter(o=>!o.isLight&&!o.isCamera).forEach(o=>scene.add(o));$("#project-name").textContent=esc(data.name||file.name);select(null);notify("Project loaded");}catch(e){notify("Open failed: "+e.message);}}
-  async function importFiles(files){for(const file of files){const ext=file.name.split(".").pop().toLowerCase(),url=URL.createObjectURL(file),model=["glb","gltf"].includes(ext);const item={name:file.name,type:model?"MODEL":"TEXTURE",url,status:"READY",object:null,texture:null};assets.push(item);if(model){try{const gltf=await new GLTFLoader().loadAsync(url);const object=gltf.scene||gltf.scenes[0];object.name=file.name.replace(/\.[^.]+$/,"");scene.add(object);item.object=object;}catch(e){item.status="FAILED";item.error=e.message;}}else{try{item.texture=await new TextureLoader().loadAsync(url);}catch{item.status="FAILED";}}}drawAssets();drawTree();}
-  function drawAssets(){$("#asset-count").textContent=assets.length+" ASSETS";assetsEl.innerHTML=assets.map((a,i)=>`<button class="asset-card" data-asset="${i}"><span class="asset-thumb">${a.type==="MODEL"?"◇":"▧"}</span><span class="asset-name">${esc(a.name)}</span><small>${a.type} · ${a.status}</small></button>`).join("")||"Drop model or texture files here, or choose Import.";}
-  function attachEngine(e,s){engine=e;scene=s;logConsole("WebGPU scene attached; editor tools are ready.");gizmo=new TransformControls(engine.camera,engine.renderer.domElement);gizmo.addEventListener("dragging-changed",ev=>{if(engine.controls)engine.controls.enabled=!ev.value;});gizmo.addEventListener("objectChange",drawInspector);scene.add(gizmo.getHelper());drawTree();}
+  async function importFiles(files){
+    for(const file of files){
+      const ext=file.name.split(".").pop().toLowerCase(),url=URL.createObjectURL(file),model=["glb","gltf"].includes(ext);
+      const item={name:file.name,type:model?"MODEL":"TEXTURE",url,status:"READY",object:null,texture:null};assets.push(item);
+      if(model){try{const gltf=await new GLTFLoader().loadAsync(url);const object=gltf.scene||gltf.scenes[0];object.name=file.name.replace(/\\.[^.]+$/,"");if(scene)scene.add(object);item.object=object;}catch(error){item.status="FAILED";item.error=error.message;logConsole("Could not import "+file.name+": "+error.message,"error");}}
+      else{try{item.texture=await new TextureLoader().loadAsync(url);}catch(error){item.status="FAILED";item.error=error.message;logConsole("Could not load "+file.name+": "+error.message,"error");}}
+    }
+    drawAssets();drawTree();
+  }
+  function drawAssets(){
+    const query=$("#asset-search").value.trim().toLowerCase();
+    const filtered=assets.map((asset,index)=>({asset,index})).filter(({asset})=>!query||asset.name.toLowerCase().includes(query)||asset.type.toLowerCase().includes(query));
+    $("#asset-count").textContent=assets.length+" assets";
+    assetsEl.innerHTML=filtered.map(({asset,index})=>'<button class="asset-card" data-asset="'+index+'"><span class="asset-thumb">'+icon(asset.type==="MODEL"?"cube":"image","asset-icon")+'</span><span class="asset-name" title="'+esc(asset.name)+'">'+esc(asset.name)+'</span><small>'+(asset.type==="MODEL"?"Model":"Texture")+" · "+(asset.status==="FAILED"?"Failed":"Ready")+"</small></button>").join("")||(query?'<div class="asset-empty">No matching assets.</div>':'<div class="asset-empty">No assets yet. Use Import to add models or textures.</div>');
+  }
+  function attachEngine(e,s){
+    engine=e;scene=s;gizmo=new TransformControls(engine.camera,engine.renderer.domElement);
+    gizmo.addEventListener("dragging-changed",ev=>{if(engine.controls)engine.controls.enabled=!ev.value;});
+    gizmo.addEventListener("objectChange",refreshInspectorValues);scene.add(gizmo.getHelper());
+    if(pendingProject){scene.children.filter(o=>!o.isLight&&!o.isCamera&&o!==gizmo.getHelper()).slice().forEach(o=>scene.remove(o));pendingProject.children.filter(o=>!o.isLight&&!o.isCamera).forEach(o=>scene.add(o));pendingProject=null;}
+    for(const asset of assets)if(asset.object&&!asset.object.parent)scene.add(asset.object);
+    scene.traverse(o=>{if(o.children.length)expandedNodes.add(o.uuid);});
+    drawTree();logConsole("Scene ready.");
+  }
   function apply(input){if(!selected)return;const key=input.dataset.prop;if(key==="name")selected.name=input.value;else if(key==="visible"||["castShadow","receiveShadow","frustumCulled"].includes(key))selected[key]=input.checked;else if(key==="material.color"){const m=Array.isArray(selected.material)?selected.material[0]:selected.material;m?.color?.set(input.value);}else{const [group,axis]=key.split(".");const value=Number(input.value);if(!Number.isFinite(value))return;if(group==="material"){const m=Array.isArray(selected.material)?selected.material[0]:selected.material;if(m&&axis in m)m[axis]=value;}else if(selected[group]&&axis)selected[group][axis]=value;}drawTree();if(key==="name")$("#selection-label").textContent=label(selected).toUpperCase();}
   function togglePanel(name){const p=root.querySelector(`[data-panel="${name}"]`);if(!p)return;p.classList.toggle("collapsed");saveLayout();}
   function saveLayout(){try{const cs=getComputedStyle(root);localStorage.setItem(LAYOUT_KEY,JSON.stringify({left:cs.getPropertyValue("--left-width").trim(),right:cs.getPropertyValue("--right-width").trim(),bottom:cs.getPropertyValue("--bottom-height").trim(),collapsed:[...root.querySelectorAll(".editor-panel.collapsed")].map(p=>p.dataset.panel)}));}catch{}}
