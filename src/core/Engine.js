@@ -51,6 +51,7 @@ export class Engine {
     this.restirReservoirPasses = new Set();
     this.froxelVolumePasses = new Set();
     this.softwareBVHRayQueryPasses = new Set();
+    this.sdfRayMarchPasses = new Set();
     this.resizeObserver = null;
     this.frameHandle = 0;
     this.lastFrameTime = 0;
@@ -235,6 +236,16 @@ export class Engine {
     return pass;
   }
 
+  async createSDFRayMarchPass() {
+    if (!this.device) throw new Error("Initialize GGE before creating an SDF ray-march pass.");
+    if (this.disposed) throw new Error("Cannot create an SDF ray-march pass on a disposed GGE Engine.");
+    const { SDFRayMarchPass } = await import("../graphics/WebGPU/SDFRayMarchPass.js");
+    if (this.disposed) throw new Error("Cannot create an SDF ray-march pass on a disposed GGE Engine.");
+    const pass = new SDFRayMarchPass(this.device);
+    this.sdfRayMarchPasses.add(pass);
+    return pass;
+  }
+
   setHDRExposure(exposure) {
     const validated = createHDRPipelineConfig({ ...this.hdrOptions, exposure });
     this.hdrOptions = validated;
@@ -334,6 +345,8 @@ export class Engine {
     this.froxelVolumePasses.clear();
     for (const rayQueryPass of this.softwareBVHRayQueryPasses) rayQueryPass.dispose();
     this.softwareBVHRayQueryPasses.clear();
+    for (const sdfPass of this.sdfRayMarchPasses) sdfPass.dispose();
+    this.sdfRayMarchPasses.clear();
     this.ddgiMaterialBridge?.dispose();
     this.renderGraph?.dispose();
     this.world.dispose();

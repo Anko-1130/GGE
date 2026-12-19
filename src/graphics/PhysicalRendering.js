@@ -39,3 +39,12 @@ export {
   packBVHRays
 } from "./WebGPU/TriangleBVH.js";
 export { SoftwareBVHRayQueryPass } from "./WebGPU/SoftwareBVHRayQueryPass.js";
+
+export {
+  createSDFScene,
+  evaluateSDFScene,
+  estimateSDFNormal,
+  marchSDFRay,
+  packSDFPrimitives
+} from "./WebGPU/SDFRayMarch.js";
+export { SDFRayMarchPass } from "./WebGPU/SDFRayMarchPass.js";

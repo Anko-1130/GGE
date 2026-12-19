@@ -124,3 +124,11 @@ test("engine exposes the software BVH ray-query factory only after WebGPU initia
   assert.equal(engine.softwareBVHRayQueryPasses.size, 0);
   await engine.dispose();
 });
+
+
+test("engine exposes the SDF ray-march factory only after WebGPU initialization", async () => {
+  const engine = new Engine({ viewport: {} });
+  await assert.rejects(engine.createSDFRayMarchPass(), /Initialize GGE/);
+  assert.equal(engine.sdfRayMarchPasses.size, 0);
+  await engine.dispose();
+});

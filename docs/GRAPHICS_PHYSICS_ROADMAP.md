@@ -31,7 +31,7 @@ ReSTIR performs importance resampling; it is not itself ray generation, a path t
 ### 1.2 Hybrid ray and spatial representations
 
 - Use a WGSL Compute software BVH as the mandatory WebGPU baseline for exact triangle surface identity and material evaluation. The current W3C WebGPU core specification does not expose standard acceleration-structure or ray-query APIs; do not make the renderer depend on vendor-specific or native-only ray-tracing extensions. Add hardware ray queries only as a feature-detected optional backend after browser-standard support exists.
-- Use SDFs for signed-distance queries, secondary intersection acceleration, collision/visibility aids and carefully bounded implicit geometry. SDF traversal is an explicit secondary intersection path, not a replacement for the triangle BVH.
+- Use SDFs for signed-distance queries, secondary intersection acceleration, collision/visibility aids and carefully bounded implicit geometry. SDF traversal is an explicit secondary intersection path, not a replacement for the triangle BVH. Small authored analytic SDF sets can use sphere tracing; large fields require a conservative bounds hierarchy, mip/error control and empty-space skipping.
 - Use voxel/hashed-grid structures for spatial indexing, medium density, cached radiance and low-frequency transport.
 - Do not silently replace mesh visibility with low-resolution SDF/voxel visibility.
 - Define conservative bounds, fallback paths, LOD/error bounds and consistent world-space units.
@@ -112,5 +112,6 @@ This branch introduces:
 - A single optional entry point at `src/graphics/PhysicalRendering.js`.
 
 The software BVH now includes a CPU SAH builder/reference intersector, packed GPU node/triangle layouts, and a WGSL closest-hit traversal pass. `Engine.createSoftwareBVHRayQueryPass()` owns the pass lifetime. This is a per-mesh/local-space triangle query stage, not yet a TLAS scene traversal, material shading or full path tracer.
+- Analytic SDF scene support for spheres, rounded boxes, capsules and tori, CPU reference sphere tracing and normal estimation, plus a WGSL sphere-tracing pass. `Engine.createSDFRayMarchPass()` owns its lifetime. The current pass loops over the supplied primitive set per ray step and is intended for small authored implicit-geometry groups until a bounds hierarchy is added.
 
 These are validated foundations, not claims that ReSTIR DI/GI/PT lighting, light candidate generation, froxel light injection/compositing, SSS path transport, POM or optical post-processing are already active in the main view.
