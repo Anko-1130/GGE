@@ -256,6 +256,7 @@ export class WebGLDepthPyramidGenerator {
 
     const oldTexture = this.textureTarget;
     const oldScratch = this.scratchTarget;
+    textureTarget.texture.mipLevelCount = levels.length;
     this.textureTarget = textureTarget;
     this.scratchTarget = scratchTarget;
     this.width = width;
@@ -273,6 +274,11 @@ export class WebGLDepthPyramidGenerator {
     if (!Number.isSafeInteger(width) || width < 1 ||
         !Number.isSafeInteger(height) || height < 1) {
       throw new RangeError("WebGL Hi-Z dimensions must be positive safe integers.");
+    }
+    const depthImage = depthTexture.image ?? depthTexture.source?.data;
+    if (depthImage?.width && depthImage.width !== width ||
+        depthImage?.height && depthImage.height !== height) {
+      throw new RangeError("WebGL Hi-Z depth texture dimensions do not match the requested pyramid size.");
     }
     const gl = this.renderer.getContext();
     const maximum = Number(gl.getParameter(gl.MAX_TEXTURE_SIZE)) || 0;
