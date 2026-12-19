@@ -132,6 +132,14 @@ export class Engine {
     }
     const validated = createHDRPipelineConfig(merged);
     this.hdrOptions = validated;
+    if (options.optics && typeof options.optics === "object" && !Array.isArray(options.optics)) {
+      merged.optics = { ...this.hdrOptions.optics, ...options.optics };
+      for (const key of ["camera", "dof", "airy", "lensFlare", "chromaticAberration"]) {
+        if (options.optics[key] && typeof options.optics[key] === "object" && !Array.isArray(options.optics[key])) {
+          merged.optics[key] = { ...this.hdrOptions.optics[key], ...options.optics[key] };
+        }
+      }
+    }
     if (this.renderer) this.#rebuildHDRPipeline();
     return validated;
   }
@@ -305,9 +313,13 @@ export class Engine {
     const width = Math.max(1, Math.floor(rect.width));
     const height = Math.max(1, Math.floor(rect.height));
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const changed = this.viewportWidth !== width || this.viewportHeight !== height;
+    this.viewportWidth = width;
+    this.viewportHeight = height;
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
+    if (changed && this.hdrPipeline) this.#rebuildHDRPipeline();
   }
 
   start() {
