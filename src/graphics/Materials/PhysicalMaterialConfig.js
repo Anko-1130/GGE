@@ -101,6 +101,11 @@ export function createPhysicalMaterialConfig(options = {}) {
       throw new RangeError("Subsurface scattering is only valid for dielectric material profiles.");
     }
     const sss = options.sss;
+    const sigmaA = coefficientTriplet(sss.sigmaA ?? [0.001, 0.004, 0.01], "SSS absorption coefficients");
+    const sigmaS = coefficientTriplet(sss.sigmaS ?? [2, 1.5, 1], "SSS scattering coefficients");
+    if (sigmaS.every(value => value <= 0)) {
+      throw new RangeError("Random-walk BSSRDF requires at least one positive scattering coefficient.");
+    }
     config.sss = Object.freeze({
       color: colorTriplet(sss.color ?? [1, 0.35, 0.22], "SSS color"),
       distortion: bounded(sss.distortion ?? 0.1, "SSS distortion"),
@@ -108,8 +113,8 @@ export function createPhysicalMaterialConfig(options = {}) {
       attenuation: positive(sss.attenuation ?? 0.1, "SSS attenuation", { allowZero: true }),
       power: positive(sss.power ?? 2, "SSS power"),
       scale: positive(sss.scale ?? 10, "SSS scale", { allowZero: true }),
-      sigmaA: coefficientTriplet(sss.sigmaA ?? [0.001, 0.004, 0.01], "SSS absorption coefficients"),
-      sigmaS: coefficientTriplet(sss.sigmaS ?? [2, 1.5, 1], "SSS scattering coefficients"),
+      sigmaA,
+      sigmaS,
       anisotropy: bounded(sss.anisotropy ?? 0.8, "SSS phase anisotropy", -0.95, 0.95),
       thickness: positive(sss.thickness ?? 1, "SSS thickness")
     });
