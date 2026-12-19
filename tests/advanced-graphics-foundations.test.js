@@ -12,7 +12,8 @@ import {
   evaluateHenyeyGreenstein,
   beerLambertTransmittance,
   integrateHomogeneousMediumSegment,
-  compositeMediumSegment
+  compositeMediumSegment,
+  packFroxelSourceRecords
 } from "../src/graphics/Volumetrics/FroxelMath.js";
 import { createPhysicalCameraModel } from "../src/graphics/Optics/PhysicalCameraModel.js";
 import {
@@ -157,4 +158,20 @@ test("ReSTIR pixel ranges validate and pack 8-byte offset/count pairs", () => {
   assert.deepEqual([...ranges], [0, 2, 2, 0]);
   assert.throws(() => packRestirPixelRanges([{ offset: 1, count: 2 }], 2), /outside/);
   assert.throws(() => packRestirCandidates([{ sampleId: 0, targetPdf: 1, proposalPdf: 0 }]), /proposalPdf/);
+});
+
+
+test("froxel source records pack one scene-linear in-scattering and extinction vec4 per cell", () => {
+  const packed = packFroxelSourceRecords([
+    { sourceRadiance: [1, 2, 3], extinctionCoefficient: 0.2 },
+    { sourceRadiance: [0, 0.5, 1], extinctionCoefficient: 0 }
+  ], 2);
+  assert.deepEqual([...packed], [1, 2, 3, 0.2, 0, 0.5, 1, 0]);
+  assert.throws(() => packFroxelSourceRecords([
+    { sourceRadiance: [1, 2], extinctionCoefficient: 0.2 }
+  ]), /RGB triplet/);
+  assert.throws(() => packFroxelSourceRecords([
+    { sourceRadiance: [1, 2, 3], extinctionCoefficient: -0.1 }
+  ]), /extinction/);
+  assert.throws(() => packFroxelSourceRecords([], 1), /count/);
 });

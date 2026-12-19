@@ -16,8 +16,10 @@ export {
   evaluateHenyeyGreenstein,
   beerLambertTransmittance,
   integrateHomogeneousMediumSegment,
-  compositeMediumSegment
+  compositeMediumSegment,
+  packFroxelSourceRecords
 } from "./Volumetrics/FroxelMath.js";
+export { FroxelVolumePass } from "./Volumetrics/FroxelVolumePass.js";
 export {
   createPhysicalCameraModel
 } from "./Optics/PhysicalCameraModel.js";

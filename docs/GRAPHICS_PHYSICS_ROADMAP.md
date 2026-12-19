@@ -105,7 +105,8 @@ Anamorphic bokeh is a consequence of aperture/lens geometry and squeeze, not an 
 This branch introduces:
 - CPU reference reservoir sampling and source-reservoir reuse math.
 - A WebGPU reservoir-resampling pass and WGSL kernel. It accepts pre-evaluated candidates; it does not claim to generate DI/GI/PT rays or shade the scene. `Engine.createRestirReservoirPass()` owns its lifetime.
-- Froxel grid/depth mapping, Henyey-Greenstein phase evaluation, Beer-Lambert transmittance and homogeneous participating-media integration helpers.
+- A WebGPU froxel integration pass that accumulates supplied per-cell in-scattering source terms and extinction front-to-back into a 3D radiance/transmittance volume. Direct sun/local-light injection and final camera-ray compositing remain separate stages.
+- Froxel grid/depth mapping, Henyey-Greenstein phase evaluation, Beer-Lambert transmittance and homogeneous participating-media integration helpers. `FroxelVolumePass` performs the GPU front-to-back integration into an RGBA16F 3D volume; its input source term is supplied by a separate lighting-injection stage.
 - Physical camera configuration, depth-of-field circle-of-confusion, hyperfocal limits and Airy diffraction-disk calculations.
 - A layered `MeshPhysicalNodeMaterial` factory based on Three.js r187's existing BRDF. Optional `MeshSSSNodeMaterial` is explicitly marked as an experimental direct-translucency approximation, not a complete BSSRDF.
 - A single optional entry point at `src/graphics/PhysicalRendering.js`.

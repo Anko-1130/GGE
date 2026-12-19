@@ -108,3 +108,11 @@ test("engine exposes the ReSTIR pass factory only after WebGPU initialization", 
   assert.equal(engine.restirReservoirPasses.size, 0);
   await engine.dispose();
 });
+
+
+test("engine exposes the froxel volume pass factory only after WebGPU initialization", async () => {
+  const engine = new Engine({ viewport: {} });
+  await assert.rejects(engine.createFroxelVolumePass({}), /Initialize GGE/);
+  assert.equal(engine.froxelVolumePasses.size, 0);
+  await engine.dispose();
+});

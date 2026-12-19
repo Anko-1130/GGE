@@ -147,3 +147,32 @@ export function compositeMediumSegment(accumulatedRadiance, accumulatedTransmitt
     transmittance: accumulatedTransmittance * segment.transmittance
   });
 }
+
+
+/**
+ * Packs scene-linear in-scattering source terms and scalar extinction
+ * coefficients into one vec4<f32> record per froxel. Source RGB is radiance
+ * generated per world-space metre by a separate light-injection stage.
+ */
+export function packFroxelSourceRecords(records, expectedCount = records?.length) {
+  if (!Array.isArray(records)) throw new TypeError("Froxel source records must be an array.");
+  if (!Number.isSafeInteger(expectedCount) || expectedCount < 0 || records.length !== expectedCount) {
+    throw new RangeError("Froxel source record count does not match the target volume.");
+  }
+  const packed = new Float32Array(records.length * 4);
+  records.forEach((record, index) => {
+    if (!record || !Array.isArray(record.sourceRadiance) || record.sourceRadiance.length !== 3 ||
+        record.sourceRadiance.some((value) => !Number.isFinite(value) || value < 0)) {
+      throw new TypeError("Froxel source radiance must be a finite non-negative RGB triplet.");
+    }
+    if (!Number.isFinite(record.extinctionCoefficient) || record.extinctionCoefficient < 0) {
+      throw new RangeError("Froxel extinction coefficient must be finite and non-negative.");
+    }
+    const offset = index * 4;
+    packed[offset] = record.sourceRadiance[0];
+    packed[offset + 1] = record.sourceRadiance[1];
+    packed[offset + 2] = record.sourceRadiance[2];
+    packed[offset + 3] = record.extinctionCoefficient;
+  });
+  return packed;
+}

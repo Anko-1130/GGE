@@ -14,6 +14,7 @@ import atmosphereSkyView from "../../shaders/atmosphere-sky-view.wgsl?raw";
 import ddgiUpdate from "../GI/DDGIUpdate.wgsl?raw";
 import atmosphereMultiScattering from "../../shaders/atmosphere-multi-scattering.wgsl?raw";
 import restirReservoir from "../../shaders/restir-reservoir.wgsl?raw";
+import froxelIntegrate from "../../shaders/froxel-integrate.wgsl?raw";
 
 const SHADER_SOURCES = Object.freeze([
   ["visibility-cull", visibilityCull],
@@ -31,7 +32,8 @@ const SHADER_SOURCES = Object.freeze([
   ["atmosphere-sky-view", atmosphereSkyView],
   ["ddgi-update", ddgiUpdate],
   ["atmosphere-multi-scattering", atmosphereMultiScattering],
-  ["restir-reservoir", restirReservoir]
+  ["restir-reservoir", restirReservoir],
+  ["froxel-integrate", froxelIntegrate]
 ]);
 
 const PIPELINE_ENTRY_POINTS = Object.freeze([
@@ -47,7 +49,8 @@ const PIPELINE_ENTRY_POINTS = Object.freeze([
   ["atmosphere-sky-view", "main"],
   ["ddgi-update", "updateProbe"],
   ["atmosphere-multi-scattering", "main"],
-  ["restir-reservoir", "main"]
+  ["restir-reservoir", "main"],
+  ["froxel-integrate", "main"]
 ]);
 
 export class ShaderValidationPlugin {
