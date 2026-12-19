@@ -59,10 +59,25 @@ export class ACES2OutputTransformGLSL {
     this.parameters = generated;
     this.gamutTexture = createLookupTexture(tables.gamut, "GGE ACES 2 GLSL Cusp and Hull Table");
     this.reachTexture = createLookupTexture(tables.reach, "GGE ACES 2 GLSL Reach-M Table");
+    this.blackBloomTexture = new DataTexture(
+      new Float32Array([0, 0, 0, 0]),
+      1,
+      1,
+      RGBAFormat,
+      FloatType
+    );
+    this.blackBloomTexture.name = "GGE WebGL Zero Bloom Radiance";
+    this.blackBloomTexture.minFilter = NearestFilter;
+    this.blackBloomTexture.magFilter = NearestFilter;
+    this.blackBloomTexture.generateMipmaps = false;
+    this.blackBloomTexture.flipY = false;
+    this.blackBloomTexture.colorSpace = NoColorSpace;
+    this.blackBloomTexture.needsUpdate = true;
     const uniforms = createACES2GLSLUniforms(generated, {
       gamut: this.gamutTexture,
       reach: this.reachTexture
     });
+    uniforms.tBloom.value = this.blackBloomTexture;
     const matrixFields = [
       "uAp0ToAp1", "uAp1ToAp0", "uDisplayRgbFromLimitRgb",
       "uInputRgbToCam", "uInputCamToRgb", "uInputConeToAab", "uInputAabToCone",
@@ -101,7 +116,10 @@ export class ACES2OutputTransformGLSL {
     this.uniforms.uExposure.value = exposure;
   }
 
-  render(renderer, inputTexture, target = null) {
+  render(renderer, inputTexture, target = null, {
+    bloomTexture = this.blackBloomTexture,
+    bloomStrength = 0
+  } = {}) {
     this.#assertActive();
     if (!renderer?.isWebGLRenderer) {
       throw new TypeError("ACES2OutputTransformGLSL requires a Three.js WebGLRenderer.");
@@ -109,7 +127,15 @@ export class ACES2OutputTransformGLSL {
     if (!inputTexture?.isTexture) {
       throw new TypeError("ACES 2 GLSL output requires a scene-linear input texture.");
     }
+    if (!bloomTexture?.isTexture) {
+      throw new TypeError("ACES 2 GLSL output requires a valid bloom radiance texture.");
+    }
+    if (!Number.isFinite(bloomStrength) || bloomStrength < 0 || bloomStrength > 8) {
+      throw new RangeError("ACES 2 bloom strength must be finite and in [0, 8].");
+    }
     this.uniforms.tInput.value = inputTexture;
+    this.uniforms.tBloom.value = bloomTexture;
+    this.uniforms.uBloomStrength.value = bloomStrength;
     const previousTarget = renderer.getRenderTarget();
     renderer.setRenderTarget(target);
     try {
@@ -130,6 +156,7 @@ export class ACES2OutputTransformGLSL {
     this.material.dispose();
     this.gamutTexture.dispose();
     this.reachTexture.dispose();
+    this.blackBloomTexture.dispose();
     this.disposed = true;
   }
 }
