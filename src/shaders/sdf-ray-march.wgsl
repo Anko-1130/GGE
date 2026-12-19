@@ -1,11 +1,22 @@
 struct SDFPrimitive {
   kind: u32,
   materialId: u32,
-  padding0: u32,
+  originalIndex: u32,
   padding1: u32,
   data0: vec4<f32>,
   data1: vec4<f32>,
   data2: vec4<f32>,
+};
+
+struct SDFNode {
+  boundsMin: vec3<f32>,
+  leftChild: u32,
+  boundsMax: vec3<f32>,
+  rightChild: u32,
+  firstPrimitive: u32,
+  primitiveCount: u32,
+  padding0: u32,
+  padding1: u32,
 };
 
 struct Ray {
@@ -27,6 +38,7 @@ struct Hit {
 struct Parameters {
   rayCount: u32,
   primitiveCount: u32,
+  nodeCount: u32,
   maxSteps: u32,
   padding: u32,
   epsilon: f32,
@@ -43,9 +55,10 @@ struct SceneSample {
 };
 
 @group(0) @binding(0) var<storage, read> primitives: array<SDFPrimitive>;
-@group(0) @binding(1) var<storage, read> rays: array<Ray>;
-@group(0) @binding(2) var<storage, read_write> hits: array<Hit>;
-@group(0) @binding(3) var<uniform> parameters: Parameters;
+@group(0) @binding(1) var<storage, read> hierarchy: array<SDFNode>;
+@group(0) @binding(2) var<storage, read> rays: array<Ray>;
+@group(0) @binding(3) var<storage, read_write> hits: array<Hit>;
+@group(0) @binding(4) var<uniform> parameters: Parameters;
 
 const INVALID_INDEX: u32 = 0xffffffffu;
 const STATUS_MISS: u32 = 0u;
@@ -78,13 +91,47 @@ fn primitiveDistance(point: vec3<f32>, primitive: SDFPrimitive) -> f32 {
   return 1e30;
 }
 
+fn sdfBoundsLowerBound(point: vec3<f32>, node: SDFNode) -> f32 {
+  let outside = max(max(node.boundsMin - point, point - node.boundsMax), vec3<f32>(0.0));
+  let outsideDistance = length(outside);
+  if (outsideDistance > 0.0) {
+    return outsideDistance;
+  }
+  let farthest = max(abs(point - node.boundsMin), abs(point - node.boundsMax));
+  return -length(farthest);
+}
+
 fn evaluateScene(point: vec3<f32>) -> SceneSample {
   var result = SceneSample(1e30, INVALID_INDEX, 0u, 0u);
-  for (var index = 0u; index < parameters.primitiveCount; index += 1u) {
-    let primitive = primitives[index];
-    let distance = primitiveDistance(point, primitive);
-    if (distance < result.distance) {
-      result = SceneSample(distance, index, primitive.materialId, 0u);
+  var stack: array<u32, 64>;
+  var stackSize = 1u;
+  stack[0] = 0u;
+  while (stackSize > 0u) {
+    stackSize -= 1u;
+    let nodeIndex = stack[stackSize];
+    if (nodeIndex >= parameters.nodeCount) {
+      continue;
+    }
+    let node = hierarchy[nodeIndex];
+    if (sdfBoundsLowerBound(point, node) >= result.distance) {
+      continue;
+    }
+    if (node.primitiveCount > 0u) {
+      for (var offset = 0u; offset < node.primitiveCount; offset += 1u) {
+        let primitiveIndex = node.firstPrimitive + offset;
+        if (primitiveIndex >= parameters.primitiveCount) {
+          continue;
+        }
+        let primitive = primitives[primitiveIndex];
+        let distance = primitiveDistance(point, primitive);
+        if (distance < result.distance) {
+          result = SceneSample(distance, primitive.originalIndex, primitive.materialId, 0u);
+        }
+      }
+    } else if (stackSize + 2u <= 64u) {
+      stack[stackSize] = node.leftChild;
+      stack[stackSize + 1u] = node.rightChild;
+      stackSize += 2u;
     }
   }
   return result;
