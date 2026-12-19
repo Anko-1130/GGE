@@ -11,25 +11,46 @@ export function createEditor(root) {
     <header class="topbar"><a class="wordmark" href="/" aria-label="Graphics Game Engine"><span class="wordmark__copy"><strong>GRAPHICS GAME ENGINE</strong><small>REAL-TIME 3D EDITOR</small></span></a>
       <div class="topbar__right"><i class="status-dot" id="engine-status-dot"></i><span id="engine-status">INITIALIZING</span><span class="version-label">GGE / 0.1.0</span></div></header>
     <nav class="menubar"><div class="menu-group"><button data-menu="project">Project</button><button data-menu="edit">Edit</button><button data-menu="view">View</button><button data-menu="help">Help</button></div><span class="menu-context" id="project-name">UNTITLED PROJECT</span><div class="menu-actions"><button data-action="save">SAVE</button><button data-action="open-project">OPEN</button></div><div class="menu-popover" id="menu-popover" hidden></div></nav>
-    <div class="toolbar"><div class="tool-group"><button class="tool-button is-active" data-tool="select" title="Q">↖<span>Select</span></button><button class="tool-button" data-tool="translate" title="W">✥<span>Move</span></button><button class="tool-button" data-tool="rotate" title="E">⟳<span>Rotate</span></button><button class="tool-button" data-tool="scale" title="R">⤢<span>Scale</span></button></div><i class="toolbar-divider"></i><div class="tool-group"><button class="tool-button" data-action="duplicate">▣<span>Duplicate</span></button><button class="tool-button" data-action="delete">⌫<span>Delete</span></button><button class="tool-button" data-action="frame">◎<span>Frame</span></button></div><span class="toolbar-spacer"></span><span class="toolbar-hint" id="selection-label">NO SELECTION</span><button class="mobile-panel-toggle" data-action="panels">SCENE VIEW</button></div>
+    <div class="toolbar">
+      <div class="toolbar-scroll">
+        <div class="tool-group" aria-label="Scene tools">
+          <button class="tool-button is-active" data-tool="select" title="Select (Q)">${icon("select")}<span>Select</span></button>
+          <button class="tool-button" data-tool="translate" title="Move (W)">${icon("move")}<span>Move</span></button>
+          <button class="tool-button" data-tool="rotate" title="Rotate (E)">${icon("rotate")}<span>Rotate</span></button>
+          <button class="tool-button" data-tool="scale" title="Scale (R)">${icon("scale")}<span>Scale</span></button>
+        </div>
+        <span class="toolbar-divider"></span>
+        <div class="tool-group" aria-label="Object actions">
+          <button class="tool-button" data-action="duplicate" title="Duplicate selected object">${icon("duplicate")}<span>Duplicate</span></button>
+          <button class="tool-button" data-action="delete" title="Delete selected object">${icon("trash")}<span>Delete</span></button>
+          <button class="tool-button" data-action="frame" title="Frame selected object">${icon("focus")}<span>Frame</span></button>
+        </div>
+      </div>
+      <span class="toolbar-hint" id="selection-label">No selection</span>
+      <label class="mobile-panel-label" for="mobile-panel-select">Panel</label>
+      <select class="mobile-panel-select" id="mobile-panel-select" aria-label="Choose editor panel">
+        <option value="Scene">Scene</option><option value="Hierarchy">Hierarchy</option><option value="Inspector">Inspector</option><option value="Asset Browser">Assets</option><option value="Console">Console</option>
+      </select>
+    </div>
     <section class="editor-workspace" id="editor-workspace">
-      <aside class="editor-panel hierarchy-panel" data-panel="Hierarchy"><div class="panel-heading"><strong>HIERARCHY</strong><button data-collapse="Hierarchy">−</button></div><div class="panel-toolbar"><button data-action="create-group">＋ CREATE GROUP</button><button data-action="refresh">↻</button></div><div class="hierarchy-tree" id="hierarchy-tree"></div></aside>
+      <aside class="editor-panel hierarchy-panel" data-panel="Hierarchy"><div class="panel-heading"><strong>HIERARCHY</strong><button class="panel-collapse" data-collapse="Hierarchy" title="Collapse Hierarchy" aria-label="Collapse Hierarchy">${icon("minus")}</button></div><div class="panel-toolbar"><label class="search-box">${icon("search")}<input id="hierarchy-search" type="search" placeholder="Search objects" autocomplete="off"></label><button class="small-action" data-action="create-group" title="Create group">${icon("plus")}<span>Group</span></button></div><div class="hierarchy-tree" id="hierarchy-tree"></div></aside>
       <div class="panel-splitter splitter-left" data-split="left"></div>
-      <main class="viewport" id="viewport" aria-label="3D scene viewport"><div class="viewport-hud"><span class="eyebrow">REAL-TIME GRAPHICS / WEBGPU</span><span class="viewport-title">SCENE VIEW</span><span class="viewport-subtitle" id="adapter-label">DETECTING GPU ADAPTER</span></div><span class="viewport-corner">PERSPECTIVE · LIT</span><div class="metrics"><span>FPS<strong id="metric-fps">--</strong></span><span>DRAW<strong id="metric-draws">--</strong></span><span>TRI<strong id="metric-triangles">--</strong></span></div><pre class="error-panel" id="engine-error" hidden></pre></main>
+      <main class="viewport" id="viewport" aria-label="Scene viewport"></main>
       <div class="panel-splitter splitter-right" data-split="right"></div>
-      <aside class="editor-panel inspector-panel" data-panel="Inspector"><div class="panel-heading"><strong>INSPECTOR</strong><button data-collapse="Inspector">−</button></div><div class="inspector-content" id="inspector-content"><div class="empty-state">Select an object to inspect it.</div></div></aside>
+      <aside class="editor-panel inspector-panel" data-panel="Inspector"><div class="panel-heading"><strong>INSPECTOR</strong><button class="panel-collapse" data-collapse="Inspector" title="Collapse Inspector" aria-label="Collapse Inspector">${icon("minus")}</button></div><div class="inspector-content" id="inspector-content"><div class="empty-state">Select an object to inspect it.</div></div></aside>
       <div class="panel-splitter splitter-bottom" data-split="bottom"></div>
       <section class="bottom-dock">
-        <section class="editor-panel asset-panel" data-panel="Asset Browser"><div class="panel-heading"><strong>ASSET BROWSER</strong><div><button data-action="import">＋ IMPORT</button><button data-collapse="Asset Browser">−</button></div></div><div class="asset-toolbar"><span id="asset-count">0 ASSETS</span><span>MODELS · TEXTURES · MATERIALS</span></div><div class="asset-grid" id="asset-grid">Drop model or texture files here, or choose Import.</div></section>
-        <section class="editor-panel console-panel" data-panel="Console"><div class="panel-heading"><strong>CONSOLE</strong><button data-action="clear-console">CLEAR</button></div><div class="console-output" id="console-output" aria-live="polite"><p><time>--:--:--</time><span class="console-info">Graphics Game Engine editor initialized.</span></p><p><time>--:--:--</time><span class="console-info">Waiting for WebGPU scene connection.</span></p></div></section>
+        <section class="editor-panel asset-panel" data-panel="Asset Browser"><div class="panel-heading"><strong>ASSET BROWSER</strong><div class="panel-heading-actions"><button class="small-action" data-action="import" title="Import assets">${icon("plus")}<span>Import</span></button><button class="panel-collapse" data-collapse="Asset Browser" title="Collapse Asset Browser" aria-label="Collapse Asset Browser">${icon("minus")}</button></div></div><div class="asset-toolbar"><label class="search-box">${icon("search")}<input id="asset-search" type="search" placeholder="Search assets" autocomplete="off"></label><span id="asset-count">0 assets</span></div><div class="asset-grid" id="asset-grid"></div></section>
+        <section class="editor-panel console-panel" data-panel="Console"><div class="panel-heading"><strong>CONSOLE</strong><button class="small-action" data-action="clear-console">Clear</button></div><div class="console-output" id="console-output" aria-live="polite"></div></section>
       </section>
     </section>
-    <footer class="bottombar"><span>GRAPHICS GAME ENGINE</span><span id="gpu-label">STRICT WEBGPU PIPELINE</span></footer>
+    
     <input id="asset-input" type="file" accept=".glb,.gltf,.png,.jpg,.jpeg,.webp" multiple hidden><input id="project-input" type="file" accept=".gge,.json" hidden><div class="toast" id="editor-toast" role="status"></div>
   </main>`;
   const $ = s => root.querySelector(s), viewport=$("#viewport"), status=$("#engine-status"), dot=$("#engine-status-dot");
   const hierarchy=$("#hierarchy-tree"), inspector=$("#inspector-content"), assetsEl=$("#asset-grid"), toast=$("#editor-toast");
-  let engine=null, scene=null, gizmo=null, selected=null, mode="select", assets=[], mobilePanel="Hierarchy", toastTimer;
+  let engine=null, scene=null, gizmo=null, selected=null, mode="select", assets=[], mobilePanel="Scene", toastTimer, pendingProject=null;
+  const expandedNodes = new Set();
   function logConsole(message,level="info"){const output=$("#console-output");if(!output)return;const line=document.createElement("p"),time=document.createElement("time"),body=document.createElement("span");time.textContent=new Date().toLocaleTimeString("en-GB",{hour12:false});body.className="console-"+level;body.textContent=String(message);line.append(time,body);output.append(line);output.scrollTop=output.scrollHeight;}
   const notify = msg => { toast.textContent=msg; toast.classList.add("show"); clearTimeout(toastTimer); toastTimer=setTimeout(()=>toast.classList.remove("show"),2200); logConsole(msg); };
   const label = o => o.name || o.type || "Object";
