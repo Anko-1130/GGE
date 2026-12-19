@@ -101,7 +101,8 @@ export class HDRPipeline {
 
     if (this.pathTracingBinding) {
       const { texture: gpuTexture, width: sourceWidth, height: sourceHeight } = this.pathTracingBinding;
-      if (!gpuTexture || sourceWidth !== width || sourceHeight !== height) {
+      if (!gpuTexture || !Number.isSafeInteger(sourceWidth) || sourceWidth < 1 ||
+          !Number.isSafeInteger(sourceHeight) || sourceHeight < 1) {
         throw new TypeError("HDRPipeline path tracing binding must match the active viewport dimensions.");
       }
       const pathTexture = new ExternalTexture(gpuTexture);
