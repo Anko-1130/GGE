@@ -60,13 +60,15 @@ Hillaire-style atmosphere methods are production-oriented physical approximation
 
 Retain Three.js r187's existing metallic-roughness/GGX PBR as the base path. Extend through TSL nodes and material extensions rather than installing a second competing BRDF.
 
+Three.js r187 includes `MeshPhysicalNodeMaterial` and `MeshSSSNodeMaterial`. The latter is explicitly experimental and adds a direct-light translucency lobe; it is a useful real-time approximation, not a full BSSRDF, diffusion-profile solution or random-walk path-traced SSS. GGE exposes it as an explicitly labelled optional preview mode. High-fidelity SSS remains a separate transport implementation.
+
 Required layers and models:
 - Base dielectric/conductor response with Fresnel and energy conservation.
 - Clearcoat as a distinct upper dielectric interface.
 - Sheen for fabric/fiber response.
 - Anisotropic microfacet distribution and tangent-frame validation.
 - Thin-film/iridescence where physically applicable.
-- Subsurface scattering using a declared approximation level: diffusion-profile/screen-space for real-time, random-walk transport for path-traced modes.
+- Subsurface scattering using a declared approximation level: r187 experimental direct-translucency preview; diffusion-profile/screen-space for higher-quality real-time; random-walk BSSRDF transport for path-traced modes.
 - Transmission, IOR, absorption and thickness with energy and unit consistency.
 - POM with conservative bounds, depth-aware self-shadowing, grazing-angle limits and distance/roughness LOD.
 - Microdetail layers for normal, roughness, albedo variation, dirt and wear with stable world/material coordinates.
