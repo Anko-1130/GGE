@@ -170,3 +170,10 @@ test("engine exposes the scene TLAS ray-query factory only after WebGPU initiali
   assert.equal(engine.sceneBVHRayQueryPasses.size, 0);
   await engine.dispose();
 });
+
+test("engine exposes an end-to-end ReSTIR DI pipeline factory before GPU initialization", async () => {
+  const engine = new Engine({ viewport: {} });
+  await assert.rejects(engine.createRestirDIPipeline(), /Initialize GGE/);
+  assert.equal(engine.restirDIPipelines.size, 0);
+  await engine.dispose();
+});
