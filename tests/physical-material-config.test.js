@@ -161,9 +161,14 @@ test("POM materials share one parallax UV across all surface layers and microdet
     maxLayers: 40,
     minLayers: 8,
     heightScale: 0.035,
+    shadowLayers: 16,
+    shadowBias: 0.002,
+    shadowStrength: 1,
     sharedUVForMaps: true,
+    heightfieldSelfShadow: true,
+    areaLightShadowApproximation: "center-direction",
     geometricSilhouette: false,
-    castsGeometricParallaxShadow: false
+    meshShadowMapsRemainEnabled: true
   });
   assert.deepEqual(material.userData.ggePhysicalMaterial.maps, Object.keys(maps));
   assert.equal(material.userData.ggePhysicalMaterial.microDetail, true);
