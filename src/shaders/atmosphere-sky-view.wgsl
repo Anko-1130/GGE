@@ -140,7 +140,8 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
       vec3<f32>(0.0)
     );
     let multipleScattering = (betaRayleigh * densityRayleigh +
-      vec3<f32>(betaMie * densityMie)) * averageMultipleRadiance * (4.0 * PI);
+      vec3<f32>(betaMie * densityMie)) * averageMultipleRadiance *
+      (4.0 * PI) * solarSpectrum;
     radiance += viewTransmittance *
       (sunTransmittance * scattering + multipleScattering) * stepLength;
   }

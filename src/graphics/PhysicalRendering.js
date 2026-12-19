@@ -167,3 +167,8 @@ export {
   calculateSolarDirection,
   calculateMoonDirection
 } from "./Environment/SkyViewConfig.js";
+
+export {
+  xyzToLinearSRGB,
+  solarSpectrumToLinearSRGB
+} from "./Color/SpectralColorimetry.js";

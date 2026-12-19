@@ -41,3 +41,12 @@ test("Rayleigh scattering increases toward shorter wavelengths", () => {
   assert.equal(rgb.length, 3);
   assert.ok(rgb[2] > rgb[0]);
 });
+
+test("solar spectrum becomes warmer as low-angle atmospheric optical depth increases", () => {
+  const highSun = solarSpectrumToLinearSRGB({ solarElevationRadians: Math.PI / 2 });
+  const lowSun = solarSpectrumToLinearSRGB({ solarElevationRadians: 5 * Math.PI / 180 });
+  assert.ok(highSun.every(Number.isFinite));
+  assert.ok(lowSun.every(Number.isFinite));
+  assert.ok(lowSun[0] / Math.max(lowSun[2], 1e-8) >
+    highSun[0] / Math.max(highSun[2], 1e-8));
+});
