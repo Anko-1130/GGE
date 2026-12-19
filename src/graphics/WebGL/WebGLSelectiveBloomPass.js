@@ -267,6 +267,31 @@ export class WebGLSelectiveBloomPass {
     this.fullscreenMesh = new Mesh(this.fullscreenGeometry, this.highPassMaterial);
     this.fullscreenMesh.frustumCulled = false;
     this.fullscreenScene.add(this.fullscreenMesh);
+    try {
+      this.#validateTargets();
+    } catch (error) {
+      this.dispose();
+      throw error;
+    }
+  }
+
+  #validateTargets() {
+    const renderer = this.renderer;
+    const gl = renderer.getContext();
+    const previousTarget = renderer.getRenderTarget();
+    try {
+      for (const target of [this.sceneTarget, this.highPassTarget, this.blurTarget]) {
+        renderer.setRenderTarget(target);
+        const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+        if (status !== gl.FRAMEBUFFER_COMPLETE) {
+          throw new Error(
+            `WebGL bloom framebuffer "${target.texture.name}" is incomplete (status 0x${Number(status).toString(16)}).`
+          );
+        }
+      }
+    } finally {
+      renderer.setRenderTarget(previousTarget);
+    }
   }
 
   #resizeTarget(target, width, height) {
@@ -284,11 +309,14 @@ export class WebGLSelectiveBloomPass {
     this.height = height;
     const targetWidth = Math.max(1, Math.round(width * this.options.resolutionScale));
     const targetHeight = Math.max(1, Math.round(height * this.options.resolutionScale));
+    let changed = false;
     for (const target of [this.sceneTarget, this.highPassTarget, this.blurTarget]) {
       if (target.width !== targetWidth || target.height !== targetHeight) {
         this.#resizeTarget(target, targetWidth, targetHeight);
+        changed = true;
       }
     }
+    if (changed) this.#validateTargets();
   }
 
   #drawFullscreen(renderer, material, target) {
