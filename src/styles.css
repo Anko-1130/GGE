@@ -242,6 +242,10 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 .bottom-dock:has(.project-panel.collapsed) { grid-template-columns: 38px 6px minmax(260px,1fr) 6px minmax(210px,var(--console-width)); }
 .bottom-dock:has(.asset-panel.collapsed) { grid-template-columns: minmax(160px,var(--project-width)) 6px 38px 6px minmax(210px,var(--console-width)); }
 .bottom-dock:has(.console-panel.collapsed) { grid-template-columns: minmax(160px,var(--project-width)) 6px minmax(260px,1fr) 6px 38px; }
+.bottom-dock:has(.project-panel.collapsed):has(.asset-panel.collapsed) { grid-template-columns: 38px 6px 38px 6px minmax(210px,var(--console-width)); }
+.bottom-dock:has(.project-panel.collapsed):has(.console-panel.collapsed) { grid-template-columns: 38px 6px minmax(260px,1fr) 6px 38px; }
+.bottom-dock:has(.asset-panel.collapsed):has(.console-panel.collapsed) { grid-template-columns: minmax(160px,var(--project-width)) 6px 38px 6px 38px; }
+.bottom-dock:has(.project-panel.collapsed):has(.asset-panel.collapsed):has(.console-panel.collapsed) { grid-template-columns: 38px 6px 38px 6px 38px; }
 .asset-panel.collapsed [data-action="import"], .console-panel.collapsed [data-action="clear-console"] { display: none; }
 .panel-heading {
   display: flex;
@@ -505,6 +509,7 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 .editor-panel.collapsed > :not(.panel-heading) { display: none; }
 .editor-workspace:has(.hierarchy-panel.collapsed) { grid-template-columns: 38px 6px minmax(0, 1fr) 6px minmax(240px, var(--right-width)); }
 .editor-workspace:has(.inspector-panel.collapsed) { grid-template-columns: minmax(190px, var(--left-width)) 6px minmax(0, 1fr) 6px 38px; }
+.editor-workspace:has(.hierarchy-panel.collapsed):has(.inspector-panel.collapsed) { grid-template-columns: 38px 6px minmax(0, 1fr) 6px 38px; }
 .editor-panel.collapsed .panel-heading strong { display: none; }
 .editor-panel.collapsed .panel-heading { justify-content: center; padding: 0 3px; }
 .bottom-dock .editor-panel.collapsed .panel-heading strong { display: none; }
