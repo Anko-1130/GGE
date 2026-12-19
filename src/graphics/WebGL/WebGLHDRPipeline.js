@@ -39,36 +39,49 @@ export class WebGLHDRPipeline {
       );
     }
 
-    this.renderer = renderer;
-    this.config = config;
-    this.disposed = false;
-    this.target = null;
-    this.outputTransform = new ACES2OutputTransformGLSL({
-      target: config.target,
-      exposure: config.exposure
-    });
-    this.bloomPass = new WebGLSelectiveBloomPass(renderer, config.bloom);
-    this.previousRendererState = {
-      toneMapping: renderer.toneMapping,
-      outputColorSpace: renderer.outputColorSpace
-    };
-    renderer.toneMapping = NoToneMapping;
-    renderer.outputColorSpace = LinearSRGBColorSpace;
     const maximumSamples = Number(gl.getParameter(gl.MAX_SAMPLES)) || 0;
     if (samples > maximumSamples) {
-      this.bloomPass.dispose();
-      this.outputTransform.dispose();
       throw new Error(
         `GGE WebGL HDR requires ${samples} multisamples, but this device exposes only ${maximumSamples}. ` +
         "The renderer will not silently lower the configured antialiasing quality."
       );
     }
+
+    this.renderer = renderer;
+    this.config = config;
+    this.disposed = false;
+    this.target = null;
+    this.outputTransform = null;
+    this.bloomPass = null;
     this.sampleCount = samples;
-    this.#createTarget(1, 1);
-    this.bloomPass.resize(
-      Math.max(1, renderer.domElement.width || 1),
-      Math.max(1, renderer.domElement.height || 1)
-    );
+    this.previousRendererState = {
+      toneMapping: renderer.toneMapping,
+      outputColorSpace: renderer.outputColorSpace
+    };
+    try {
+      this.outputTransform = new ACES2OutputTransformGLSL({
+        target: config.target,
+        exposure: config.exposure
+      });
+      this.bloomPass = new WebGLSelectiveBloomPass(renderer, config.bloom);
+      renderer.toneMapping = NoToneMapping;
+      renderer.outputColorSpace = LinearSRGBColorSpace;
+      this.#createTarget(1, 1);
+      this.bloomPass.resize(
+        Math.max(1, renderer.domElement.width || 1),
+        Math.max(1, renderer.domElement.height || 1)
+      );
+    } catch (error) {
+      this.target?.dispose();
+      this.bloomPass?.dispose();
+      this.outputTransform?.dispose();
+      renderer.toneMapping = this.previousRendererState.toneMapping;
+      renderer.outputColorSpace = this.previousRendererState.outputColorSpace;
+      this.target = null;
+      this.renderer = null;
+      this.disposed = true;
+      throw error;
+    }
   }
 
   #createTarget(width, height) {
