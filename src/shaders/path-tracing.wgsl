@@ -62,6 +62,7 @@ struct Material {
   sigmaAAndIOR: vec4<f32>,
   sigmaSAndG: vec4<f32>,
   subsurfaceParameters: vec4<f32>,
+  textureLayers: vec4<u32>,
 };
 
 struct Light {
@@ -118,6 +119,8 @@ struct SSSResult {
 @group(0) @binding(8) var<storage, read> primaryRays: array<Ray>;
 @group(0) @binding(9) var<storage, read_write> outputRadiance: array<vec4<f32>>;
 @group(0) @binding(10) var<uniform> parameters: Parameters;
+@group(0) @binding(11) var materialTextures: texture_2d_array<f32>;
+@group(0) @binding(12) var materialTextureSampler: sampler;
 
 const INVALID_INDEX: u32 = 0xffffffffu;
 const PI: f32 = 3.141592653589793;
@@ -420,6 +423,42 @@ fn sampleDirectLight(point: vec3<f32>, light: Light) -> LightSample {
   return LightSample(direction, radiance, maxDistance, 1u);
 }
 
+
+fn evaluateMaterialTextures(source: Material, uv: vec2<f32>) -> Material {
+  var material = source;
+  if (source.textureLayers.x != INVALID_INDEX) {
+    let baseColor = textureSampleLevel(
+      materialTextures, materialTextureSampler, uv,
+      i32(source.textureLayers.x), 0.0
+    );
+    material.baseColorRoughness = vec4(
+      source.baseColorRoughness.rgb * baseColor.rgb,
+      source.baseColorRoughness.w
+    );
+  }
+  if (source.textureLayers.y != INVALID_INDEX) {
+    let emission = textureSampleLevel(
+      materialTextures, materialTextureSampler, uv,
+      i32(source.textureLayers.y), 0.0
+    );
+    material.emissionMetalness = vec4(
+      source.emissionMetalness.rgb * emission.rgb,
+      source.emissionMetalness.w
+    );
+  }
+  if (source.textureLayers.z != INVALID_INDEX) {
+    let metalRoughness = textureSampleLevel(
+      materialTextures, materialTextureSampler, uv,
+      i32(source.textureLayers.z), 0.0
+    );
+    material.emissionMetalness.w =
+      clamp(source.emissionMetalness.w * metalRoughness.r, 0.0, 1.0);
+    material.baseColorRoughness.w =
+      clamp(source.baseColorRoughness.w * metalRoughness.g, 0.02, 1.0);
+  }
+  return material;
+}
+
 fn fresnelDielectric(cosIncident: f32, ior: f32) -> f32 {
   let f0 = (ior - 1.0) / (ior + 1.0);
   let f02 = f0 * f0;
@@ -523,7 +562,7 @@ fn main(@builtin(global_invocation_id) invocation: vec3<u32>) {
       radiance += throughput * parameters.environmentRadiance.rgb;
       break;
     }
-    let material = materials[hit.materialId];
+    let material = evaluateMaterialTextures(materials[hit.materialId], hit.uv);
     radiance += throughput * material.emissionMetalness.rgb;
 
     var surfacePosition = hit.position;
