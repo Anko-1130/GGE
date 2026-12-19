@@ -3,14 +3,10 @@ import { World } from "./ECS/World.js";
 import { SystemScheduler } from "./ECS/SystemScheduler.js";
 import { GraphicsPluginRegistry } from "./GraphicsPluginRegistry.js";
 import { createStrictWebGLRenderer } from "./Renderer/StrictWebGLRenderer.js";
+import { getNativePixelRatio } from "./Renderer/NativePixelRatio.js";
 import { WebGLHDRPipeline } from "../graphics/WebGL/WebGLHDRPipeline.js";
 
 const MAX_DELTA_SECONDS = 0.1;
-
-function readNativePixelRatio() {
-  const ratio = globalThis.window?.devicePixelRatio;
-  return Number.isFinite(ratio) && ratio > 0 ? ratio : 1;
-}
 
 /**
  * A standalone WebGL 2 runtime.
@@ -142,7 +138,7 @@ export class WebGLEngine {
     const height = Math.max(1, Math.floor(rect.height - headerHeight));
     // Preserve the device's native backing-store pixel ratio. Do not cap it
     // to an arbitrary scale or reduce the viewport's actual pixel count.
-    this.renderer.setPixelRatio(readNativePixelRatio());
+    this.renderer.setPixelRatio(getNativePixelRatio());
     const changed = this.viewportWidth !== width || this.viewportHeight !== height;
     this.viewportWidth = width;
     this.viewportHeight = height;
