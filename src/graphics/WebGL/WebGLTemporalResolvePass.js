@@ -292,6 +292,11 @@ export class WebGLTemporalResolvePass {
     return writeTarget.texture;
   }
 
+  get historyValid() {
+    this.#assertActive();
+    return this.valid;
+  }
+
   get historyTexture() {
     this.#assertActive();
     if (!this.valid || this.historyTargets.length !== 2) return null;
