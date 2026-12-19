@@ -66,6 +66,10 @@ test("path tracing accepts the BSSRDF descriptor attached to a layered physical 
   assert.ok(Math.abs(packed[11] - 1.4) < 1e-6);
   assert.ok(Math.abs(packed[15] - 0.82) < 1e-6);
   assert.ok(Math.abs(packed[17] - 1.7) < 1e-6);
-  assert.deepEqual([...packed.slice(8, 11)], [0.01, 0.02, 0.03]);
-  assert.deepEqual([...packed.slice(12, 15)], [2.2, 1.8, 1.1]);
+  for (const [actual, expected] of [...packed.slice(8, 11)].map((value, index) => [value, [0.01, 0.02, 0.03][index]])) {
+    assert.ok(Math.abs(actual - expected) < 1e-6);
+  }
+  for (const [actual, expected] of [...packed.slice(12, 15)].map((value, index) => [value, [2.2, 1.8, 1.1][index]])) {
+    assert.ok(Math.abs(actual - expected) < 1e-6);
+  }
 });
