@@ -21,6 +21,119 @@ function positive(value, label, allowZero = false) {
   return value;
 }
 
+
+function primitiveBounds(primitive) {
+  let min, max, center;
+  switch (primitive.type) {
+    case "sphere":
+      min = primitive.center.map(value => value - primitive.radius);
+      max = primitive.center.map(value => value + primitive.radius);
+      break;
+    case "roundedBox":
+      min = primitive.center.map((value, axis) => value - primitive.halfExtents[axis]);
+      max = primitive.center.map((value, axis) => value + primitive.halfExtents[axis]);
+      break;
+    case "capsule":
+      min = [0, 1, 2].map(axis => Math.min(primitive.a[axis], primitive.b[axis]) - primitive.radius);
+      max = [0, 1, 2].map(axis => Math.max(primitive.a[axis], primitive.b[axis]) + primitive.radius);
+      break;
+    case "torus": {
+      const extent = primitive.majorRadius + primitive.minorRadius;
+      min = [primitive.center[0] - extent, primitive.center[1] - primitive.minorRadius, primitive.center[2] - extent];
+      max = [primitive.center[0] + extent, primitive.center[1] + primitive.minorRadius, primitive.center[2] + extent];
+      break;
+    }
+    default: throw new Error("Unsupported SDF primitive.");
+  }
+  center = min.map((value, axis) => (value + max[axis]) * 0.5);
+  return { min, max, center };
+}
+
+function unionBounds(indices, bounds) {
+  const first = bounds[indices[0]];
+  const result = { min: [...first.min], max: [...first.max] };
+  for (let i = 1; i < indices.length; i += 1) {
+    const current = bounds[indices[i]];
+    for (let axis = 0; axis < 3; axis += 1) {
+      result.min[axis] = Math.min(result.min[axis], current.min[axis]);
+      result.max[axis] = Math.max(result.max[axis], current.max[axis]);
+    }
+  }
+  return result;
+}
+
+function buildSDFHierarchy(primitives, { maxLeafPrimitives = 4, maxDepth = 60 } = {}) {
+  if (!Number.isSafeInteger(maxLeafPrimitives) || maxLeafPrimitives < 1 || maxLeafPrimitives > 64) {
+    throw new RangeError("SDF hierarchy leaf size must be in [1, 64].");
+  }
+  if (!Number.isSafeInteger(maxDepth) || maxDepth < 1 || maxDepth > 60) {
+    throw new RangeError("SDF hierarchy maximum depth must be in [1, 60].");
+  }
+  const bounds = primitives.map(primitiveBounds);
+  const nodes = [];
+  const orderedPrimitiveIndices = [];
+  const build = (indices, depth) => {
+    const nodeIndex = nodes.length;
+    nodes.push(null);
+    const nodeBounds = unionBounds(indices, bounds);
+    if (indices.length <= maxLeafPrimitives || depth >= maxDepth) {
+      const firstPrimitive = orderedPrimitiveIndices.length;
+      orderedPrimitiveIndices.push(...indices);
+      nodes[nodeIndex] = {
+        min: nodeBounds.min,
+        max: nodeBounds.max,
+        leftChild: 0xffffffff,
+        rightChild: 0xffffffff,
+        firstPrimitive,
+        primitiveCount: indices.length
+      };
+      return nodeIndex;
+    }
+    const extents = nodeBounds.max.map((value, axis) => value - nodeBounds.min[axis]);
+    let axis = 0;
+    if (extents[1] > extents[axis]) axis = 1;
+    if (extents[2] > extents[axis]) axis = 2;
+    const sorted = [...indices].sort((a, b) =>
+      bounds[a].center[axis] - bounds[b].center[axis] || a - b
+    );
+    const middle = Math.floor(sorted.length / 2);
+    const leftChild = build(sorted.slice(0, middle), depth + 1);
+    const rightChild = build(sorted.slice(middle), depth + 1);
+    nodes[nodeIndex] = {
+      min: nodeBounds.min,
+      max: nodeBounds.max,
+      leftChild,
+      rightChild,
+      firstPrimitive: 0,
+      primitiveCount: 0
+    };
+    return nodeIndex;
+  };
+  build(Array.from({ length: primitives.length }, (_, index) => index), 0);
+  return Object.freeze({
+    nodes: Object.freeze(nodes.map(node => Object.freeze({
+      ...node, min: Object.freeze([...node.min]), max: Object.freeze([...node.max])
+    }))),
+    orderedPrimitiveIndices: Object.freeze(orderedPrimitiveIndices),
+    maxLeafPrimitives
+  });
+}
+
+function lowerBoundToSDFBounds(point, bounds) {
+  let outsideSquared = 0;
+  let farthestSquared = 0;
+  for (let axis = 0; axis < 3; axis += 1) {
+    const value = point[axis];
+    const below = Math.max(bounds.min[axis] - value, 0);
+    const above = Math.max(value - bounds.max[axis], 0);
+    const outside = Math.max(below, above);
+    outsideSquared += outside * outside;
+    const farthest = Math.max(Math.abs(value - bounds.min[axis]), Math.abs(value - bounds.max[axis]));
+    farthestSquared += farthest * farthest;
+  }
+  return outsideSquared > 0 ? Math.sqrt(outsideSquared) : -Math.sqrt(farthestSquared);
+}
+
 export function createSDFScene(sourcePrimitives) {
   if (!Array.isArray(sourcePrimitives) || sourcePrimitives.length < 1) {
     throw new TypeError("SDF scene requires at least one primitive.");
@@ -93,7 +206,7 @@ export function createSDFScene(sourcePrimitives) {
         throw new Error("Unreachable SDF primitive type.");
     }
   });
-  return Object.freeze({ primitives: Object.freeze(primitives) });
+  const frozenPrimitives = Object.freeze(primitives);\n  const hierarchy = buildSDFHierarchy(primitives);\n  return Object.freeze({ primitives: frozenPrimitives, hierarchy });
 }
 
 function distanceToPrimitive(point, primitive) {
@@ -159,12 +272,26 @@ export function evaluateSDFScene(scene, point) {
   let minimumDistance = Infinity;
   let primitiveIndex = -1;
   let materialId = 0;
-  for (let index = 0; index < scene.primitives.length; index += 1) {
-    const distance = distanceToPrimitive(point, scene.primitives[index]);
-    if (distance < minimumDistance) {
-      minimumDistance = distance;
-      primitiveIndex = index;
-      materialId = scene.primitives[index].materialId;
+  const hierarchy = scene.hierarchy ?? buildSDFHierarchy(scene.primitives);
+  const stack = [0];
+  while (stack.length) {
+    const nodeIndex = stack.pop();
+    const node = hierarchy.nodes[nodeIndex];
+    if (!node || lowerBoundToSDFBounds(point, node) >= minimumDistance) continue;
+    if (node.primitiveCount > 0) {
+      for (let offset = 0; offset < node.primitiveCount; offset += 1) {
+        const originalIndex = hierarchy.orderedPrimitiveIndices[node.firstPrimitive + offset];
+        const primitive = scene.primitives[originalIndex];
+        const distance = distanceToPrimitive(point, primitive);
+        if (distance < minimumDistance) {
+          minimumDistance = distance;
+          primitiveIndex = originalIndex;
+          materialId = primitive.materialId;
+        }
+      }
+    } else {
+      if (node.rightChild !== 0xffffffff) stack.push(node.rightChild);
+      if (node.leftChild !== 0xffffffff) stack.push(node.leftChild);
     }
   }
   return Object.freeze({ distance: minimumDistance, primitiveIndex, materialId });
@@ -249,12 +376,15 @@ export function packSDFPrimitives(scene) {
   if (!scene || !Array.isArray(scene.primitives) || scene.primitives.length < 1) {
     throw new TypeError("packSDFPrimitives requires a non-empty SDF scene.");
   }
+  const hierarchy = scene.hierarchy ?? buildSDFHierarchy(scene.primitives);
   const words = new Uint32Array(scene.primitives.length * 16);
   const floats = new Float32Array(words.buffer);
-  scene.primitives.forEach((primitive, index) => {
+  hierarchy.orderedPrimitiveIndices.forEach((originalIndex, index) => {
+    const primitive = scene.primitives[originalIndex];
     const offset = index * 16;
     words[offset] = TYPE_CODES[primitive.type];
     words[offset + 1] = primitive.materialId;
+    words[offset + 2] = originalIndex;
     switch (primitive.type) {
       case "sphere":
         floats.set([...primitive.center, primitive.radius], offset + 4);
@@ -278,6 +408,27 @@ export function packSDFPrimitives(scene) {
   return Object.freeze({
     words,
     primitiveCount: scene.primitives.length,
-    strideBytes: 64
+    strideBytes: 64,
+    nodeWords: packSDFHierarchy(hierarchy),
+    nodeCount: hierarchy.nodes.length,
+    nodeStrideBytes: 48
   });
+}
+
+export function packSDFHierarchy(hierarchy) {
+  if (!hierarchy || !Array.isArray(hierarchy.nodes) || hierarchy.nodes.length < 1) {
+    throw new TypeError("A non-empty SDF hierarchy is required.");
+  }
+  const words = new Uint32Array(hierarchy.nodes.length * 12);
+  const floats = new Float32Array(words.buffer);
+  hierarchy.nodes.forEach((node, index) => {
+    const offset = index * 12;
+    floats.set(node.min, offset);
+    words[offset + 3] = node.leftChild;
+    floats.set(node.max, offset + 4);
+    words[offset + 7] = node.rightChild;
+    words[offset + 8] = node.firstPrimitive;
+    words[offset + 9] = node.primitiveCount;
+  });
+  return words;
 }
