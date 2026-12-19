@@ -40,7 +40,6 @@ struct Parameters {
   primitiveCount: u32,
   nodeCount: u32,
   maxSteps: u32,
-  padding: u32,
   epsilon: f32,
   stepScale: f32,
   minStep: f32,
