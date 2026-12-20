@@ -575,9 +575,13 @@ export class Engine {
     const headingHeight = this.viewport.querySelector(".viewport-heading")?.getBoundingClientRect().height || 0;
     const height = Math.max(1, Math.floor(rect.height - headingHeight));
     const pixelRatio = getNativePixelRatio();
-    const pixelRatioChanged = Math.abs(this.renderer.getPixelRatio() - pixelRatio) > 1e-4;
+    const currentPixelRatio = typeof this.renderer.getPixelRatio === "function"
+      ? this.renderer.getPixelRatio()
+      : this.rendererPixelRatio;
+    const pixelRatioChanged = Math.abs(currentPixelRatio - pixelRatio) > 1e-4;
     const sizeChanged = this.viewportWidth !== width || this.viewportHeight !== height;
     if (pixelRatioChanged) this.renderer.setPixelRatio(pixelRatio);
+    this.rendererPixelRatio = pixelRatio;
     if (sizeChanged || pixelRatioChanged) this.renderer.setSize(width, height, false);
     this.viewportWidth = width;
     this.viewportHeight = height;
