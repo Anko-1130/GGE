@@ -259,6 +259,48 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
     if(button)button.textContent="Remove Demo";
     notify("Material Lab opened");
   }
+  async function openGraphicsShowcase(){
+    if(!engine||!sceneWorkspace){notify("The graphics runtime is still initializing.");return;}
+    const existing=sceneWorkspace.scenes.find(document=>document.name==="Graphics Showcase");
+    if(existing){switchScene(existing.id);notify("Graphics Showcase opened");return;}
+    const previousBackend=activeBackend;
+    notify("Preparing the separate Graphics Showcase…");
+    try{
+      let showcase;
+      if(activeBackend==="WEBGL2"){
+        const { createWebGLShowcaseScene }=await import("../graphics/WebGL/createWebGLShowcaseScene.js");
+        showcase=await createWebGLShowcaseScene(engine.renderer,null,{atmosphere:true});
+      }else{
+        const { createShowcaseScene }=await import("../graphics/createShowcaseScene.js");
+        showcase=createShowcaseScene(engine.renderer,engine.atmosphereBackgroundTexture||null);
+      }
+      const doc=sceneWorkspace.addExisting(showcase.scene,"Graphics Showcase",{
+        camera:showcase.camera,
+        controlsFactory:showcase.controlsFactory,
+        update:showcase.update?((deltaTime,elapsedTime)=>showcase.update(deltaTime,elapsedTime)):null,
+        dispose:showcase.dispose
+      });
+      if(previousBackend==="WEBGPU"){
+        const systemName="graphics-showcase-"+doc.id;
+        engine.systems.add({
+          name:systemName,
+          phase:"animation",
+          update:(_world,deltaTime,elapsedTime)=>{
+            if(sceneWorkspace?.activeId===doc.id)showcase.update?.(deltaTime,elapsedTime);
+          }
+        });
+        doc.dispose=()=>{
+          engine.systems.remove(systemName);
+          showcase.dispose?.();
+        };
+      }
+      switchScene(doc.id);
+      notify("Graphics Showcase opened in a separate scene");
+    }catch(error){
+      logConsole("Graphics Showcase could not be initialized: "+(error?.message||error),"error");
+      notify("Graphics Showcase could not be opened");
+    }
+  }
   async function saveProject(){const activeScene=scene||pendingProject;if(!activeScene){notify("No project scene to save.");return;}const projectName=($("#project-name").textContent||"Untitled Project").trim()||"Untitled Project";const documents=sceneWorkspace?.scenes||[{id:"main",name:activeScene.name||"Main Scene",scene:activeScene,locked:false}];const serialized=documents.map(doc=>{
       const helper=gizmo?.getHelper();
       const environment=doc.scene.children.filter(object=>object.userData?.ggeEnvironment);
@@ -267,7 +309,7 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
       const value=doc.scene.toJSON();
       for(const object of environment)doc.scene.add(object);
       if(helper&&doc.scene===scene)doc.scene.add(helper);
-      return {id:doc.id,name:doc.name,locked:doc.locked,scene:value};
+      return {id:doc.id,name:doc.name,locked:doc.locked,scene:value,camera:doc.camera?.toJSON?.()||null};
     });const projectDocument={format:"GGE_PROJECT",version:2,name:projectName,activeSceneId:sceneWorkspace?.activeId||documents[0].id,scenes:serialized};const data=JSON.stringify(projectDocument);try{const current=workspaceStore.getSnapshot().project;const response=current.id?await ggeApi.updateProject(current.id,{name:projectName,document:projectDocument,revision:current.revision}):await ggeApi.createProject({name:projectName,document:projectDocument});const saved=response.project;workspaceStore.setProject({id:saved.id,name:saved.name,revision:saved.revision,dirty:false});uploadPendingAssets(saved.id);logConsole("Project saved to the application server.");}catch(error){logConsole("Server save unavailable; exporting a local .gge file instead. "+error.message,"warn");}const url=URL.createObjectURL(new Blob([data],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download=(projectName.replace(/[\\:*?"<>|]/g,"_").replace(/\//g,"_")||"Untitled Project")+".gge";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notify("Project saved");}
   async function loadProject(file){
     try{
@@ -275,7 +317,19 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
       if(data.format!=="GGE_PROJECT"||(!data.scene&&!Array.isArray(data.scenes)))throw Error("Invalid GGE project file");
       if(demoGroup?.parent)toggleDemo();
       if(Array.isArray(data.scenes)&&data.scenes.length){
-        const documents=data.scenes.map((entry,index)=>({id:entry.id||"scene-"+index,name:entry.name||"Scene "+(index+1),locked:!!entry.locked,scene:new ObjectLoader().parse(entry.scene),update:null}));
+        const documents=data.scenes.map((entry,index)=>{
+          const loadedScene=new ObjectLoader().parse(entry.scene);
+          const loadedCamera=entry.camera?new ObjectLoader().parse(entry.camera):null;
+          return {
+            id:entry.id||"scene-"+index,
+            name:entry.name||"Scene "+(index+1),
+            locked:!!entry.locked,
+            scene:loadedScene,
+            camera:loadedCamera?.isCamera?loadedCamera:null,
+            controlsFactory:loadedCamera?.isCamera?element=>createSceneOrbitControls(loadedCamera,element):null,
+            update:null
+          };
+        });
         if(sceneWorkspace)sceneWorkspace.reset(documents,data.activeSceneId);
         else{sceneWorkspace=new SceneWorkspace(documents[0].scene);sceneWorkspace.reset(documents,data.activeSceneId);}
         pendingProject=null;
