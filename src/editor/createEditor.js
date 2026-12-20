@@ -712,6 +712,7 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
       const document=sceneWorkspace.get(id);if(document?.locked)throw new Error("Unlock this scene before deleting it.");
       const result=sceneWorkspace.remove(id);
       if(result.removed.scene===scene)activateSceneDocument(result.active);
+      sceneWorkspace.disposeRemoved(result.removed);
       drawSceneSelector();drawProjectTree();drawTree();notify("Scene removed");
     }catch(error){notify(error.message);}
   }
