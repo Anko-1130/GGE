@@ -755,3 +755,160 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 .tree-row, .project-item, .asset-card, .tool-button, .small-action {
   touch-action: manipulation;
 }
+
+
+/* GGE editor UI — unified PStudio-inspired slate system */
+:root {
+  --surface-0: #101319;
+  --surface-1: #191e27;
+  --surface-2: #202733;
+  --surface-3: #252e3b;
+  --line: #343f4e;
+  --line-soft: rgba(220,232,246,.08);
+  --text: #edf2f8;
+  --text-muted: #aab6c5;
+  --text-dim: #7f8da0;
+  --accent: #d1d5db;
+  --accent-soft: rgba(209,213,219,.12);
+  --danger: #ff727e;
+  background: var(--surface-0);
+  color: var(--text);
+}
+body, .app-shell { background: var(--surface-0); color: var(--text); }
+.topbar { background: #171c24; border-color: var(--line); }
+.menubar { background: #171c24; border-color: var(--line); }
+.toolbar { background: #1b222c; border-color: var(--line); }
+.viewport { background: #0d1117; }
+.viewport-heading, .panel-heading {
+  background: #1b222c;
+  color: #c1ccda;
+  border-color: var(--line);
+}
+.panel-toolbar, .asset-toolbar { background: #171d26; border-color: var(--line); }
+.editor-panel { background: var(--surface-1); }
+.hierarchy-panel, .inspector-panel, .console-panel,
+.project-panel, .asset-panel { border-color: var(--line); }
+.menu-popover, .editor-context-menu {
+  border-color: #465263;
+  border-radius: 9px;
+  background: #1b222c;
+  box-shadow: 0 16px 42px #000b;
+}
+.menu-popover button, .editor-context-menu button {
+  min-height: 36px;
+  border-radius: 6px;
+  color: var(--text);
+}
+.menu-popover button:hover, .editor-context-menu button:hover {
+  background: #303b49;
+  color: #fff;
+}
+.menubar button, .tool-button, .small-action, .panel-collapse,
+.project-folder-toggle, .project-item, .tree-row, .tree-expander,
+.asset-card, .scene-switcher select {
+  transition: background-color .12s ease, border-color .12s ease, color .12s ease;
+}
+.menubar button { min-height: 32px; border-radius: 6px; color: var(--text-muted); }
+.menubar button:hover { border-color: #465263; background: var(--surface-3); color: #fff; }
+.menu-actions button { border-color: #465263; background: #252e39; color: var(--text); }
+.toolbar { gap: 8px; }
+.tool-button {
+  min-height: 36px;
+  min-width: 76px;
+  border-radius: 6px;
+  color: #cbd5e1;
+}
+.tool-button:hover { border-color: #596879; background: #303b49; color: #fff; }
+.tool-button.is-active {
+  border-color: #687789;
+  background: #303b49;
+  color: #fff;
+  box-shadow: inset 0 0 0 1px rgba(226,232,240,.08);
+}
+.toolbar-divider { background: var(--line); }
+.panel-collapse, .small-action {
+  min-width: 32px;
+  min-height: 32px;
+  border-radius: 6px;
+  color: var(--text-muted);
+}
+.small-action:hover, .panel-collapse:hover {
+  border-color: #596879;
+  background: #303b49;
+  color: #fff;
+}
+.search-box {
+  border-color: #3c4858;
+  border-radius: 6px;
+  background: #10161e;
+}
+.search-box:focus-within { border-color: #8290a2; box-shadow: 0 0 0 2px rgba(170,182,197,.10); }
+.search-box input { color: var(--text); }
+.tree-row, .project-item, .asset-card { color: #d8e0ea; }
+.tree-row:hover, .project-item:hover, .asset-card:hover { background: #252e3b; color: #fff; }
+.tree-row.selected, .project-item.project-current, .asset-card.selected {
+  border-color: #596879;
+  background: #303b49;
+  color: #fff;
+}
+.project-folder-toggle:hover { background: #252e3b; }
+.project-root { color: #edf2f8; }
+.project-root .project-icon, .project-folder-label .project-icon,
+.project-item .project-icon { color: #b9c5d4; }
+.panel-splitter, .bottom-splitter { background: #171d26; }
+.panel-splitter:hover, .panel-splitter:active,
+.bottom-splitter:hover, .bottom-splitter:active { background: #64748b; }
+.panel-splitter.is-resizing, .bottom-splitter.is-resizing { background: #94a3b8; }
+.property-section, .component-card { border-color: var(--line); }
+.property-field input, .property-field select {
+  border-color: #3c4858;
+  border-radius: 6px;
+  background: #10161e;
+  color: var(--text);
+}
+.property-field input:focus, .property-field select:focus {
+  border-color: #8290a2;
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(170,182,197,.10);
+}
+.console-output { background: #10151c; color: #cbd6e2; }
+.toast {
+  border-color: #465263;
+  border-radius: 8px;
+  background: #202733;
+  color: #f4f6f8;
+}
+button:focus-visible, input:focus-visible, select:focus-visible {
+  outline: 2px solid #d1d5db;
+  outline-offset: 2px;
+}
+button:active:not(:disabled) { filter: brightness(1.08); }
+button:disabled { opacity: .45; cursor: not-allowed; }
+.editor-workspace { background: var(--surface-0); }
+.viewport-heading { pointer-events: none; }
+.scene-switcher { pointer-events: auto; }
+.scene-switcher select {
+  min-height: 30px;
+  padding: 0 28px 0 9px;
+  border: 1px solid #3c4858;
+  border-radius: 6px;
+  background: #202733;
+  color: var(--text);
+}
+.scene-switcher select:hover { border-color: #687789; background: #303b49; }
+.asset-card { border-color: var(--line); background: #171d26; border-radius: 7px; }
+.asset-thumb { background: #202733; }
+.editor-context-menu button.danger { color: #ff929a; }
+.editor-context-menu button.danger:hover { background: #3a2027; }
+@media (hover: none) {
+  .menubar button, .tool-button, .small-action, .panel-collapse,
+  .project-folder-toggle, .project-item, .tree-row, .asset-card {
+    transition-duration: .08s;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .menubar button, .tool-button, .small-action, .panel-collapse,
+  .project-folder-toggle, .project-item, .tree-row, .asset-card {
+    transition: none;
+  }
+}
