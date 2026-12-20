@@ -35,6 +35,14 @@ test("local artifact store streams atomically and rejects path traversal", async
     assert.equal(written.size, data.length);
     assert.equal((await store.head("projects/p/assets/a.bin")).size, data.length);
     assert.deepEqual(await readFile(path.join(directory, "projects/p/assets/a.bin")), data);
+    await assert.rejects(
+      () => store.put("projects/p/assets/too-large.bin", Readable.from([Buffer.alloc(5)]), { contentLength: 4 }),
+      /exceeds the declared size/
+    );
+    await assert.rejects(
+      () => store.put("projects/p/assets/too-small.bin", Readable.from([Buffer.alloc(2)]), { contentLength: 4 }),
+      /does not match the declared size/
+    );
     await assert.rejects(() => store.get("../../outside"), /Invalid artifact/);
     await store.delete("projects/p/assets/a.bin");
     assert.equal(await store.head("projects/p/assets/a.bin"), null);

@@ -1,11 +1,11 @@
 import { createWriteStream } from "node:fs";
-import { mkdir, readFile, rename, rm, stat } from "node:fs/promises";
+import { mkdir, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { pipeline } from "node:stream/promises";
 
 function assertSafeKey(key) {
-  if (typeof key !== "string" || !key || key.includes("\\0")) throw new Error("Invalid artifact key: empty or malformed.");
+  if (typeof key !== "string" || !key || key.includes("\0")) throw new Error("Invalid artifact key: empty or malformed.");
   const normalized = path.posix.normalize(key.replaceAll("\\", "/"));
   if (normalized.startsWith("../") || normalized === ".." || normalized.startsWith("/")) {
     throw new Error("Invalid artifact key: path must stay inside the configured storage namespace.");

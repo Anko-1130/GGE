@@ -15,7 +15,9 @@ const DEVELOPMENT = process.env.NODE_ENV !== "production";
 const SESSION_SECRET = process.env.GGE_SESSION_SECRET || (DEVELOPMENT ? "local-development-only-change-me" : "");
 const PORT = Number(process.env.PORT || (DEVELOPMENT ? 5173 : 10000));
 const MAX_BODY_BYTES = 25 * 1024 * 1024;
-const MAX_ASSET_BYTES = Number(process.env.GGE_MAX_ASSET_BYTES || 2147483648);
+const configuredAssetLimit = Number(process.env.GGE_MAX_ASSET_BYTES);
+const MAX_ASSET_BYTES = Number.isSafeInteger(configuredAssetLimit) && configuredAssetLimit > 0
+  ? configuredAssetLimit : 2147483648;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const eventHub = new EventHub();
 
