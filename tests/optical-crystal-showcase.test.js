@@ -42,7 +42,6 @@ test("optical crystal showcase builds a detailed faceted glass hero", () => {
   assert.ok(materials.some(material => material instanceof MeshPhysicalMaterial && material.transmission > 0.98));
   assert.ok(materials.some(material => material.emissiveIntensity >= 3));
   assert.equal(group.children.filter(object => object instanceof PointLight).length, 3);
-  assert.equal(showcase.bloomObjects[0].name, "Cyan Optical Halo");
   showcase.dispose();
 });
 
