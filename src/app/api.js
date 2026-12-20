@@ -37,25 +37,23 @@ export function connectRealtimeServices(store, { onError = () => {} } = {}) {
     .then(([health, session]) => {
       if (disposed) return;
       store.setConnection({ state: "online", storage: health.storage, worker: health.worker, session: session.mode });
+      if (typeof EventSource === "undefined") return;
+      source = new EventSource("/api/events");
+      source.addEventListener("open", () => { if (!disposed) store.setConnection({ state: "online" }); });
+      source.addEventListener("error", () => { if (!disposed) store.setConnection({ state: "reconnecting" }); });
+      source.addEventListener("project.updated", event => {
+        try { const payload = JSON.parse(event.data); if (payload.project) store.setProject(payload.project); }
+        catch (error) { onError(error); }
+      });
+      source.addEventListener("job.updated", event => {
+        try { const payload = JSON.parse(event.data); if (payload.job) store.upsertJob(payload.job); }
+        catch (error) { onError(error); }
+      });
     })
     .catch(error => {
       if (disposed) return;
       store.setConnection({ state: "offline", storage: "unavailable" });
       onError(error);
     });
-
-  if (typeof EventSource !== "undefined") {
-    source = new EventSource("/api/events");
-    source.addEventListener("open", () => { if (!disposed) store.setConnection({ state: "online" }); });
-    source.addEventListener("error", () => { if (!disposed) store.setConnection({ state: "reconnecting" }); });
-    source.addEventListener("project.updated", event => {
-      try { const payload = JSON.parse(event.data); if (payload.project) store.setProject(payload.project); }
-      catch (error) { onError(error); }
-    });
-    source.addEventListener("job.updated", event => {
-      try { const payload = JSON.parse(event.data); if (payload.job) store.upsertJob(payload.job); }
-      catch (error) { onError(error); }
-    });
-  }
   return () => { disposed = true; source?.close(); };
 }
