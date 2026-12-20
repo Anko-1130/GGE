@@ -63,14 +63,12 @@ export class WebGLHDRPipeline {
         target: config.target,
         exposure: config.exposure
       });
-      this.bloomPass = new WebGLSelectiveBloomPass(renderer, config.bloom);
+      // Auxiliary bloom targets are allocated only for scenes that actually
+      // register selective sources. The editor's clean initial scene does not.
+      this.bloomPass = null;
       renderer.toneMapping = NoToneMapping;
       renderer.outputColorSpace = LinearSRGBColorSpace;
       this.#createTarget(1, 1);
-      this.bloomPass.resize(
-        Math.max(1, renderer.domElement.width || 1),
-        Math.max(1, renderer.domElement.height || 1)
-      );
     } catch (error) {
       this.target?.dispose();
       this.bloomPass?.dispose();
@@ -145,7 +143,7 @@ export class WebGLHDRPipeline {
     if (this.target.width !== width || this.target.height !== height) {
       this.#createTarget(width, height);
     }
-    this.bloomPass.resize(width, height);
+    this.bloomPass?.resize(width, height);
   }
 
   render(scene, camera) {
@@ -170,7 +168,15 @@ export class WebGLHDRPipeline {
     // full-screen passes. Skip it exactly when there are no registered
     // selective sources; scenes that use bloom retain the full configured
     // HDR resolution, thresholds and blur quality.
-    const hasBloomSources = (scene.userData?.ggeBloomSourceCount || 0) > 0;
+    const hasBloomSources = this.config.bloom.enabled &&
+      (scene.userData?.ggeBloomSourceCount || 0) > 0;
+    if (hasBloomSources && !this.bloomPass) {
+      this.bloomPass = new WebGLSelectiveBloomPass(renderer, this.config.bloom);
+      this.bloomPass.resize(
+        Math.max(1, renderer.domElement.width),
+        Math.max(1, renderer.domElement.height)
+      );
+    }
     const bloomTexture = hasBloomSources ? this.bloomPass.render(scene, camera) : null;
     this.outputTransform.render(renderer, this.target.texture, previousTarget, {
       bloomTexture: bloomTexture || this.outputTransform.blackBloomTexture,
