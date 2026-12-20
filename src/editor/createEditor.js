@@ -37,7 +37,7 @@ export function createEditor(root) {
   <main class="app-shell">
     <header class="topbar"><a class="wordmark" href="/" aria-label="Graphics Game Engine"><span class="wordmark__copy"><strong>GRAPHICS GAME ENGINE</strong></span></a>
       <div class="topbar__right"><i class="status-dot" id="engine-status-dot"></i><span id="engine-status">STARTING</span><span class="version-label">0.1.0</span></div></header>
-    <nav class="menubar"><div class="menu-group"><button data-menu="project">Project</button><button data-menu="edit">Edit</button><button data-menu="view">View</button><button class="scene-menu-button" data-action="toggle-scene-fullscreen" aria-pressed="false">Scene</button><button data-menu="help">Help</button></div><span class="menu-context" id="project-name">UNTITLED PROJECT</span><div class="menu-actions"><button data-action="save" title="Save project">${icon("save")}<span>Save</span></button><button data-action="open-project" title="Open project">${icon("open")}<span>Open</span></button></div><div class="menu-popover" id="menu-popover" hidden></div></nav>
+    <nav class="menubar"><div class="menu-group"><button data-menu="project" aria-haspopup="menu" aria-expanded="false">Project</button><button data-menu="edit" aria-haspopup="menu" aria-expanded="false">Edit</button><button data-menu="view" aria-haspopup="menu" aria-expanded="false">View</button><button class="scene-menu-button" data-action="toggle-scene-fullscreen" aria-pressed="false">Scene</button><button data-menu="help" aria-haspopup="menu" aria-expanded="false">Help</button></div><span class="menu-context" id="project-name">UNTITLED PROJECT</span><div class="menu-actions"><button data-action="save" title="Save project">${icon("save")}<span>Save</span></button><button data-action="open-project" title="Open project">${icon("open")}<span>Open</span></button></div><div class="menu-popover" id="menu-popover" role="menu" aria-label="Editor menu" hidden></div></nav>
     <div class="toolbar">
       <div class="toolbar-scroll">
         <div class="tool-group" aria-label="Scene tools">
@@ -159,7 +159,7 @@ export function createEditor(root) {
   function filterInspector(){const query=$("#inspector-search").value.trim().toLowerCase();inspector.querySelectorAll(".property-section").forEach(section=>{section.hidden=!!query&&!section.textContent.toLowerCase().includes(query);});}
   function isObjectLocked(object){for(let current=object;current&&current!==scene;current=current.parent)if(current.userData?.ggeLocked)return true;return !!sceneWorkspace?.active?.locked;}
   function select(o){selected=o&&isPickable(o)?o:null;if(gizmo){if(selected&&mode!=="select"&&!isObjectLocked(selected))gizmo.attach(selected);else gizmo.detach();}$("#selection-label").textContent=selected?label(selected):"No selection";drawTree();drawInspector();}
-  function setMode(v){mode=v;root.querySelectorAll("[data-tool]").forEach(b=>b.classList.toggle("is-active",b.dataset.tool===v));if(gizmo){gizmo.setMode(v==="translate"?"translate":v==="rotate"?"rotate":"scale");if(selected&&v!=="select"&&!isObjectLocked(selected))gizmo.attach(selected);else gizmo.detach();}}
+  function setMode(v){mode=v;root.querySelectorAll("[data-tool]").forEach(b=>{const active=b.dataset.tool===v;b.classList.toggle("is-active",active);b.setAttribute("aria-pressed",String(active));});if(gizmo){gizmo.setMode(v==="translate"?"translate":v==="rotate"?"rotate":"scale");if(selected&&v!=="select"&&!isObjectLocked(selected))gizmo.attach(selected);else gizmo.detach();}}
   function duplicate(){if(!selected?.parent)return;if(isObjectLocked(selected)){notify("Unlock this object or scene before editing.");return;}if(selected===demoGroup){notify("The Material Lab demo is already a complete scene group.");return;}const copy=selected.clone(true);copy.name=label(selected)+" Copy";copy.position.x+=.35;selected.parent.add(copy);select(copy);notify("Object duplicated");}
   function removeSelected(){if(!selected?.parent)return;if(isObjectLocked(selected)){notify("Unlock this object or scene before editing.");return;}if(selected===demoGroup){toggleDemo();return;}const o=selected;select(null);o.parent.remove(o);notify("Object removed");}
   async function toggleDemo(){
@@ -515,7 +515,7 @@ export function createEditor(root) {
       const object=scene?.getObjectByProperty("uuid",target.uuid);if(!object)return;
       if(action==="lock"){object.userData.ggeLocked=!object.userData.ggeLocked;if(selected===object)select(object);else drawTree();notify(object.userData.ggeLocked?"Object locked":"Object unlocked");}
       else if(action==="duplicate"){select(object);duplicate();}
-      else if(action==="rename"){const next=window.prompt("Object name",label(object));if(next!==null&&next.trim()){object.name=next.trim();if(selected===object)drawInspector();drawTree();notify("Object renamed");}}
+      else if(action==="rename"){if(isObjectLocked(object)){notify("Unlock this object or scene before editing.");return;}const next=window.prompt("Object name",label(object));if(next!==null&&next.trim()){object.name=next.trim();if(selected===object)drawInspector();drawTree();notify("Object renamed");}}
       else if(action==="delete"){select(object);removeSelected();}
     }
   }
@@ -631,7 +631,6 @@ export function createEditor(root) {
       const direction=negative?-1:1,step=event.shiftKey?32:12;
       const workspace=$("#editor-workspace").getBoundingClientRect();
       const dock=$(".bottom-dock").getBoundingClientRect();
-      const value=(property,fallback)=>parseFloat(getComputedStyle(root).getPropertyValue(property))||fallback;
       if(split.dataset.split==="left"){
         const current=root.querySelector(".hierarchy-panel").getBoundingClientRect().width;
         root.style.setProperty("--left-width",Math.max(190,Math.min(360,current+direction*step))+"px");
