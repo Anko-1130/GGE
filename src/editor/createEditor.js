@@ -265,7 +265,7 @@ export function createEditor(root) {
       if(previousHelper?.parent)previousHelper.parent.remove(previousHelper);
       gizmo.dispose?.();
     }
-    engine=e;scene=s;sceneWorkspace=new SceneWorkspace(s);sceneWorkspace.active.update=update;gizmo=new TransformControls(engine.camera,engine.renderer.domElement);
+    engine=e;if(!sceneWorkspace){scene=s;sceneWorkspace=new SceneWorkspace(s);sceneWorkspace.active.update=update;}else{scene=sceneWorkspace.active.scene;if(scene!==s){if(activeBackend==="WEBGL2")engine.setScene(scene,engine.camera,{update:sceneWorkspace.active.update||null});else engine.setScene(scene,engine.camera);}}gizmo=new TransformControls(engine.camera,engine.renderer.domElement);
     gizmo.addEventListener("dragging-changed",ev=>{if(engine.controls)engine.controls.enabled=!ev.value;});
     gizmo.addEventListener("objectChange",refreshInspectorValues);scene.add(gizmo.getHelper());
     if(pendingProject){scene.children.filter(o=>!o.isLight&&!o.isCamera&&o!==gizmo.getHelper()).slice().forEach(o=>scene.remove(o));pendingProject.children.filter(o=>!o.isLight&&!o.isCamera).forEach(o=>scene.add(o));pendingProject=null;}
