@@ -180,20 +180,25 @@ export function createEditor(root) {
     if(button)button.textContent="Remove Demo";
     notify("Material Lab opened");
   }
-  function saveProject(){const activeScene=scene||pendingProject;if(!activeScene){notify("No project scene to save.");return;}const projectName=($("#project-name").textContent||"Untitled Project").trim()||"Untitled Project";const helper=gizmo?.getHelper();if(helper)activeScene.remove(helper);const serialized=activeScene.toJSON();if(helper)activeScene.add(helper);const data=JSON.stringify({format:"GGE_PROJECT",version:1,name:projectName,scene:serialized});const url=URL.createObjectURL(new Blob([data],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download=(projectName.replace(/[\\:*?"<>|]/g,"_").replace(/\//g,"_")||"Untitled Project")+".gge";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notify("Project saved");}
+  function saveProject(){const activeScene=scene||pendingProject;if(!activeScene){notify("No project scene to save.");return;}const projectName=($("#project-name").textContent||"Untitled Project").trim()||"Untitled Project";const documents=sceneWorkspace?.scenes||[{id:"main",name:activeScene.name||"Main Scene",scene:activeScene,locked:false}];const serialized=documents.map(doc=>{const helper=gizmo?.getHelper();if(helper&&doc.scene===scene)doc.scene.remove(helper);const value=doc.scene.toJSON();if(helper&&doc.scene===scene)doc.scene.add(helper);return {id:doc.id,name:doc.name,locked:doc.locked,scene:value};});const data=JSON.stringify({format:"GGE_PROJECT",version:2,name:projectName,activeSceneId:sceneWorkspace?.activeId||documents[0].id,scenes:serialized});const url=URL.createObjectURL(new Blob([data],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download=(projectName.replace(/[\\:*?"<>|]/g,"_").replace(/\//g,"_")||"Untitled Project")+".gge";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notify("Project saved");}
   async function loadProject(file){
     try{
       const data=JSON.parse(await file.text());
-      if(data.format!=="GGE_PROJECT"||!data.scene)throw Error("Invalid GGE project file");
+      if(data.format!=="GGE_PROJECT"||(!data.scene&&!Array.isArray(data.scenes)))throw Error("Invalid GGE project file");
       if(demoGroup?.parent)toggleDemo();
-      const parsed=new ObjectLoader().parse(data.scene);
-      if(!scene)pendingProject=parsed;
-      else{
-        scene.children.filter(o=>!o.isLight&&!o.isCamera&&o!==gizmo?.getHelper()).slice().forEach(o=>scene.remove(o));
-        parsed.children.filter(o=>!o.isLight&&!o.isCamera).forEach(o=>scene.add(o));
+      if(Array.isArray(data.scenes)&&data.scenes.length){
+        const documents=data.scenes.map((entry,index)=>({id:entry.id||"scene-"+index,name:entry.name||"Scene "+(index+1),locked:!!entry.locked,scene:new ObjectLoader().parse(entry.scene),update:null}));
+        if(sceneWorkspace)sceneWorkspace.reset(documents,data.activeSceneId);
+        else{sceneWorkspace=new SceneWorkspace(documents[0].scene);sceneWorkspace.reset(documents,data.activeSceneId);}
+        scene=sceneWorkspace.active.scene;pendingProject=null;
+        if(engine){if(activeBackend==="WEBGL2")engine.setScene(scene,engine.camera,{update:sceneWorkspace.active.update||null});else engine.setScene(scene,engine.camera);}
+      }else{
+        const parsed=new ObjectLoader().parse(data.scene);
+        if(!scene)pendingProject=parsed;
+        else{scene.children.filter(o=>!o.isLight&&!o.isCamera&&o!==gizmo?.getHelper()).slice().forEach(o=>scene.remove(o));parsed.children.filter(o=>!o.isLight&&!o.isCamera).forEach(o=>scene.add(o));}
       }
       $("#project-name").textContent=(data.name||file.name).replace(/\.gge$/i,"");
-      select(null);drawTree();drawProjectTree();notify("Project opened");
+      select(null);drawSceneSelector();drawTree();drawProjectTree();notify("Project opened");
     }catch(error){notify("Could not open project: "+error.message);}
   }
   async function importFiles(files){
@@ -405,9 +410,9 @@ export function createEditor(root) {
       else if(name==="frame"&&selected&&engine?.controls){engine.controls.target.copy(selected.getWorldPosition(new Vector3()));engine.controls.update();}
       else if(name==="demo")toggleDemo();
       else if(name.startsWith("collapse:"))togglePanel(name.slice(9));
-      else if(name==="new"){if(demoGroup?.parent)toggleDemo();const activeScene=scene||pendingProject;if(activeScene)activeScene.children.filter(o=>!o.isLight&&!o.isCamera&&o!==gizmo?.getHelper()).slice().forEach(o=>activeScene.remove(o));select(null);pendingProject=scene?null:new Group();if(pendingProject)pendingProject.name="Scene";assets=[];$("#project-name").textContent="Untitled Project";drawAssets();drawTree();notify("New project created");}
+      else if(name==="new"){if(demoGroup?.parent)toggleDemo();const fresh=new Scene();fresh.name="Main Scene";fresh.background=new Color("#080b11");sceneWorkspace=new SceneWorkspace(fresh);scene=fresh;pendingProject=null;if(engine){if(activeBackend==="WEBGL2")engine.setScene(scene,engine.camera,{update:null});else engine.setScene(scene,engine.camera);}select(null);assets=[];$("#project-name").textContent="Untitled Project";drawAssets();drawSceneSelector();drawTree();drawProjectTree();notify("New project created");}
       else if(name==="reset"){for(const property of ["--left-width","--right-width","--bottom-height","--project-width","--console-width"])root.style.removeProperty(property);root.querySelectorAll(".editor-panel").forEach(p=>p.classList.remove("collapsed"));try{localStorage.removeItem(LAYOUT_KEY);}catch{}}
-      else if(name==="shortcuts")notify("Q / W / E / R: tools    Ctrl / Cmd + S: Save    Ctrl / Cmd + D: Duplicate");
+      else if(name==="shortcuts")notify("Q / W / E / R: tools · Ctrl / Cmd + S: Save · Ctrl / Cmd + D: Duplicate · Long press: item actions");
       return;
     }
     const projectToggle=e.target.closest("[data-project-toggle]");
@@ -425,7 +430,6 @@ export function createEditor(root) {
   $("#asset-search").addEventListener("input",drawAssets);
   $("#project-search").addEventListener("input",drawProjectTree);
   $("#inspector-search").addEventListener("input",filterInspector);
-  $("#scene-select").addEventListener("change",e=>switchScene(e.target.value));
   $("#scene-select").addEventListener("change",e=>switchScene(e.target.value));
   root.addEventListener("keydown",e=>{if(e.key==="Escape"&&!menuPopover.hidden){menuPopover.hidden=true;delete menuPopover.dataset.menuName;return;}if(["INPUT","TEXTAREA"].includes(e.target.tagName))return;if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="s"){e.preventDefault();saveProject();}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="d"){e.preventDefault();duplicate();}else if(["q","w","e","r"].includes(e.key.toLowerCase()))setMode(({q:"select",w:"translate",e:"rotate",r:"scale"})[e.key.toLowerCase()]);else if(e.key==="Delete"||e.key==="Backspace")removeSelected();else if(e.key.toLowerCase()==="f"&&selected&&engine?.controls){engine.controls.target.copy(selected.getWorldPosition(new Vector3()));engine.controls.update();}});
   $("#asset-input").addEventListener("change",e=>{void importFiles([...e.target.files]);e.target.value="";});$("#project-input").addEventListener("change",e=>{if(e.target.files[0])void loadProject(e.target.files[0]);e.target.value="";});
