@@ -1,8 +1,5 @@
 import { Color, Group, ObjectLoader, Raycaster, Scene, Vector2, Vector3, TextureLoader } from "three";
 import { SceneWorkspace } from "./SceneWorkspace.js";
-import { TransformControls } from "three/addons/controls/TransformControls.js";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { createMaterialLabDemo, disposeMaterialLabDemo } from "../graphics/createMaterialLabDemo.js";
 
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const LAYOUT_KEY = "gge.editor.layout.v2";
@@ -161,10 +158,11 @@ export function createEditor(root) {
   function setMode(v){mode=v;root.querySelectorAll("[data-tool]").forEach(b=>b.classList.toggle("is-active",b.dataset.tool===v));if(gizmo){gizmo.setMode(v==="translate"?"translate":v==="rotate"?"rotate":"scale");if(selected&&v!=="select"&&!isObjectLocked(selected))gizmo.attach(selected);else gizmo.detach();}}
   function duplicate(){if(!selected?.parent)return;if(isObjectLocked(selected)){notify("Unlock this object or scene before editing.");return;}if(selected===demoGroup){notify("The Material Lab demo is already a complete scene group.");return;}const copy=selected.clone(true);copy.name=label(selected)+" Copy";copy.position.x+=.35;selected.parent.add(copy);select(copy);notify("Object duplicated");}
   function removeSelected(){if(!selected?.parent)return;if(isObjectLocked(selected)){notify("Unlock this object or scene before editing.");return;}if(selected===demoGroup){toggleDemo();return;}const o=selected;select(null);o.parent.remove(o);notify("Object removed");}
-  function toggleDemo(){
+  async function toggleDemo(){
     if(demoGroup?.parent){
       const removing=demoGroup;
       if(selected===removing||removing.getObjectById(selected?.id))select(null);
+      const { disposeMaterialLabDemo } = await import("../graphics/createMaterialLabDemo.js");
       disposeMaterialLabDemo(removing);
       demoGroup=null;
       if(demoRestore&&engine?.camera){
@@ -195,6 +193,7 @@ export function createEditor(root) {
       cameraPosition:engine.camera?.position?.clone?.()||null,
       target:controls?.target?.clone?.()||null
     };
+    const { createMaterialLabDemo } = await import("../graphics/createMaterialLabDemo.js");
     demoGroup=createMaterialLabDemo();
     demoGroup.position.copy(center);
     scene.add(demoGroup);
@@ -248,6 +247,7 @@ export function createEditor(root) {
       assets.push(item);
       if(model){
         try{
+          const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
           const gltf=await new GLTFLoader().loadAsync(url);
           const object=gltf.scene||gltf.scenes[0];
           object.name=file.name.replace(/\.[^.]+$/,"");
@@ -575,7 +575,7 @@ export function createEditor(root) {
       else if(name==="frame"&&selected&&engine?.controls){engine.controls.target.copy(selected.getWorldPosition(new Vector3()));engine.controls.update();}
       else if(name==="toggle-scene-fullscreen")setSceneFullscreen(!viewport.classList.contains("is-fullscreen"));
       else if(name==="exit-scene-fullscreen")setSceneFullscreen(false);
-      else if(name==="demo")toggleDemo();
+      else if(name==="demo")void toggleDemo();
       else if(name.startsWith("collapse:"))togglePanel(name.slice(9));
       else if(name==="new"){if(demoGroup?.parent)toggleDemo();const fresh=new Scene();fresh.name="Main Scene";fresh.background=new Color("#080b11");sceneWorkspace=new SceneWorkspace(fresh);pendingProject=null;activateSceneDocument(sceneWorkspace.active);assets=[];$("#project-name").textContent="Untitled Project";drawAssets();drawSceneSelector();drawTree();drawProjectTree();notify("New project created");}
       else if(name==="reset"){for(const property of ["--left-width","--right-width","--bottom-height","--project-width","--console-width"])root.style.removeProperty(property);root.querySelectorAll(".editor-panel").forEach(p=>p.classList.remove("collapsed"));try{localStorage.removeItem(LAYOUT_KEY);}catch{}}
