@@ -1703,13 +1703,15 @@ button:disabled { cursor: not-allowed; opacity: .45; }
     min-height: 0;
     overflow: hidden;
     background: #101010;
+    --mobile-nav-height: 80px;
+    --mobile-dock-height: clamp(128px, 36%, 220px);
   }
 
   .editor-workspace > .viewport,
   .editor-workspace > .hierarchy-panel,
   .editor-workspace > .inspector-panel {
     position: absolute;
-    inset: 0 0 40%;
+    inset: 0 0 calc(var(--mobile-nav-height) + var(--mobile-dock-height));
     display: none;
     width: 100%;
     height: auto;
@@ -1731,7 +1733,7 @@ button:disabled { cursor: not-allowed; opacity: .45; }
   .editor-workspace .bottom-dock > .asset-panel,
   .editor-workspace .bottom-dock > .console-panel {
     position: absolute;
-    inset: 60% 0 96px;
+    inset: calc(100% - var(--mobile-nav-height) - var(--mobile-dock-height)) 0 var(--mobile-nav-height);
     display: none;
     width: 100%;
     height: auto;
@@ -1768,12 +1770,12 @@ button:disabled { cursor: not-allowed; opacity: .45; }
     z-index: 24;
   }
   .mobile-main-nav {
-    bottom: 48px;
-    height: 48px;
+    bottom: 40px;
+    height: 40px;
   }
   .mobile-dock-nav {
     bottom: 0;
-    height: 48px;
+    height: 40px;
     border-top-color: #454545;
     background: #202020;
   }
@@ -1828,7 +1830,7 @@ button:disabled { cursor: not-allowed; opacity: .45; }
   .editor-workspace .asset-grid { padding: 10px 12px; }
   .editor-workspace .asset-card { width: min(30%, 132px); }
   .editor-workspace .console-output { font-size: 11px; }
-  .toast { bottom: calc(108px + env(safe-area-inset-bottom, 0px)); }
+  .toast { bottom: calc(88px + env(safe-area-inset-bottom, 0px)); }
 }
 
 @media (max-width: 520px) {
