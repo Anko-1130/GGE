@@ -136,6 +136,7 @@ export function createEditor(root) {
   const label = o => o.name || o.type || "Object";
   const isPickable = o => o !== scene && !o.userData?.ggeEnvironment && o.type !== "TransformControlsPlane" && !(gizmo && (o === gizmo.getHelper() || gizmo.getHelper().getObjectById(o.id)));
   function drawTree() {
+    const focusedUuid=hierarchy.contains(document.activeElement)?document.activeElement.closest("[data-uuid]")?.dataset.uuid:null;
     const treeScene=scene||pendingProject;if(!treeScene){hierarchy.innerHTML = '<div class="empty-state">No scene loaded.</div>';return;}
     const query=$("#hierarchy-search").value.trim().toLowerCase();
     const contains=(o)=>!query||label(o).toLowerCase().includes(query)||o.children.some(contains);
@@ -149,6 +150,7 @@ export function createEditor(root) {
     }).join("");
     const rows=render(treeScene);
     hierarchy.innerHTML='<div class="tree-root">'+icon("folder")+'<strong>Scene</strong></div>'+(rows||'<div class="empty-state">No matching objects.</div>');
+    if(focusedUuid)hierarchy.querySelector('[data-uuid="'+focusedUuid+'"]')?.focus({preventScroll:true});
   }
   const num=(name,key,v)=>`<label class="property-field"><span>${name}</span><input type="number" step=".01" data-prop="${key}" value="${Number(v).toFixed(3)}"></label>`;
   function drawInspector(){
@@ -292,10 +294,12 @@ export function createEditor(root) {
     drawAssets();drawTree();drawProjectTree();
   }
   function drawAssets(){
+    const focusedIndex=assetsEl.contains(document.activeElement)?Number(document.activeElement.closest("[data-asset]")?.dataset.asset):null;
     const query=$("#asset-search").value.trim().toLowerCase();
     const filtered=assets.map((asset,index)=>({asset,index})).filter(({asset})=>!query||asset.name.toLowerCase().includes(query)||asset.type.toLowerCase().includes(query));
     $("#asset-count").textContent=assets.length+" assets";
     assetsEl.innerHTML=filtered.map(({asset,index})=>'<button class="asset-card '+(selectedAssets.has(index)?"selected":"")+'" aria-pressed="'+selectedAssets.has(index)+'" data-asset="'+index+'" data-context-asset="'+index+'"><span class="asset-thumb">'+icon(asset.type==="MODEL"?"cube":"image","asset-icon")+'</span><span class="asset-name" title="'+esc(asset.name)+'">'+esc(asset.name)+'</span><small>'+(asset.locked?icon("lock","tree-lock"):"")+(asset.type==="MODEL"?"Model":"Texture")+" · "+(asset.status==="FAILED"?"Failed":"Ready")+"</small></button>").join("")||(query?'<div class="asset-empty">No matching assets.</div>':'<div class="asset-empty">No assets yet. Use Import to add models or textures.</div>');
+    if(Number.isInteger(focusedIndex))assetsEl.querySelector('[data-asset="'+focusedIndex+'"]')?.focus({preventScroll:true});
     drawProjectTree();
   }
   function drawProjectTree(){
@@ -641,7 +645,7 @@ export function createEditor(root) {
     const sceneItem=e.target.closest("[data-scene-id]");if(sceneItem){switchScene(sceneItem.dataset.sceneId);return;}
     const action=e.target.closest("[data-action]");
     if(action){
-      const name=action.dataset.action;closeMenu(false);
+      const name=action.dataset.action;closeMenu(true);
       if(name==="save")saveProject();
       else if(name==="create-scene")createScene();
       else if(name==="scene-options"){const active=sceneWorkspace?.active;if(active){const rect=action.getBoundingClientRect();openContextMenu({type:"scene",id:active.id},rect.left,rect.bottom+4);}}
