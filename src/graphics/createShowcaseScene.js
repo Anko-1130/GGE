@@ -1,5 +1,5 @@
 import {
-  Color, IcosahedronGeometry, Mesh, MeshPhysicalMaterial, MeshStandardMaterial,
+  Color, FogExp2, IcosahedronGeometry, Mesh, MeshPhysicalMaterial, MeshStandardMaterial,
   PerspectiveCamera, PlaneGeometry, PMREMGenerator, Scene, SphereGeometry, TorusKnotGeometry
 } from "three/webgpu";
 import { float, mrt } from "three/tsl";
@@ -8,6 +8,7 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { createLighting } from "./Lighting/createLighting.js";
 import { createSnowMaterial, createIceMaterial } from "./Materials/CryosphereMaterials.js";
 import { createSnowCrystalGeometry, createIceCrystalGeometry } from "./Materials/SnowCrystalGeometry.js";
+import { createOpticalCrystalShowcase } from "./createOpticalCrystalShowcase.js";
 
 function disposeSceneResources(scene) {
   const geometries = new Set();
@@ -75,7 +76,10 @@ export function createShowcaseScene(renderer, skyBackgroundTexture = null, optio
   }
 
   const scene = new Scene();
-  scene.background = skyBackgroundTexture || new Color("#080b11");
+  // Keep the atmosphere-derived PMREM as the material environment while
+  // presenting the crystal against a dark, controlled showcase backdrop.
+  scene.background = new Color("#020812");
+  scene.fog = new FogExp2(new Color("#020812"), 0.018);
   scene.environment = environmentTarget.texture;
   // Keep global environment energy in one place; do not multiply it again
   // with arbitrary per-material envMapIntensity values.
@@ -90,9 +94,9 @@ export function createShowcaseScene(renderer, skyBackgroundTexture = null, optio
     cryosphere: "spectral snow albedo, grain-scale BSSRDF and dispersive ice transmission"
   });
 
-  const camera = new PerspectiveCamera(48, 1, 0.05, 500);
-  camera.position.set(8.4, 5.8, 10.8);
-  camera.lookAt(0, 1, 0);
+  const camera = new PerspectiveCamera(42, 1, 0.05, 500);
+  camera.position.set(3.05, 2.0, 6.25);
+  camera.lookAt(0, 0.12, 0);
   const lighting = createLighting(scene, {
     camera,
     intensity: quality.sunIntensity,
@@ -105,25 +109,25 @@ export function createShowcaseScene(renderer, skyBackgroundTexture = null, optio
 
   const floor = new Mesh(
     new PlaneGeometry(200, 200),
-    new MeshStandardMaterial({ color: 0x111722, roughness: 0.82, metalness: 0.02 })
+    new MeshPhysicalMaterial({
+      color: new Color("#071321"),
+      roughness: 0.24,
+      metalness: 0.58,
+      clearcoat: 0.92,
+      clearcoatRoughness: 0.11
+    })
   );
   floor.rotation.x = -Math.PI / 2;
   floor.position.y = -0.9;
   floor.receiveShadow = true;
   scene.add(floor);
 
-  const heroMaterial = new MeshPhysicalMaterial({
-    color: new Color("#93aee8"), metalness: 0.72, roughness: 0.2,
-    clearcoat: 0.8, clearcoatRoughness: 0.12,
-    emissive: new Color("#102c55"), emissiveIntensity: 1.1, envMapIntensity: 1
-  });
-  heroMaterial.mrtNode = mrt({ bloomIntensity: float(0.85) });
-  const animatedObject = new Mesh(new TorusKnotGeometry(1.12, 0.34, 320, 40, 2, 3), heroMaterial);
-  animatedObject.name = "GGE Showcase Knot";
-  animatedObject.position.set(0, 1.15, 0);
-  animatedObject.castShadow = true;
-  animatedObject.receiveShadow = true;
-  scene.add(animatedObject);
+  const opticalShowcase = createOpticalCrystalShowcase();
+  scene.add(opticalShowcase.group);
+  for (const object of opticalShowcase.bloomObjects) {
+    object.material.mrtNode = mrt({ bloomIntensity: float(0.92) });
+  }
+  const animatedObject = opticalShowcase.animatedObject;
 
   const left = new Mesh(
     new SphereGeometry(0.82, 72, 56),
@@ -219,11 +223,19 @@ export function createShowcaseScene(renderer, skyBackgroundTexture = null, optio
 
   const controlsFactory = (element) => {
     const controls = new OrbitControls(camera, element);
-    controls.target.set(0, 0.7, 0);
+    controls.target.set(0, 0.08, 0);
     controls.enableDamping = true;
-    controls.dampingFactor = 0.06;
-    controls.minDistance = 3.2;
-    controls.maxDistance = 32;
+    controls.dampingFactor = 0.055;
+    controls.autoRotate = true;
+    controls.autoRotateSpeed = 0.28;
+    controls.enablePan = true;
+    controls.screenSpacePanning = true;
+    controls.panSpeed = 0.62;
+    controls.rotateSpeed = 0.58;
+    controls.zoomSpeed = 0.78;
+    controls.minDistance = 2.45;
+    controls.maxDistance = 12;
+    controls.minPolarAngle = 0.12;
     controls.maxPolarAngle = Math.PI * 0.49;
     controls.update();
     return controls;
@@ -231,8 +243,12 @@ export function createShowcaseScene(renderer, skyBackgroundTexture = null, optio
 
   return {
     scene, camera, animatedObject, lighting, controlsFactory, refreshEnvironment,
+    update(deltaTime, elapsedTime) {
+      opticalShowcase.update(deltaTime, elapsedTime);
+    },
     dispose() {
       scene.environment = null;
+      opticalShowcase.dispose();
       environmentTarget.dispose();
       lighting.csm.dispose();
       lighting.moon.removeFromParent();
