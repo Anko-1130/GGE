@@ -1,6 +1,8 @@
 import { Color, Group, ObjectLoader, Raycaster, Scene, Vector2, Vector3, TextureLoader } from "three";
 import { SceneWorkspace } from "./SceneWorkspace.js";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
+import { createWorkspaceStore } from "../app/WorkspaceStore.js";
+import { ggeApi } from "../app/api.js";
 
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const LAYOUT_KEY = "gge.editor.layout.v2";
@@ -32,7 +34,7 @@ const ICON_PATHS = {
   copy: '<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>',
 };
 function icon(name, className = "icon") { return '<svg class="' + className + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICON_PATHS[name] || ICON_PATHS.object) + '</svg>'; }
-export function createEditor(root) {
+export function createEditor(root, { workspaceStore = createWorkspaceStore() } = {}) {
   root.innerHTML = `
   <main class="app-shell">
     <header class="topbar"><a class="wordmark" href="/" aria-label="Graphics Game Engine"><span class="wordmark__copy"><strong>GRAPHICS GAME ENGINE</strong></span></a>
@@ -170,14 +172,14 @@ export function createEditor(root) {
     if(!selectedObjects.size)selected=null;
     if(gizmo){if(selected&&selectedObjects.size===1&&mode!=="select"&&!isObjectLocked(selected))gizmo.attach(selected);else gizmo.detach();}
     $("#selection-label").textContent=selectedObjects.size>1?selectedObjects.size+" objects selected":selected?label(selected):"No selection";
-    drawTree();drawInspector();
+    drawTree();drawInspector();workspaceStore.setSelection({objectIds:[...selectedObjects],assetIds:[...selectedAssets]});
   }
   function selectObjectRange(target){
     const visible=[...hierarchy.querySelectorAll("[data-uuid]")].map(row=>row.dataset.uuid),end=visible.indexOf(target.dataset.uuid);
     if(end<0)return;const start=objectRangeAnchor?visible.indexOf(objectRangeAnchor):end,from=Math.min(start<0?end:start,end),to=Math.max(start<0?end:start,end);
     selectedObjects.clear();for(const uuid of visible.slice(from,to+1))selectedObjects.add(uuid);
     objectRangeAnchor=target.dataset.uuid;const active=scene||pendingProject;selected=active?.getObjectByProperty("uuid",target.dataset.uuid)||null;
-    if(gizmo)gizmo.detach();$("#selection-label").textContent=selectedObjects.size+" objects selected";drawTree();drawInspector();
+    if(gizmo)gizmo.detach();$("#selection-label").textContent=selectedObjects.size+" objects selected";drawTree();drawInspector();workspaceStore.setSelection({objectIds:[...selectedObjects],assetIds:[...selectedAssets]});
   }
   function selectAssetRange(target){
     const visible=[...assetsEl.querySelectorAll("[data-asset]")].map(row=>Number(row.dataset.asset)),end=visible.indexOf(Number(target.dataset.asset));
@@ -239,7 +241,7 @@ export function createEditor(root) {
     if(button)button.textContent="Remove Demo";
     notify("Material Lab opened");
   }
-  function saveProject(){const activeScene=scene||pendingProject;if(!activeScene){notify("No project scene to save.");return;}const projectName=($("#project-name").textContent||"Untitled Project").trim()||"Untitled Project";const documents=sceneWorkspace?.scenes||[{id:"main",name:activeScene.name||"Main Scene",scene:activeScene,locked:false}];const serialized=documents.map(doc=>{
+  async function saveProject(){const activeScene=scene||pendingProject;if(!activeScene){notify("No project scene to save.");return;}const projectName=($("#project-name").textContent||"Untitled Project").trim()||"Untitled Project";const documents=sceneWorkspace?.scenes||[{id:"main",name:activeScene.name||"Main Scene",scene:activeScene,locked:false}];const serialized=documents.map(doc=>{
       const helper=gizmo?.getHelper();
       const environment=doc.scene.children.filter(object=>object.userData?.ggeEnvironment);
       if(helper&&doc.scene===scene)doc.scene.remove(helper);
@@ -248,7 +250,7 @@ export function createEditor(root) {
       for(const object of environment)doc.scene.add(object);
       if(helper&&doc.scene===scene)doc.scene.add(helper);
       return {id:doc.id,name:doc.name,locked:doc.locked,scene:value};
-    });const data=JSON.stringify({format:"GGE_PROJECT",version:2,name:projectName,activeSceneId:sceneWorkspace?.activeId||documents[0].id,scenes:serialized});const url=URL.createObjectURL(new Blob([data],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download=(projectName.replace(/[\\:*?"<>|]/g,"_").replace(/\//g,"_")||"Untitled Project")+".gge";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notify("Project saved");}
+    });const projectDocument={format:"GGE_PROJECT",version:2,name:projectName,activeSceneId:sceneWorkspace?.activeId||documents[0].id,scenes:serialized};const data=JSON.stringify(projectDocument);try{const current=workspaceStore.getSnapshot().project;const response=current.id?await ggeApi.updateProject(current.id,{name:projectName,document:projectDocument,revision:current.revision}):await ggeApi.createProject({name:projectName,document:projectDocument});const saved=response.project;workspaceStore.setProject({id:saved.id,name:saved.name,revision:saved.revision,dirty:false});logConsole("Project saved to the application server.");}catch(error){logConsole("Server save unavailable; exporting a local .gge file instead. "+error.message,"warn");}const url=URL.createObjectURL(new Blob([data],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download=(projectName.replace(/[\\:*?"<>|]/g,"_").replace(/\//g,"_")||"Untitled Project")+".gge";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notify("Project saved");}
   async function loadProject(file){
     try{
       const data=JSON.parse(await file.text());
@@ -479,59 +481,42 @@ export function createEditor(root) {
     el.querySelector("button")?.focus({preventScroll:true});
   }
   function setMobilePanel(name){
-    const mainPanels={
-      Graph:root.querySelector(".hierarchy-panel"),
-      Preview:viewport,
-      Scene:viewport,
-      Inspector:root.querySelector(".inspector-panel")
-    };
-    if(mainPanels[name]){
-      const activeName=name==="Scene"?"Preview":name;
-      for(const [panelName,panel] of Object.entries(mainPanels)){
-        if(panelName==="Scene")continue;
-        panel.classList.toggle("mobile-active",panelName===activeName);
-      }
-      root.querySelectorAll("[data-main-panel]").forEach(button=>{
-        button.setAttribute("aria-selected",String(button.dataset.mainPanel===activeName));
-      });
+    const mainAliases={Graph:"Graph",Preview:"Preview",Scene:"Preview",Inspector:"Inspector"};
+    if(mainAliases[name]){
+      const mainPanel=mainAliases[name];
+      workspaceStore.setWorkspace({mainPanel});
       closePanelPicker();
-      if(activeName==="Preview"){
+      if(mainPanel==="Preview"){
         engine?._handleResize?.();
         requestAnimationFrame(()=>engine?._handleResize?.());
       }
       return;
     }
-    const dockAliases={
-      "Assets Browser":"Project",
-      "Project":"Project",
-      "Assets":"Asset Browser",
-      "Asset Browser":"Asset Browser",
-      "Console":"Console"
-    };
-    const dockName=dockAliases[name];
-    if(!dockName)return;
-    const dockPanels={
-      Project:root.querySelector(".project-panel"),
-      "Asset Browser":root.querySelector(".asset-panel"),
-      Console:root.querySelector(".console-panel")
-    };
-    for(const [panelName,panel] of Object.entries(dockPanels)){
-      panel.classList.toggle("mobile-active",panelName===dockName);
-    }
-    root.querySelectorAll("[data-dock-panel]").forEach(button=>{
-      button.setAttribute("aria-selected",String(button.dataset.dockPanel===dockName));
-    });
+    const dockAliases={"Assets Browser":"Project",Project:"Project",Assets:"Asset Browser","Asset Browser":"Asset Browser",Console:"Console"};
+    const dockPanel=dockAliases[name];
+    if(!dockPanel)return;
+    workspaceStore.setWorkspace({dockPanel});
   }
   function setSceneFullscreen(enabled){
-    const active=Boolean(enabled);
-    viewport.classList.toggle("is-fullscreen",active);
-    root.querySelectorAll(".scene-menu-button").forEach(button=>button.setAttribute("aria-pressed",String(active)));
+    const sceneFullscreen=Boolean(enabled);
+    workspaceStore.setWorkspace({sceneFullscreen,...(sceneFullscreen?{mainPanel:"Preview"}:{})});
     closeScenePicker();
     closePanelPicker();
-    if(active)setMobilePanel("Preview");
     engine?._handleResize?.();
     requestAnimationFrame(()=>engine?._handleResize?.());
   }
+  function applyWorkspacePresentation(workspace){
+    const mainPanels={Graph:root.querySelector(".hierarchy-panel"),Preview:viewport,Inspector:root.querySelector(".inspector-panel")};
+    for(const [name,panel] of Object.entries(mainPanels))panel?.classList.toggle("mobile-active",name===workspace.mainPanel);
+    root.querySelectorAll("[data-main-panel]").forEach(button=>button.setAttribute("aria-selected",String(button.dataset.mainPanel===workspace.mainPanel)));
+    const dockPanels={Project:root.querySelector(".project-panel"),"Asset Browser":root.querySelector(".asset-panel"),Console:root.querySelector(".console-panel")};
+    for(const [name,panel] of Object.entries(dockPanels))panel?.classList.toggle("mobile-active",name===workspace.dockPanel);
+    root.querySelectorAll("[data-dock-panel]").forEach(button=>button.setAttribute("aria-selected",String(button.dataset.dockPanel===workspace.dockPanel)));
+    viewport.classList.toggle("is-fullscreen",Boolean(workspace.sceneFullscreen));
+    root.querySelectorAll(".scene-menu-button").forEach(button=>button.setAttribute("aria-pressed",String(Boolean(workspace.sceneFullscreen))));
+  }
+  workspaceStore.subscribeSelector(state=>state.workspace,applyWorkspacePresentation);
+  applyWorkspacePresentation(workspaceStore.getSnapshot().workspace);
   const menuPopover=$("#menu-popover");
   function closeContextMenu(restoreFocus=false){contextMenu.hidden=true;contextTarget=null;if(restoreFocus)contextMenu._returnFocus?.focus({preventScroll:true});contextMenu._returnFocus=null;}
   function openContextMenu(target,x,y){

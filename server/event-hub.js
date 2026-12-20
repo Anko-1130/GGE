@@ -1,0 +1,48 @@
+export class EventHub {
+  constructor() { this.clients = new Set(); this.listener = null; }
+  async connect(pool) {
+    if (this.listener) return;
+    const client = await pool.connect();
+    this.listener = client;
+    client.on("notification", message => {
+      if (message.channel !== "gge_events") return;
+      try { this.#dispatch(JSON.parse(message.payload)); } catch {}
+    });
+    client.on("error", error => {
+      for (const subscriber of this.clients) subscriber.response.destroy(error);
+      this.clients.clear();
+    });
+    await client.query("LISTEN gge_events");
+  }
+  async publish(event, pool = null) {
+    if (pool) await pool.query("SELECT pg_notify('gge_events',$1)", [JSON.stringify(event)]);
+    else this.#dispatch(event);
+  }
+  subscribe(response, ownerId, projectId = null) {
+    const subscriber = { response, ownerId, projectId };
+    this.clients.add(subscriber);
+    response.write("event: connected\ndata: {}\n\n");
+    const heartbeat = setInterval(() => {
+      if (!response.destroyed) response.write(": keep-alive\n\n");
+    }, 25000);
+    response.on("close", () => { clearInterval(heartbeat); this.clients.delete(subscriber); });
+  }
+  #dispatch(event) {
+    for (const subscriber of this.clients) {
+      if (event.ownerId !== subscriber.ownerId) continue;
+      if (subscriber.projectId && event.projectId && subscriber.projectId !== event.projectId) continue;
+      if (subscriber.response.destroyed) { this.clients.delete(subscriber); continue; }
+      const type = String(event.type ?? "message").replace(/[^a-zA-Z0-9._-]/g, "");
+      subscriber.response.write("event: " + type + "\ndata: " + JSON.stringify(event) + "\n\n");
+    }
+  }
+  async close() {
+    for (const subscriber of this.clients) subscriber.response.end();
+    this.clients.clear();
+    if (this.listener) {
+      try { await this.listener.query("UNLISTEN gge_events"); } catch {}
+      this.listener.release();
+      this.listener = null;
+    }
+  }
+}
