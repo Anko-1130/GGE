@@ -1,4 +1,6 @@
 import "./styles.css";
+import { createWorkspaceStore } from "./app/WorkspaceStore.js";
+import { connectRealtimeServices } from "./app/api.js";
 import { createEditor } from "./editor/createEditor.js";
 import {
   detectGraphicsBackends,
@@ -8,7 +10,11 @@ import {
 const root = document.querySelector("#root");
 if (!root) throw new Error("GGE bootstrap failed: #root was not found.");
 
-const editor = createEditor(root);
+const workspaceStore = createWorkspaceStore();
+const editor = createEditor(root, { workspaceStore });
+const disconnectRealtime = connectRealtimeServices(workspaceStore, {
+  onError: error => editor.log("Application API: " + error.message, "warn")
+});
 let activeEngine = null;
 let activeShowcase = null;
 
@@ -179,6 +185,7 @@ async function boot() {
 }
 
 window.addEventListener("pagehide", () => {
+  disconnectRealtime();
   activeShowcase?.dispose();
   void activeEngine?.dispose();
 }, { once: true });
