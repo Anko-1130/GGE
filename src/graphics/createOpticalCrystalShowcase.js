@@ -292,7 +292,10 @@ export function createOpticalCrystalShowcase({ createPhysicalMaterial = null } =
   return {
     group: root,
     animatedObject: shell,
-    bloomObjects: [halo],
+    bloomSources: [
+      { object: shell, intensity: 0.2 },
+      { object: halo, intensity: 0.92 }
+    ],
     update,
     dispose() {
       if (disposed) return;
