@@ -17,7 +17,11 @@ test("optical crystal showcase builds a detailed faceted glass hero", () => {
   assert.equal(group.name, "GGE Optical Crystal Showcase");
   assert.equal(group.userData.ggeDemo, "optical-crystal");
   assert.equal(showcase.animatedObject.name, "Optical Crystal — Faceted Spectral Glass");
-  assert.equal(showcase.bloomObjects.length, 1);
+  assert.deepEqual(showcase.bloomSources.map(source => source.intensity), [0.2, 0.92]);
+  assert.deepEqual(
+    showcase.bloomSources.map(source => source.object.name),
+    ["Optical Crystal — Faceted Spectral Glass", "Cyan Optical Halo"]
+  );
 
   const shell = showcase.animatedObject;
   assert.ok(shell.geometry.isBufferGeometry);
