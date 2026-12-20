@@ -44,7 +44,7 @@ function createMotionTarget(width, height) {
   return target;
 }
 
-function injectMotionShader(shader) {
+export function injectWebGLMotionVectorShader(shader) {
   const commonMarker = "#include <common>";
   const projectMarker = "#include <project_vertex>";
   const outputMarker = "#include <opaque_fragment>";
@@ -139,7 +139,7 @@ export class WebGLMotionVectorPass {
     this.material.depthTest = true;
     this.material.depthWrite = true;
     this.material.onBeforeCompile = (shader) => {
-      injectMotionShader(shader);
+      injectWebGLMotionVectorShader(shader);
       shader.uniforms.ggePreviousViewProjection = {
         value: this.previousViewProjection
       };
@@ -201,6 +201,7 @@ export class WebGLMotionVectorPass {
       previous.copy(this.matrixWorld);
     };
     this.attachedObjects.add(object);
+    object.updateWorldMatrix?.(true, false);
     this.originalHooks.set(object, {
       before: previousBefore,
       after: previousAfter
