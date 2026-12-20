@@ -3,6 +3,8 @@ import { setTimeout as delay } from "node:timers/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { createArtifactStore } from "../storage/artifact-store.js";
+import { PostgresStore } from "../data-store.js";
+import { initializePlatformSchema } from "../platform-schema.js";
 import { runCpuJob, runGpuJob } from "../jobs/handlers.js";
 
 const workerId = randomUUID();
@@ -146,8 +148,8 @@ export async function startWorker() {
     connectionTimeoutMillis: 8000, idleTimeoutMillis: 30000
   });
   await pool.query("SELECT 1");
-  const { rows } = await pool.query("SELECT to_regclass('public.gge_jobs') AS jobs");
-  if (!rows[0]?.jobs) throw new Error("GGE schema is not initialized. Run npm run db:migrate before starting workers.");
+  await new PostgresStore(pool).initialize();
+  await initializePlatformSchema(pool);
   try { artifacts = await createArtifactStore(); }
   catch (error) { console.warn("GGE artifact storage is not configured; asset jobs will remain unavailable:", error.message); }
   await recoverExpiredJobs();
