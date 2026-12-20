@@ -574,10 +574,11 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
     }
     bindGizmo(engine.camera);
     scene.add(gizmo.getHelper());
+    const restoredPendingProject=Boolean(pendingProject);
     if(pendingProject){scene.children.filter(o=>!o.isLight&&!o.isCamera&&o!==gizmo.getHelper()).slice().forEach(o=>scene.remove(o));pendingProject.children.filter(o=>!o.isLight&&!o.isCamera).forEach(o=>scene.add(o));pendingProject=null;}
     for(const asset of assets)if(asset.object&&!asset.object.parent)scene.add(asset.object);
     engine?.syncSceneGeometry?.();
-    if(pendingProject)void sceneWorkspace.enableNightSky().catch(error=>logConsole("Night sky restoration failed: "+error.message,"warn"));
+    if(restoredPendingProject)void sceneWorkspace.enableNightSky().catch(error=>logConsole("Night sky restoration failed: "+error.message,"warn"));
     scene.traverse(o=>{if(o.children.length)expandedNodes.add(o.uuid);});
     if(mode!=="select")gizmo.setMode(mode==="translate"?"translate":mode==="rotate"?"rotate":"scale");
     if(selected&&selected.parent&&mode!=="select"&&!isObjectLocked(selected))gizmo.attach(selected);else gizmo.detach();
