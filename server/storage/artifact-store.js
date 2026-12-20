@@ -1,12 +1,13 @@
 import { createWriteStream } from "node:fs";
-import { Transform } from "node:stream";
+import { PassThrough, Transform } from "node:stream";
 import { mkdir, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { pipeline } from "node:stream/promises";
 
 function createSizeLimiter(expectedBytes) {
-  if (!Number.isSafeInteger(expectedBytes) || expectedBytes < 0) return new Transform();
+  if (expectedBytes == null) return new PassThrough();
+  if (!Number.isSafeInteger(expectedBytes) || expectedBytes < 0) throw new TypeError("A valid artifact content length is required.");
   let total = 0;
   return new Transform({
     transform(chunk, encoding, callback) {
@@ -22,7 +23,7 @@ function createSizeLimiter(expectedBytes) {
 }
 
 function limitedReadable(body, expectedBytes) {
-  if (!Number.isSafeInteger(expectedBytes) || expectedBytes < 0) return body;
+  if (expectedBytes == null) return body;
   const limiter = createSizeLimiter(expectedBytes);
   pipeline(body, limiter).catch(error => limiter.destroy(error));
   return limiter;
