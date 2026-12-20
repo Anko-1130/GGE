@@ -248,7 +248,7 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
     demoGroup=createMaterialLabDemo();
     demoGroup.position.copy(center);
     scene.add(demoGroup);
-    engine?.notifySceneGeometryAdded?.();
+    engine?.syncSceneGeometry?.();
     if(engine.camera&&demoRestore.cameraPosition){
       const shift=center.clone().sub(originalTarget);
       engine.camera.position.add(shift);
@@ -433,7 +433,7 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
           object.name=file.name.replace(/\.[^.]+$/,"");
           if(scene){
             scene.add(object);
-            engine?.notifySceneGeometryAdded?.();
+            engine?.syncSceneGeometry?.();
           }
           item.object=object;
         }catch(error){item.status="FAILED";item.error=error.message;logConsole("Could not import "+file.name+": "+error.message,"error");}
