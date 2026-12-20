@@ -245,6 +245,12 @@ export function createEditor(root) {
     projectTree.innerHTML='<div class="project-root">'+icon("folder","project-icon")+'<strong>'+esc(sceneName)+'</strong></div><div class="project-section">'+toggle("scenes","Scenes","object",hasScene?1:0)+(scenesExpanded?sceneRows:"")+'</div><div class="project-section">'+toggle("assets","Assets","folder",assets.length)+assetRows+'</div>'+empty;
   }
   function attachEngine(e,s){
+    if(gizmo){
+      gizmo.detach?.();
+      const previousHelper=gizmo.getHelper?.();
+      if(previousHelper?.parent)previousHelper.parent.remove(previousHelper);
+      gizmo.dispose?.();
+    }
     engine=e;scene=s;gizmo=new TransformControls(engine.camera,engine.renderer.domElement);
     gizmo.addEventListener("dragging-changed",ev=>{if(engine.controls)engine.controls.enabled=!ev.value;});
     gizmo.addEventListener("objectChange",refreshInspectorValues);scene.add(gizmo.getHelper());
