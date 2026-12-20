@@ -20,6 +20,7 @@ export function createDefaultEditorScene({ name = "Main Scene" } = {}) {
   scene.name = name;
   scene.background = new Color("#202329");
   scene.userData.ggeEditorDefault = true;
+  scene.userData.ggeNightSkyEnabled = false;
   // A mesh-free edit scene has no occluders; enable contact AO when geometry is imported.
   scene.userData.ggeContactAOEnabled = false;
 
