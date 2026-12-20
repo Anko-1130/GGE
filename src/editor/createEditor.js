@@ -1,4 +1,5 @@
-import { Group, ObjectLoader, Raycaster, Vector2, Vector3, TextureLoader } from "three";
+import { Color, Group, ObjectLoader, Raycaster, Scene, Vector2, Vector3, TextureLoader } from "three";
+import { SceneWorkspace } from "./SceneWorkspace.js";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { createMaterialLabDemo, disposeMaterialLabDemo } from "../graphics/createMaterialLabDemo.js";
@@ -27,6 +28,7 @@ const ICON_PATHS = {
   search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>',
   save: '<path d="M5 3h12l4 4v14H3V3h2Z"/><path d="M7 3v6h10V3M7 21v-8h10v8"/>',
   open: '<path d="M3 7h7l2 2h9v10H3V7Z"/><path d="M3 7V5a2 2 0 0 1 2-2h5l2 2"/>',
+  lock: '<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/>',
 };
 function icon(name, className = "icon") { return '<svg class="' + className + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICON_PATHS[name] || ICON_PATHS.object) + '</svg>'; }
 export function createEditor(root) {
@@ -60,7 +62,7 @@ export function createEditor(root) {
     <section class="editor-workspace" id="editor-workspace">
       <aside class="editor-panel hierarchy-panel" data-panel="Hierarchy"><div class="panel-heading"><strong>HIERARCHY</strong><button class="panel-collapse" data-collapse="Hierarchy" title="Collapse Hierarchy" aria-label="Collapse Hierarchy">${icon("minus")}</button></div><div class="panel-toolbar"><label class="search-box">${icon("search")}<input id="hierarchy-search" type="search" placeholder="Search objects" autocomplete="off"></label><button class="small-action" data-action="create-group" title="Create group">${icon("plus")}<span>Group</span></button></div><div class="hierarchy-tree" id="hierarchy-tree"></div></aside>
       <div class="panel-splitter splitter-left" data-split="left"></div>
-      <main class="viewport" id="viewport" aria-label="Scene viewport"><div class="viewport-heading"><strong>PREVIEW</strong></div></main>
+      <main class="viewport" id="viewport" aria-label="Scene viewport"><div class="viewport-heading"><strong>SCENE</strong><div class="scene-switcher"><select id="scene-select" aria-label="Active scene"></select><button class="small-action" data-action="create-scene" title="Create scene">+</button><button class="small-action" data-action="scene-options" title="Scene options">•••</button></div></div></main>
       <div class="panel-splitter splitter-right" data-split="right"></div>
       <aside class="editor-panel inspector-panel" data-panel="Inspector"><div class="panel-heading"><strong>INSPECTOR</strong><button class="panel-collapse" data-collapse="Inspector" title="Collapse Inspector" aria-label="Collapse Inspector">${icon("minus")}</button></div><div class="panel-toolbar inspector-toolbar"><label class="search-box">${icon("search")}<input id="inspector-search" type="search" placeholder="Search properties" autocomplete="off"></label></div><div class="inspector-content" id="inspector-content"><div class="empty-state">Select an object to inspect its properties.</div></div></aside>
       <div class="panel-splitter splitter-bottom" data-split="bottom"></div>
@@ -84,11 +86,12 @@ export function createEditor(root) {
       </section>
     </section>
     
-    <input id="asset-input" type="file" accept=".glb,.gltf,.png,.jpg,.jpeg,.webp" multiple hidden><input id="project-input" type="file" accept=".gge,.json" hidden><div class="toast" id="editor-toast" role="status"></div>
+    <input id="asset-input" type="file" accept=".glb,.gltf,.png,.jpg,.jpeg,.webp" multiple hidden><input id="project-input" type="file" accept=".gge,.json" hidden><div class="editor-context-menu" id="editor-context-menu" role="menu" hidden></div><div class="toast" id="editor-toast" role="status"></div>
   </main>`;
   const $ = s => root.querySelector(s), viewport=$("#viewport"), status=$("#engine-status"), dot=$("#engine-status-dot");
-  const hierarchy=$("#hierarchy-tree"), inspector=$("#inspector-content"), assetsEl=$("#asset-grid"), projectTree=$("#project-tree"), toast=$("#editor-toast");
+  const hierarchy=$("#hierarchy-tree"), inspector=$("#inspector-content"), assetsEl=$("#asset-grid"), projectTree=$("#project-tree"), toast=$("#editor-toast"), contextMenu=$("#editor-context-menu");
   let engine=null, scene=null, gizmo=null, selected=null, mode="select", assets=[], mobilePanel="Scene", toastTimer, pendingProject=null;
+  let sceneWorkspace=null, contextTarget=null, longPressTimer=0, suppressClickUntil=0, suppressClickTarget=null, longPressOrigin=null;
   let activeBackend="WEBGPU";
   let demoGroup=null, demoRestore=null;
   const expandedNodes = new Set();
@@ -105,7 +108,8 @@ export function createEditor(root) {
       const children=o.children.filter(isPickable);
       const expanded=!!query||expandedNodes.has(o.uuid);
       const arrow=children.length?'<button class="tree-expander" data-expand="'+o.uuid+'" aria-expanded="'+expanded+'" aria-label="'+(expanded?"Collapse":"Expand")+' '+esc(label(o))+'">'+icon(expanded?"chevronDown":"chevronRight")+"</button>":'<span class="tree-expander-spacer"></span>';
-      const row='<div class="tree-entry" style="--depth:'+depth+'">'+arrow+'<button class="tree-row '+(o===selected?"selected":"")+'" data-uuid="'+o.uuid+'">'+icon(o.isMesh?"cube":o.isGroup?"folder":o.isLight?"light":o.isCamera?"camera":"object","tree-icon")+'<span class="tree-name">'+esc(label(o))+'</span><small>'+esc(o.type)+'</small></button></div>';
+      const locked=!!o.userData?.ggeLocked;
+      const row='<div class="tree-entry" style="--depth:'+depth+'">'+arrow+'<button class="tree-row '+(o===selected?"selected":"")+'" data-uuid="'+o.uuid+'" data-context-object="'+o.uuid+'">'+icon(o.isMesh?"cube":o.isGroup?"folder":o.isLight?"light":o.isCamera?"camera":"object","tree-icon")+'<span class="tree-name">'+esc(label(o))+'</span>'+(locked?icon("lock","tree-lock"):"")+'<small>'+esc(o.type)+'</small></button></div>';
       return '<div class="tree-node">'+row+(children.length&&expanded?'<div class="tree-children">'+render(o,depth+1)+'</div>':"")+'</div>';
     }).join("");
     const rows=render(treeScene);
@@ -114,17 +118,18 @@ export function createEditor(root) {
   const num=(name,key,v)=>`<label class="property-field"><span>${name}</span><input type="number" step=".01" data-prop="${key}" value="${Number(v).toFixed(3)}"></label>`;
   function drawInspector(){
     if(!selected){inspector.innerHTML='<p class="empty-state">Select an object to inspect its properties.</p>';return;}
-    const p=selected.position,r=selected.rotation,s=selected.scale,m=Array.isArray(selected.material)?selected.material[0]:selected.material;
-    inspector.innerHTML=`<section class="property-section"><h3>OBJECT <small>${esc(selected.type.toUpperCase())}</small></h3><label class="property-field"><span>Name</span><input type="text" data-prop="name" value="${esc(selected.name)}"></label><label class="property-field"><span>Visible</span><input type="checkbox" data-prop="visible" ${selected.visible?"checked":""}></label></section>
+    const p=selected.position,r=selected.rotation,s=selected.scale,m=Array.isArray(selected.material)?selected.material[0]:selected.material,locked=isObjectLocked(selected);
+    inspector.innerHTML=`<section class="property-section"><h3>OBJECT <small>${esc(selected.type.toUpperCase())}</small></h3><label class="property-field"><span>Name</span><input type="text" data-prop="name" value="${esc(selected.name)}"></label><label class="property-field"><span>Visible</span><input type="checkbox" data-prop="visible" ${selected.visible?"checked":""}></label><label class="property-field"><span>Lock editing</span><input type="checkbox" data-prop="ggeLocked" ${locked?"checked":""}></label></section>
       <section class="property-section"><h3>TRANSFORM</h3><h4>POSITION</h4><div class="vector-grid">${num("X","position.x",p.x)}${num("Y","position.y",p.y)}${num("Z","position.z",p.z)}</div><h4>ROTATION · RADIANS</h4><div class="vector-grid">${num("X","rotation.x",r.x)}${num("Y","rotation.y",r.y)}${num("Z","rotation.z",r.z)}</div><h4>SCALE</h4><div class="vector-grid">${num("X","scale.x",s.x)}${num("Y","scale.y",s.y)}${num("Z","scale.z",s.z)}</div></section>
       ${m?`<section class="property-section"><h3>MATERIAL <small>${esc(m.type.toUpperCase())}</small></h3>${m.color?`<label class="property-field"><span>Base Color</span><input type="color" data-prop="material.color" value="#${m.color.getHexString()}"></label>`:""}${Number.isFinite(m.roughness)?num("Roughness","material.roughness",m.roughness):""}${Number.isFinite(m.metalness)?num("Metalness","material.metalness",m.metalness):""}</section>`:""}<section class="property-section"><h3>COMPONENTS</h3><p class="component-row">Transform · Active</p>${selected.isMesh?`<div class="component-card"><strong>Mesh Renderer</strong><label class="property-field"><span>Cast Shadows</span><input type="checkbox" data-prop="castShadow" ${selected.castShadow?"checked":""}></label><label class="property-field"><span>Receive Shadows</span><input type="checkbox" data-prop="receiveShadow" ${selected.receiveShadow?"checked":""}></label><label class="property-field"><span>Frustum Culling</span><input type="checkbox" data-prop="frustumCulled" ${selected.frustumCulled?"checked":""}></label></div>`:""}<p class="component-row">${esc(selected.type)} · Scene Object</p></section>`;
     filterInspector();
   }
   function filterInspector(){const query=$("#inspector-search").value.trim().toLowerCase();inspector.querySelectorAll(".property-section").forEach(section=>{section.hidden=!!query&&!section.textContent.toLowerCase().includes(query);});}
-  function select(o){selected=o&&isPickable(o)?o:null;if(gizmo){if(selected&&mode!=="select")gizmo.attach(selected);else gizmo.detach();}$("#selection-label").textContent=selected?label(selected):"No selection";drawTree();drawInspector();}
-  function setMode(v){mode=v;root.querySelectorAll("[data-tool]").forEach(b=>b.classList.toggle("is-active",b.dataset.tool===v));if(gizmo){gizmo.setMode(v==="translate"?"translate":v==="rotate"?"rotate":"scale");if(selected&&v!=="select")gizmo.attach(selected);else gizmo.detach();}}
-  function duplicate(){if(!selected?.parent)return;if(selected===demoGroup){notify("The Material Lab demo is already a complete scene group.");return;}const copy=selected.clone(true);copy.name=label(selected)+" Copy";copy.position.x+=.35;selected.parent.add(copy);select(copy);notify("Object duplicated");}
-  function removeSelected(){if(!selected?.parent)return;if(selected===demoGroup){toggleDemo();return;}const o=selected;select(null);o.parent.remove(o);notify("Object removed");}
+  function isObjectLocked(object){for(let current=object;current&&current!==scene;current=current.parent)if(current.userData?.ggeLocked)return true;return !!sceneWorkspace?.active?.locked;}
+  function select(o){selected=o&&isPickable(o)?o:null;if(gizmo){if(selected&&mode!=="select"&&!isObjectLocked(selected))gizmo.attach(selected);else gizmo.detach();}$("#selection-label").textContent=selected?label(selected):"No selection";drawTree();drawInspector();}
+  function setMode(v){mode=v;root.querySelectorAll("[data-tool]").forEach(b=>b.classList.toggle("is-active",b.dataset.tool===v));if(gizmo){gizmo.setMode(v==="translate"?"translate":v==="rotate"?"rotate":"scale");if(selected&&v!=="select"&&!isObjectLocked(selected))gizmo.attach(selected);else gizmo.detach();}}
+  function duplicate(){if(!selected?.parent)return;if(isObjectLocked(selected)){notify("Unlock this object or scene before editing.");return;}if(selected===demoGroup){notify("The Material Lab demo is already a complete scene group.");return;}const copy=selected.clone(true);copy.name=label(selected)+" Copy";copy.position.x+=.35;selected.parent.add(copy);select(copy);notify("Object duplicated");}
+  function removeSelected(){if(!selected?.parent)return;if(isObjectLocked(selected)){notify("Unlock this object or scene before editing.");return;}if(selected===demoGroup){toggleDemo();return;}const o=selected;select(null);o.parent.remove(o);notify("Object removed");}
   function toggleDemo(){
     if(demoGroup?.parent){
       const removing=demoGroup;
@@ -175,26 +180,31 @@ export function createEditor(root) {
     if(button)button.textContent="Remove Demo";
     notify("Material Lab opened");
   }
-  function saveProject(){const activeScene=scene||pendingProject;if(!activeScene){notify("No project scene to save.");return;}const projectName=($("#project-name").textContent||"Untitled Project").trim()||"Untitled Project";const helper=gizmo?.getHelper();if(helper)activeScene.remove(helper);const serialized=activeScene.toJSON();if(helper)activeScene.add(helper);const data=JSON.stringify({format:"GGE_PROJECT",version:1,name:projectName,scene:serialized});const url=URL.createObjectURL(new Blob([data],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download=(projectName.replace(/[\\:*?"<>|]/g,"_").replace(/\//g,"_")||"Untitled Project")+".gge";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notify("Project saved");}
+  function saveProject(){const activeScene=scene||pendingProject;if(!activeScene){notify("No project scene to save.");return;}const projectName=($("#project-name").textContent||"Untitled Project").trim()||"Untitled Project";const documents=sceneWorkspace?.scenes||[{id:"main",name:activeScene.name||"Main Scene",scene:activeScene,locked:false}];const serialized=documents.map(doc=>{const helper=gizmo?.getHelper();if(helper&&doc.scene===scene)doc.scene.remove(helper);const value=doc.scene.toJSON();if(helper&&doc.scene===scene)doc.scene.add(helper);return {id:doc.id,name:doc.name,locked:doc.locked,scene:value};});const data=JSON.stringify({format:"GGE_PROJECT",version:2,name:projectName,activeSceneId:sceneWorkspace?.activeId||documents[0].id,scenes:serialized});const url=URL.createObjectURL(new Blob([data],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download=(projectName.replace(/[\\:*?"<>|]/g,"_").replace(/\//g,"_")||"Untitled Project")+".gge";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notify("Project saved");}
   async function loadProject(file){
     try{
       const data=JSON.parse(await file.text());
-      if(data.format!=="GGE_PROJECT"||!data.scene)throw Error("Invalid GGE project file");
+      if(data.format!=="GGE_PROJECT"||(!data.scene&&!Array.isArray(data.scenes)))throw Error("Invalid GGE project file");
       if(demoGroup?.parent)toggleDemo();
-      const parsed=new ObjectLoader().parse(data.scene);
-      if(!scene)pendingProject=parsed;
-      else{
-        scene.children.filter(o=>!o.isLight&&!o.isCamera&&o!==gizmo?.getHelper()).slice().forEach(o=>scene.remove(o));
-        parsed.children.filter(o=>!o.isLight&&!o.isCamera).forEach(o=>scene.add(o));
+      if(Array.isArray(data.scenes)&&data.scenes.length){
+        const documents=data.scenes.map((entry,index)=>({id:entry.id||"scene-"+index,name:entry.name||"Scene "+(index+1),locked:!!entry.locked,scene:new ObjectLoader().parse(entry.scene),update:null}));
+        if(sceneWorkspace)sceneWorkspace.reset(documents,data.activeSceneId);
+        else{sceneWorkspace=new SceneWorkspace(documents[0].scene);sceneWorkspace.reset(documents,data.activeSceneId);}
+        pendingProject=null;
+        activateSceneDocument(sceneWorkspace.active);
+      }else{
+        const parsed=new ObjectLoader().parse(data.scene);
+        if(!scene)pendingProject=parsed;
+        else{scene.children.filter(o=>!o.isLight&&!o.isCamera&&o!==gizmo?.getHelper()).slice().forEach(o=>scene.remove(o));parsed.children.filter(o=>!o.isLight&&!o.isCamera).forEach(o=>scene.add(o));}
       }
       $("#project-name").textContent=(data.name||file.name).replace(/\.gge$/i,"");
-      select(null);drawTree();drawProjectTree();notify("Project opened");
+      select(null);drawSceneSelector();drawTree();drawProjectTree();notify("Project opened");
     }catch(error){notify("Could not open project: "+error.message);}
   }
   async function importFiles(files){
     for(const file of files){
       const ext=file.name.split(".").pop().toLowerCase(),url=URL.createObjectURL(file),model=["glb","gltf"].includes(ext);
-      const item={name:file.name,type:model?"MODEL":"TEXTURE",url,status:"READY",object:null,texture:null};
+      const item={name:file.name,type:model?"MODEL":"TEXTURE",url,status:"READY",object:null,texture:null,locked:false};
       assets.push(item);
       if(model){
         try{
@@ -215,7 +225,7 @@ export function createEditor(root) {
     const query=$("#asset-search").value.trim().toLowerCase();
     const filtered=assets.map((asset,index)=>({asset,index})).filter(({asset})=>!query||asset.name.toLowerCase().includes(query)||asset.type.toLowerCase().includes(query));
     $("#asset-count").textContent=assets.length+" assets";
-    assetsEl.innerHTML=filtered.map(({asset,index})=>'<button class="asset-card" data-asset="'+index+'"><span class="asset-thumb">'+icon(asset.type==="MODEL"?"cube":"image","asset-icon")+'</span><span class="asset-name" title="'+esc(asset.name)+'">'+esc(asset.name)+'</span><small>'+(asset.type==="MODEL"?"Model":"Texture")+" · "+(asset.status==="FAILED"?"Failed":"Ready")+"</small></button>").join("")||(query?'<div class="asset-empty">No matching assets.</div>':'<div class="asset-empty">No assets yet. Use Import to add models or textures.</div>');
+    assetsEl.innerHTML=filtered.map(({asset,index})=>'<button class="asset-card" data-asset="'+index+'" data-context-asset="'+index+'"><span class="asset-thumb">'+icon(asset.type==="MODEL"?"cube":"image","asset-icon")+'</span><span class="asset-name" title="'+esc(asset.name)+'">'+esc(asset.name)+'</span><small>'+(asset.locked?icon("lock","tree-lock"):"")+(asset.type==="MODEL"?"Model":"Texture")+" · "+(asset.status==="FAILED"?"Failed":"Ready")+"</small></button>").join("")||(query?'<div class="asset-empty">No matching assets.</div>':'<div class="asset-empty">No assets yet. Use Import to add models or textures.</div>');
     drawProjectTree();
   }
   function drawProjectTree(){
@@ -233,54 +243,206 @@ export function createEditor(root) {
     const group=(key,title,items,type)=>{
       if(!items.length)return "";
       const expanded=projectExpanded.has(key)||!!query;
-      const rows=items.map(({asset,index})=>'<button class="project-item" data-project-asset="'+index+'">'+icon(type==="MODEL"?"cube":"image","project-icon")+'<span title="'+esc(asset.name)+'">'+esc(asset.name)+'</span></button>').join("");
+      const rows=items.map(({asset,index})=>'<button class="project-item" data-project-asset="'+index+'" data-context-asset="'+index+'">'+icon(type==="MODEL"?"cube":"image","project-icon")+'<span title="'+esc(asset.name)+'">'+esc(asset.name)+'</span>'+(asset.locked?icon("lock","tree-lock"):"")+"</button>").join("");
       return '<div class="project-subfolder">'+toggle(key,title,"folder",items.length)+(expanded?'<div class="project-folder-items">'+(rows||'<div class="project-empty">No matching files</div>')+'</div>':"")+'</div>';
     };
     const scenesExpanded=projectExpanded.has("scenes")||!!query;
     const assetsExpanded=projectExpanded.has("assets")||!!query;
-    const sceneRows=sceneVisible?'<div class="project-folder-items"><div class="project-item project-current">'+icon("object","project-icon")+'<span>Current Scene</span></div></div>':(!hasScene&&!query?'<div class="project-empty">No scene loaded</div>':"");
+    const sceneDocuments=sceneWorkspace?.scenes||[];
+     const sceneRows=sceneDocuments.filter(doc=>!query||doc.name.toLowerCase().includes(query)).map(doc=>'<button class="project-item '+(doc.id===sceneWorkspace.activeId?"project-current":"") + '" data-scene-id="'+esc(doc.id)+'" data-context-scene="'+esc(doc.id)+'">'+icon("object","project-icon")+'<span>'+esc(doc.name)+'</span>'+(doc.locked?icon("lock","tree-lock"):"")+"</button>").join("")||(!hasScene&&!query?'<div class="project-empty">No scenes yet</div>':"");
     const assetRows=assetsExpanded?(group("models","Models",models,"MODEL")+group("textures","Textures",textures,"TEXTURE")+(!models.length&&!textures.length&&!query?'<div class="project-empty">No assets imported</div>':"")):"";
-    const hasMatches=sceneVisible||models.length||textures.length;
+    const hasMatches=sceneDocuments.some(doc=>!query||doc.name.toLowerCase().includes(query))||models.length||textures.length;
     const empty=query&&!hasMatches?'<div class="project-empty">No matching files</div>':"";
-    projectTree.innerHTML='<div class="project-root">'+icon("folder","project-icon")+'<strong>'+esc(sceneName)+'</strong></div><div class="project-section">'+toggle("scenes","Scenes","object",hasScene?1:0)+(scenesExpanded?sceneRows:"")+'</div><div class="project-section">'+toggle("assets","Assets","folder",assets.length)+assetRows+'</div>'+empty;
+    projectTree.innerHTML='<div class="project-root">'+icon("folder","project-icon")+'<strong>'+esc(sceneName)+'</strong></div><div class="project-section">'+toggle("scenes","Scenes", "object",sceneDocuments.length)+(scenesExpanded?sceneRows:"")+'</div><div class="project-section">'+toggle("assets","Assets","folder",assets.length)+assetRows+'</div>'+empty;
   }
-  function attachEngine(e,s){
+  function drawSceneSelector(){const picker=$("#scene-select");if(!picker)return;picker.innerHTML=(sceneWorkspace?.scenes||[]).map(doc=>'<option value="'+esc(doc.id)+'">'+esc(doc.name)+(doc.locked?" · Locked":"")+"</option>").join("");if(sceneWorkspace)picker.value=sceneWorkspace.activeId;}
+  function activateSceneDocument(doc){
+    if(!doc?.scene?.isScene)return;
+    if(gizmo){gizmo.detach();const helper=gizmo.getHelper?.();if(helper?.parent)helper.parent.remove(helper);}
+    scene=doc.scene;
+    if(engine){if(activeBackend==="WEBGL2")engine.setScene(scene,engine.camera,{update:doc.update||null});else engine.setScene(scene,engine.camera);}
+    if(gizmo)scene.add(gizmo.getHelper());
+    select(null);
+  }
+  function switchScene(id){if(!sceneWorkspace||!engine)return;const doc=sceneWorkspace.activate(id);activateSceneDocument(doc);drawSceneSelector();drawTree();drawProjectTree();}
+  function createScene(){if(!sceneWorkspace||!engine){notify("The engine is still initializing.");return;}const doc=sceneWorkspace.create("New Scene");switchScene(doc.id);}
+  function attachEngine(e,s,{update=null}={}){
     if(gizmo){
       gizmo.detach?.();
       const previousHelper=gizmo.getHelper?.();
       if(previousHelper?.parent)previousHelper.parent.remove(previousHelper);
       gizmo.dispose?.();
     }
-    engine=e;scene=s;gizmo=new TransformControls(engine.camera,engine.renderer.domElement);
+    engine=e;if(!sceneWorkspace){scene=s;sceneWorkspace=new SceneWorkspace(s);sceneWorkspace.active.update=update;}else{scene=sceneWorkspace.active.scene;if(scene!==s){if(activeBackend==="WEBGL2")engine.setScene(scene,engine.camera,{update:sceneWorkspace.active.update||null});else engine.setScene(scene,engine.camera);}}gizmo=new TransformControls(engine.camera,engine.renderer.domElement);
     gizmo.addEventListener("dragging-changed",ev=>{if(engine.controls)engine.controls.enabled=!ev.value;});
     gizmo.addEventListener("objectChange",refreshInspectorValues);scene.add(gizmo.getHelper());
     if(pendingProject){scene.children.filter(o=>!o.isLight&&!o.isCamera&&o!==gizmo.getHelper()).slice().forEach(o=>scene.remove(o));pendingProject.children.filter(o=>!o.isLight&&!o.isCamera).forEach(o=>scene.add(o));pendingProject=null;}
     for(const asset of assets)if(asset.object&&!asset.object.parent)scene.add(asset.object);
     scene.traverse(o=>{if(o.children.length)expandedNodes.add(o.uuid);});
     if(mode!=="select")gizmo.setMode(mode==="translate"?"translate":mode==="rotate"?"rotate":"scale");
-    if(selected&&selected.parent&&mode!=="select")gizmo.attach(selected);
-    drawTree();drawInspector();drawAssets();drawProjectTree();logConsole(activeBackend+" scene ready.");
+    if(selected&&selected.parent&&mode!=="select"&&!isObjectLocked(selected))gizmo.attach(selected);else gizmo.detach();
+    drawTree();drawInspector();drawAssets();drawSceneSelector();drawProjectTree();logConsole(activeBackend+" scene ready.");
   }
   function refreshInspectorValues(){
     if(!selected)return;
     const values={"position.x":selected.position.x,"position.y":selected.position.y,"position.z":selected.position.z,"rotation.x":selected.rotation.x,"rotation.y":selected.rotation.y,"rotation.z":selected.rotation.z,"scale.x":selected.scale.x,"scale.y":selected.scale.y,"scale.z":selected.scale.z};
     for(const [key,value] of Object.entries(values)){const field=inspector.querySelector('[data-prop="'+key+'"]');if(field&&document.activeElement!==field)field.value=Number(value).toFixed(3);}
   }
-  function apply(input){if(!selected)return;const key=input.dataset.prop;if(key==="name")selected.name=input.value;else if(key==="visible"||["castShadow","receiveShadow","frustumCulled"].includes(key))selected[key]=input.checked;else if(key==="material.color"){const m=Array.isArray(selected.material)?selected.material[0]:selected.material;m?.color?.set(input.value);}else{const [group,axis]=key.split(".");const value=Number(input.value);if(!Number.isFinite(value))return;if(group==="material"){const m=Array.isArray(selected.material)?selected.material[0]:selected.material;if(m&&axis in m)m[axis]=value;}else if(selected[group]&&axis)selected[group][axis]=value;}drawTree();if(key==="name")$("#selection-label").textContent=label(selected);}
+  function apply(input){if(!selected)return;const key=input.dataset.prop;if(key!=="ggeLocked"&&isObjectLocked(selected)){notify("Unlock this object or scene before editing.");drawInspector();return;}if(key==="ggeLocked"){selected.userData.ggeLocked=input.checked;if(gizmo){if(!isObjectLocked(selected)&&mode!=="select")gizmo.attach(selected);else gizmo.detach();}drawTree();drawInspector();return;}if(key==="name")selected.name=input.value;else if(key==="visible"||["castShadow","receiveShadow","frustumCulled"].includes(key))selected[key]=input.checked;else if(key==="material.color"){const m=Array.isArray(selected.material)?selected.material[0]:selected.material;m?.color?.set(input.value);}else{const [group,axis]=key.split(".");const value=Number(input.value);if(!Number.isFinite(value))return;if(group==="material"){const m=Array.isArray(selected.material)?selected.material[0]:selected.material;if(m&&axis in m)m[axis]=value;}else if(selected[group]&&axis)selected[group][axis]=value;}drawTree();if(key==="name")$("#selection-label").textContent=label(selected);}
   function togglePanel(name){if(window.matchMedia("(max-width: 900px)").matches)return;const p=root.querySelector(`[data-panel="${name}"]`);if(!p)return;p.classList.toggle("collapsed");saveLayout();}
   function saveLayout(){try{const cs=getComputedStyle(root);localStorage.setItem(LAYOUT_KEY,JSON.stringify({left:cs.getPropertyValue("--left-width").trim(),right:cs.getPropertyValue("--right-width").trim(),bottom:cs.getPropertyValue("--bottom-height").trim(),project:cs.getPropertyValue("--project-width").trim(),console:cs.getPropertyValue("--console-width").trim(),collapsed:[...root.querySelectorAll(".editor-panel.collapsed")].map(p=>p.dataset.panel)}));}catch{}}
   function restoreLayout(){try{const v=JSON.parse(localStorage.getItem(LAYOUT_KEY)||"{}");for(const [key,property] of [["left","left-width"],["right","right-width"],["bottom","bottom-height"],["project","project-width"],["console","console-width"]])if(v[key])root.style.setProperty("--"+property,v[key]);(v.collapsed||[]).forEach(n=>root.querySelector(`[data-panel="${n}"]`)?.classList.add("collapsed"));}catch{}}
-  function resize(split,e){const sx=e.clientX,sy=e.clientY,workspace=$("#editor-workspace").getBoundingClientRect(),dock=$(".bottom-dock").getBoundingClientRect(),left=root.querySelector(".hierarchy-panel").getBoundingClientRect().width,right=root.querySelector(".inspector-panel").getBoundingClientRect().width,bottom=workspace.bottom-dock.top,project=root.querySelector(".project-panel").getBoundingClientRect().width,consoleWidth=root.querySelector(".console-panel").getBoundingClientRect().width;split.setPointerCapture(e.pointerId);const move=v=>{const dx=v.clientX-sx,dy=v.clientY-sy;if(split.dataset.split==="left")root.style.setProperty("--left-width",Math.max(190,Math.min(360,left+dx))+"px");if(split.dataset.split==="right")root.style.setProperty("--right-width",Math.max(240,Math.min(420,right-dx))+"px");if(split.dataset.split==="bottom")root.style.setProperty("--bottom-height",Math.max(150,Math.min(workspace.height*.45,bottom-dy))+"px");if(split.dataset.split==="project")root.style.setProperty("--project-width",Math.max(160,Math.min(320,project+dx))+"px");if(split.dataset.split==="console")root.style.setProperty("--console-width",Math.max(210,Math.min(420,consoleWidth-dx))+"px");};const end=()=>{split.removeEventListener("pointermove",move);split.removeEventListener("pointerup",end);saveLayout();};split.addEventListener("pointermove",move);split.addEventListener("pointerup",end);}
+  function resize(split,e){
+    if(e.button!==0)return;
+    e.preventDefault();
+    const pointerId=e.pointerId,sx=e.clientX,sy=e.clientY,workspace=$("#editor-workspace").getBoundingClientRect(),dock=$(".bottom-dock").getBoundingClientRect();
+    const left=root.querySelector(".hierarchy-panel").getBoundingClientRect().width;
+    const right=root.querySelector(".inspector-panel").getBoundingClientRect().width;
+    const bottom=workspace.bottom-dock.top;
+    const project=root.querySelector(".project-panel").getBoundingClientRect().width;
+    const consoleWidth=root.querySelector(".console-panel").getBoundingClientRect().width;
+    let frame=0,last=e,active=true;
+    split.classList.add("is-resizing");
+    split.setPointerCapture(pointerId);
+    const flush=()=>{
+      const dx=last.clientX-sx,dy=last.clientY-sy;
+      if(split.dataset.split==="left")root.style.setProperty("--left-width",Math.max(190,Math.min(360,left+dx))+"px");
+      if(split.dataset.split==="right")root.style.setProperty("--right-width",Math.max(240,Math.min(420,right-dx))+"px");
+      if(split.dataset.split==="bottom")root.style.setProperty("--bottom-height",Math.max(150,Math.min(workspace.height*.45,bottom-dy))+"px");
+      if(split.dataset.split==="project")root.style.setProperty("--project-width",Math.max(160,Math.min(320,project+dx))+"px");
+      if(split.dataset.split==="console")root.style.setProperty("--console-width",Math.max(210,Math.min(420,consoleWidth-dx))+"px");
+    };
+    const move=value=>{
+      if(!active||value.pointerId!==pointerId)return;
+      last=value;
+      if(frame)return;
+      frame=requestAnimationFrame(()=>{frame=0;if(active)flush();});
+    };
+    const end=value=>{
+      if(!active||(value&&value.pointerId!==pointerId))return;
+      active=false;
+      if(frame)cancelAnimationFrame(frame);
+      frame=0;
+      flush();
+      split.classList.remove("is-resizing");
+      split.removeEventListener("pointermove",move);
+      split.removeEventListener("pointerup",end);
+      split.removeEventListener("pointercancel",end);
+      split.removeEventListener("lostpointercapture",end);
+      window.removeEventListener("blur",end);
+      saveLayout();
+    };
+    split.addEventListener("pointermove",move);
+    split.addEventListener("pointerup",end);
+    split.addEventListener("pointercancel",end);
+    split.addEventListener("lostpointercapture",end);
+    window.addEventListener("blur",end,{once:true});
+  }
   const menus={project:[["New project","new"],["Open project…","open"],["Save project","save"],["Import assets…","import"]],edit:[["Duplicate","duplicate"],["Delete","delete"]],view:[["Toggle Hierarchy","collapse:Hierarchy"],["Toggle Project","collapse:Project"],["Toggle Inspector","collapse:Inspector"],["Toggle Assets","collapse:Asset Browser"],["Toggle Console","collapse:Console"],["Reset layout","reset"]],help:[["Keyboard shortcuts","shortcuts"]]};
   function menu(name,button){const el=$("#menu-popover");if(!el.hidden&&el.dataset.menuName===name){el.hidden=true;delete el.dataset.menuName;return;}const r=button.getBoundingClientRect();el.innerHTML=(menus[name]||[]).map(([t,a])=>`<button data-action="${a}">${t}</button>`).join("");el.style.left=Math.max(6,Math.min(r.left,window.innerWidth-el.offsetWidth-6))+"px";el.style.top=r.bottom+4+"px";el.dataset.menuName=name;el.hidden=false;}
   function setMobilePanel(name){mobilePanel=name;root.querySelectorAll("[data-panel]").forEach(p=>p.classList.toggle("mobile-active",p.dataset.panel===name));viewport.classList.toggle("mobile-active",name==="Scene");const picker=$("#mobile-panel-select");if(picker)picker.value=name;}
   const menuPopover=$("#menu-popover");
+  function closeContextMenu(){contextMenu.hidden=true;contextTarget=null;}
+  function openContextMenu(target,x,y){
+    contextTarget=target;
+    const locked=target.type==="asset"?!!assets[target.index]?.locked:target.type==="scene"?!!sceneWorkspace?.get(target.id)?.locked:!!scene?.getObjectByProperty("uuid",target.uuid)?.userData?.ggeLocked;
+    contextMenu.innerHTML=(target.type==="scene"?'<button data-context-action="rename">Rename</button>':"")+
+      '<button data-context-action="lock">'+(locked?"Unlock":"Lock")+"</button>"+
+      '<button class="danger" data-context-action="delete">Delete</button>';
+    contextMenu.hidden=false;
+    const width=190,height=contextMenu.offsetHeight||100;
+    contextMenu.style.left=Math.max(8,Math.min(x,window.innerWidth-width-8))+"px";
+    contextMenu.style.top=Math.max(8,Math.min(y,window.innerHeight-height-8))+"px";
+    contextMenu.querySelector("button")?.focus({preventScroll:true});
+  }
+  function deleteAsset(index){
+    const item=assets[index];if(!item)return;
+    if(item.locked){notify("Unlock this asset before deleting it.");return;}
+    if(item.object?.parent)item.object.parent.remove(item.object);
+    if(item.texture){
+      for(const doc of sceneWorkspace?.scenes||[])doc.scene.traverse(object=>{
+        const materials=Array.isArray(object.material)?object.material:[object.material];
+        for(const material of materials)if(material?.map===item.texture){material.map=null;material.needsUpdate=true;}
+      });
+      item.texture.dispose();
+    }
+    assets.splice(index,1);drawAssets();drawProjectTree();drawTree();notify("Asset deleted");
+  }
+  function toggleAssetLock(index){
+    const item=assets[index];if(!item)return;
+    item.locked=!item.locked;if(item.object)item.object.userData.ggeLocked=item.locked;
+    drawAssets();drawProjectTree();drawTree();notify(item.locked?"Asset locked":"Asset unlocked");
+  }
+  function removeScene(id){
+    if(!sceneWorkspace)return;
+    try{
+      const document=sceneWorkspace.get(id);if(document?.locked)throw new Error("Unlock this scene before deleting it.");
+      const result=sceneWorkspace.remove(id);
+      if(result.removed.scene===scene)activateSceneDocument(result.active);
+      drawSceneSelector();drawProjectTree();drawTree();notify("Scene removed");
+    }catch(error){notify(error.message);}
+  }
+  function renameScene(id){
+    const doc=sceneWorkspace?.get(id);if(!doc||doc.locked){notify("Unlock this scene before renaming it.");return;}
+    const next=window.prompt("Scene name",doc.name);if(next===null)return;
+    try{sceneWorkspace.rename(id,next);drawSceneSelector();drawProjectTree();notify("Scene renamed");}
+    catch(error){notify(error.message);}
+  }
+  function toggleSceneLock(id){
+    const doc=sceneWorkspace?.get(id);if(!doc)return;
+    sceneWorkspace.setLocked(id,!doc.locked);drawSceneSelector();drawProjectTree();
+    if(doc.id===sceneWorkspace.activeId){if(gizmo)gizmo.detach();select(selected);}
+    notify(doc.locked?"Scene locked":"Scene unlocked");
+  }
+  function handleContextAction(action){
+    const target=contextTarget;closeContextMenu();if(!target)return;
+    if(target.type==="asset"){if(action==="lock")toggleAssetLock(target.index);else if(action==="delete")deleteAsset(target.index);return;}
+    if(target.type==="scene"){if(action==="lock")toggleSceneLock(target.id);else if(action==="delete")removeScene(target.id);else if(action==="rename")renameScene(target.id);return;}
+    if(target.type==="object"){
+      const object=scene?.getObjectByProperty("uuid",target.uuid);if(!object)return;
+      if(action==="lock"){object.userData.ggeLocked=!object.userData.ggeLocked;if(selected===object)select(object);else drawTree();notify(object.userData.ggeLocked?"Object locked":"Object unlocked");}
+      else if(action==="delete"){select(object);removeSelected();}
+    }
+  }
+  root.addEventListener("pointerdown",event=>{
+    const target=event.target.closest("[data-context-asset],[data-context-object],[data-context-scene]");
+    if(!target||event.button!==0||event.isPrimary===false)return;
+    clearTimeout(longPressTimer);
+    const type=target.dataset.contextAsset!==undefined?"asset":target.dataset.contextObject!==undefined?"object":"scene";
+    const descriptor=type==="asset"?{type,index:Number(target.dataset.contextAsset)}:type==="object"?{type,uuid:target.dataset.contextObject}:{type,id:target.dataset.contextScene};
+    longPressOrigin={x:event.clientX,y:event.clientY,target,pointerId:event.pointerId};
+    longPressTimer=setTimeout(()=>{
+      if(!longPressOrigin||longPressOrigin.pointerId!==event.pointerId)return;
+      suppressClickUntil=Date.now()+900;suppressClickTarget=target;
+      openContextMenu(descriptor,event.clientX,event.clientY);
+    },520);
+  },{passive:true});
+  const cancelLongPress=event=>{
+    if(event&&longPressOrigin&&event.pointerId!==longPressOrigin.pointerId)return;
+    clearTimeout(longPressTimer);longPressTimer=0;longPressOrigin=null;
+  };
+  root.addEventListener("pointermove",event=>{if(!longPressOrigin||event.pointerId!==longPressOrigin.pointerId)return;const distance=Math.hypot(event.clientX-longPressOrigin.x,event.clientY-longPressOrigin.y);if(distance>10)cancelLongPress(event);},{passive:true});
+  window.addEventListener("pointerup",cancelLongPress,{passive:true});
+  window.addEventListener("pointercancel",cancelLongPress,{passive:true});
+  root.addEventListener("pointerleave",cancelLongPress,{passive:true});
+  root.addEventListener("contextmenu",event=>{
+    const target=event.target.closest("[data-context-asset],[data-context-object],[data-context-scene]");
+    if(!target)return;event.preventDefault();
+    const type=target.dataset.contextAsset!==undefined?"asset":target.dataset.contextObject!==undefined?"object":"scene";
+    const descriptor=type==="asset"?{type,index:Number(target.dataset.contextAsset)}:type==="object"?{type,uuid:target.dataset.contextObject}:{type,id:target.dataset.contextScene};
+    openContextMenu(descriptor,event.clientX,event.clientY);
+  });
   document.addEventListener("pointerdown",e=>{
+    if(!contextMenu.hidden&&!e.target.closest("#editor-context-menu"))closeContextMenu();
+
     if(menuPopover.hidden)return;
     if(e.target.closest("#menu-popover")||e.target.closest("[data-menu]"))return;
     menuPopover.hidden=true;delete menuPopover.dataset.menuName;
   },true);
   root.addEventListener("click",e=>{
+    const contextAction=e.target.closest("[data-context-action]");if(contextAction){handleContextAction(contextAction.dataset.contextAction);return;}
+    if(Date.now()<suppressClickUntil&&suppressClickTarget&&e.target.closest("[data-context-asset],[data-context-object],[data-context-scene]")===suppressClickTarget){e.preventDefault();e.stopPropagation();suppressClickTarget=null;return;}
+    if(!contextMenu.hidden&&!e.target.closest("#editor-context-menu"))closeContextMenu();
     const menuButton=e.target.closest("[data-menu]");
     if(menuButton){menu(menuButton.dataset.menu,menuButton);return;}
     const tool=e.target.closest("[data-tool]");
@@ -292,22 +454,25 @@ export function createEditor(root) {
     const row=e.target.closest("[data-uuid]");
     const activeScene=scene||pendingProject;
     if(row&&activeScene){select(activeScene.getObjectByProperty("uuid",row.dataset.uuid));return;}
+    const sceneItem=e.target.closest("[data-scene-id]");if(sceneItem){switchScene(sceneItem.dataset.sceneId);return;}
     const action=e.target.closest("[data-action]");
     if(action){
       const name=action.dataset.action;$("#menu-popover").hidden=true;
       if(name==="save")saveProject();
+      else if(name==="create-scene")createScene();
+      else if(name==="scene-options"){const active=sceneWorkspace?.active;if(active){const rect=action.getBoundingClientRect();openContextMenu({type:"scene",id:active.id},rect.left,rect.bottom+4);}}
       else if(name==="open-project"||name==="open")$("#project-input").click();
       else if(name==="import"||name==="import-asset")$("#asset-input").click();
       else if(name==="duplicate")duplicate();
       else if(name==="delete")removeSelected();
       else if(name==="clear-console")$("#console-output").replaceChildren();
-      else if(name==="create-group"){const activeScene=scene||pendingProject;if(!activeScene){notify("No scene loaded.");return;}const group=new Group();group.name="New Group";(selected?.isGroup?selected:activeScene).add(group);expandedNodes.add(group.uuid);select(group);}
+      else if(name==="create-group"){const activeScene=scene||pendingProject;if(!activeScene){notify("No scene loaded.");return;}if(sceneWorkspace?.active?.locked){notify("Unlock this scene before editing.");return;}const group=new Group();group.name="New Group";(selected?.isGroup?selected:activeScene).add(group);expandedNodes.add(group.uuid);select(group);}
       else if(name==="frame"&&selected&&engine?.controls){engine.controls.target.copy(selected.getWorldPosition(new Vector3()));engine.controls.update();}
       else if(name==="demo")toggleDemo();
       else if(name.startsWith("collapse:"))togglePanel(name.slice(9));
-      else if(name==="new"){if(demoGroup?.parent)toggleDemo();const activeScene=scene||pendingProject;if(activeScene)activeScene.children.filter(o=>!o.isLight&&!o.isCamera&&o!==gizmo?.getHelper()).slice().forEach(o=>activeScene.remove(o));select(null);pendingProject=scene?null:new Group();if(pendingProject)pendingProject.name="Scene";assets=[];$("#project-name").textContent="Untitled Project";drawAssets();drawTree();notify("New project created");}
+      else if(name==="new"){if(demoGroup?.parent)toggleDemo();const fresh=new Scene();fresh.name="Main Scene";fresh.background=new Color("#080b11");sceneWorkspace=new SceneWorkspace(fresh);pendingProject=null;activateSceneDocument(sceneWorkspace.active);assets=[];$("#project-name").textContent="Untitled Project";drawAssets();drawSceneSelector();drawTree();drawProjectTree();notify("New project created");}
       else if(name==="reset"){for(const property of ["--left-width","--right-width","--bottom-height","--project-width","--console-width"])root.style.removeProperty(property);root.querySelectorAll(".editor-panel").forEach(p=>p.classList.remove("collapsed"));try{localStorage.removeItem(LAYOUT_KEY);}catch{}}
-      else if(name==="shortcuts")notify("Q / W / E / R: tools    Ctrl / Cmd + S: Save    Ctrl / Cmd + D: Duplicate");
+      else if(name==="shortcuts")notify("Q / W / E / R: tools · Ctrl / Cmd + S: Save · Ctrl / Cmd + D: Duplicate · Long press: item actions");
       return;
     }
     const projectToggle=e.target.closest("[data-project-toggle]");
@@ -317,7 +482,7 @@ export function createEditor(root) {
       const index=Number(assetButton.dataset.asset??assetButton.dataset.projectAsset);
       const item=assets[index];
       if(item?.object)select(item.object);
-      else if(item?.texture&&selected?.material){const materials=Array.isArray(selected.material)?selected.material:[selected.material];for(const material of materials){material.map=item.texture;material.needsUpdate=true;}notify("Texture assigned");}
+      else if(item?.texture&&selected?.material&&!item.locked&&!isObjectLocked(selected)){const materials=Array.isArray(selected.material)?selected.material:[selected.material];for(const material of materials){material.map=item.texture;material.needsUpdate=true;}notify("Texture assigned");}
     }
   });
   root.addEventListener("change",e=>{if(e.target.matches("[data-prop]"))apply(e.target);if(e.target.id==="mobile-panel-select")setMobilePanel(e.target.value);});
@@ -325,10 +490,11 @@ export function createEditor(root) {
   $("#asset-search").addEventListener("input",drawAssets);
   $("#project-search").addEventListener("input",drawProjectTree);
   $("#inspector-search").addEventListener("input",filterInspector);
-  root.addEventListener("keydown",e=>{if(e.key==="Escape"&&!menuPopover.hidden){menuPopover.hidden=true;delete menuPopover.dataset.menuName;return;}if(["INPUT","TEXTAREA"].includes(e.target.tagName))return;if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="s"){e.preventDefault();saveProject();}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="d"){e.preventDefault();duplicate();}else if(["q","w","e","r"].includes(e.key.toLowerCase()))setMode(({q:"select",w:"translate",e:"rotate",r:"scale"})[e.key.toLowerCase()]);else if(e.key==="Delete"||e.key==="Backspace")removeSelected();else if(e.key.toLowerCase()==="f"&&selected&&engine?.controls){engine.controls.target.copy(selected.getWorldPosition(new Vector3()));engine.controls.update();}});
+  $("#scene-select").addEventListener("change",e=>switchScene(e.target.value));
+  root.addEventListener("keydown",e=>{if(e.key==="Escape"&&!contextMenu.hidden){closeContextMenu();return;}if(e.key==="Escape"&&!menuPopover.hidden){menuPopover.hidden=true;delete menuPopover.dataset.menuName;return;}if(["INPUT","TEXTAREA"].includes(e.target.tagName))return;if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="s"){e.preventDefault();saveProject();}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="d"){e.preventDefault();duplicate();}else if(["q","w","e","r"].includes(e.key.toLowerCase()))setMode(({q:"select",w:"translate",e:"rotate",r:"scale"})[e.key.toLowerCase()]);else if(e.key==="Delete"||e.key==="Backspace")removeSelected();else if(e.key.toLowerCase()==="f"&&selected&&engine?.controls){engine.controls.target.copy(selected.getWorldPosition(new Vector3()));engine.controls.update();}});
   $("#asset-input").addEventListener("change",e=>{void importFiles([...e.target.files]);e.target.value="";});$("#project-input").addEventListener("change",e=>{if(e.target.files[0])void loadProject(e.target.files[0]);e.target.value="";});
   const raycaster=new Raycaster(),pointer=new Vector2();let pointerStart=null;viewport.addEventListener("pointerdown",e=>{pointerStart={x:e.clientX,y:e.clientY};});viewport.addEventListener("pointerup",e=>{if(!pointerStart||!engine||!scene||!engine.renderer?.domElement)return;const moved=Math.hypot(e.clientX-pointerStart.x,e.clientY-pointerStart.y);pointerStart=null;if(moved>5||gizmo?.dragging)return;const rect=engine.renderer.domElement.getBoundingClientRect();pointer.set(((e.clientX-rect.left)/rect.width)*2-1,-((e.clientY-rect.top)/rect.height)*2+1);raycaster.setFromCamera(pointer,engine.camera);const hits=raycaster.intersectObjects(scene.children.filter(isPickable),true);const hit=hits.find(item=>isPickable(item.object));select(hit?.object||null);});viewport.addEventListener("dragover",e=>{e.preventDefault();viewport.classList.add("drop-target");});viewport.addEventListener("dragleave",()=>viewport.classList.remove("drop-target"));viewport.addEventListener("drop",e=>{e.preventDefault();viewport.classList.remove("drop-target");void importFiles([...e.dataTransfer.files]);});assetsEl.addEventListener("dragover",e=>e.preventDefault());assetsEl.addEventListener("drop",e=>{e.preventDefault();void importFiles([...e.dataTransfer.files]);});
-  root.querySelectorAll("[data-split]").forEach(s=>s.addEventListener("pointerdown",e=>resize(s,e)));restoreLayout();drawTree();drawAssets();drawProjectTree();drawInspector();setMobilePanel("Scene");logConsole("Editor ready.");
+  root.querySelectorAll("[data-split]").forEach(s=>s.addEventListener("pointerdown",e=>resize(s,e)));restoreLayout();drawTree();drawAssets();drawProjectTree();drawInspector();drawSceneSelector();setMobilePanel("Scene");logConsole("Editor ready.");
   return {
     viewport,
     attachEngine,
