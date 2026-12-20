@@ -166,7 +166,12 @@ export class WebGLHDRPipeline {
       renderer.setRenderTarget(previousTarget);
     }
 
-    const bloomTexture = this.bloomPass.render(scene, camera);
+    // The bloom chain renders the scene a second time and performs three
+    // full-screen passes. Skip it exactly when there are no registered
+    // selective sources; scenes that use bloom retain the full configured
+    // HDR resolution, thresholds and blur quality.
+    const hasBloomSources = (scene.userData?.ggeBloomSourceCount || 0) > 0;
+    const bloomTexture = hasBloomSources ? this.bloomPass.render(scene, camera) : null;
     this.outputTransform.render(renderer, this.target.texture, previousTarget, {
       bloomTexture: bloomTexture || this.outputTransform.blackBloomTexture,
       bloomStrength: bloomTexture ? this.bloomPass.strength : 0
