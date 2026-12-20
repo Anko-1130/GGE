@@ -721,7 +721,7 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
       else if(name==="exit-scene-fullscreen")setSceneFullscreen(false);
       else if(name==="demo")void toggleDemo();
       else if(name.startsWith("collapse:"))togglePanel(name.slice(9));
-      else if(name==="new"){if(demoGroup?.parent)toggleDemo();const fresh=new Scene();fresh.name="Main Scene";fresh.background=new Color("#080b11");sceneWorkspace=new SceneWorkspace(fresh);pendingProject=null;activateSceneDocument(sceneWorkspace.active);assets=[];$("#project-name").textContent="Untitled Project";drawAssets();drawSceneSelector();drawTree();drawProjectTree();notify("New project created");}
+      else if(name==="new"){if(demoGroup?.parent)toggleDemo();const fresh=sceneWorkspace?sceneWorkspace.create("Main Scene").scene:new Scene();fresh.name="Main Scene";sceneWorkspace=new SceneWorkspace(fresh);pendingProject=null;activateSceneDocument(sceneWorkspace.active);assets=[];$("#project-name").textContent="Untitled Project";drawAssets();drawSceneSelector();drawTree();drawProjectTree();notify("New project created");}
       else if(name==="reset"){for(const property of ["--left-width","--right-width","--bottom-height","--project-width","--console-width"])root.style.removeProperty(property);root.querySelectorAll(".editor-panel").forEach(p=>p.classList.remove("collapsed"));syncPanelControls();try{localStorage.removeItem(LAYOUT_KEY);}catch{}}
       else if(name==="shortcuts")notify("Q / W / E / R: tools · Ctrl / Cmd + S: Save · Ctrl / Cmd + D: Duplicate · Long press: item actions");
       return;
