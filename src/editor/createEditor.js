@@ -1,4 +1,5 @@
-import { Group, ObjectLoader, Raycaster, Vector2, Vector3, TextureLoader } from "three";
+import { Color, Group, ObjectLoader, Raycaster, Scene, Vector2, Vector3, TextureLoader } from "three";
+import { SceneWorkspace } from "./SceneWorkspace.js";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { createMaterialLabDemo, disposeMaterialLabDemo } from "../graphics/createMaterialLabDemo.js";
@@ -60,7 +61,7 @@ export function createEditor(root) {
     <section class="editor-workspace" id="editor-workspace">
       <aside class="editor-panel hierarchy-panel" data-panel="Hierarchy"><div class="panel-heading"><strong>HIERARCHY</strong><button class="panel-collapse" data-collapse="Hierarchy" title="Collapse Hierarchy" aria-label="Collapse Hierarchy">${icon("minus")}</button></div><div class="panel-toolbar"><label class="search-box">${icon("search")}<input id="hierarchy-search" type="search" placeholder="Search objects" autocomplete="off"></label><button class="small-action" data-action="create-group" title="Create group">${icon("plus")}<span>Group</span></button></div><div class="hierarchy-tree" id="hierarchy-tree"></div></aside>
       <div class="panel-splitter splitter-left" data-split="left"></div>
-      <main class="viewport" id="viewport" aria-label="Scene viewport"><div class="viewport-heading"><strong>PREVIEW</strong></div></main>
+      <main class="viewport" id="viewport" aria-label="Scene viewport"><div class="viewport-heading"><strong>SCENE</strong><div class="scene-switcher"><select id="scene-select" aria-label="Active scene"></select><button class="small-action" data-action="create-scene" title="Create scene">+</button><button class="small-action" data-action="scene-options" title="Scene options">•••</button></div></div></main>
       <div class="panel-splitter splitter-right" data-split="right"></div>
       <aside class="editor-panel inspector-panel" data-panel="Inspector"><div class="panel-heading"><strong>INSPECTOR</strong><button class="panel-collapse" data-collapse="Inspector" title="Collapse Inspector" aria-label="Collapse Inspector">${icon("minus")}</button></div><div class="panel-toolbar inspector-toolbar"><label class="search-box">${icon("search")}<input id="inspector-search" type="search" placeholder="Search properties" autocomplete="off"></label></div><div class="inspector-content" id="inspector-content"><div class="empty-state">Select an object to inspect its properties.</div></div></aside>
       <div class="panel-splitter splitter-bottom" data-split="bottom"></div>
@@ -84,11 +85,12 @@ export function createEditor(root) {
       </section>
     </section>
     
-    <input id="asset-input" type="file" accept=".glb,.gltf,.png,.jpg,.jpeg,.webp" multiple hidden><input id="project-input" type="file" accept=".gge,.json" hidden><div class="toast" id="editor-toast" role="status"></div>
+    <input id="asset-input" type="file" accept=".glb,.gltf,.png,.jpg,.jpeg,.webp" multiple hidden><input id="project-input" type="file" accept=".gge,.json" hidden><div class="editor-context-menu" id="editor-context-menu" role="menu" hidden></div><div class="toast" id="editor-toast" role="status"></div>
   </main>`;
   const $ = s => root.querySelector(s), viewport=$("#viewport"), status=$("#engine-status"), dot=$("#engine-status-dot");
-  const hierarchy=$("#hierarchy-tree"), inspector=$("#inspector-content"), assetsEl=$("#asset-grid"), projectTree=$("#project-tree"), toast=$("#editor-toast");
+  const hierarchy=$("#hierarchy-tree"), inspector=$("#inspector-content"), assetsEl=$("#asset-grid"), projectTree=$("#project-tree"), toast=$("#editor-toast"), contextMenu=$("#editor-context-menu");
   let engine=null, scene=null, gizmo=null, selected=null, mode="select", assets=[], mobilePanel="Scene", toastTimer, pendingProject=null;
+  let sceneWorkspace=null, contextTarget=null, longPressTimer=0, suppressClickUntil=0;
   let activeBackend="WEBGPU";
   let demoGroup=null, demoRestore=null;
   const expandedNodes = new Set();
@@ -244,14 +246,17 @@ export function createEditor(root) {
     const empty=query&&!hasMatches?'<div class="project-empty">No matching files</div>':"";
     projectTree.innerHTML='<div class="project-root">'+icon("folder","project-icon")+'<strong>'+esc(sceneName)+'</strong></div><div class="project-section">'+toggle("scenes","Scenes","object",hasScene?1:0)+(scenesExpanded?sceneRows:"")+'</div><div class="project-section">'+toggle("assets","Assets","folder",assets.length)+assetRows+'</div>'+empty;
   }
-  function attachEngine(e,s){
+  function drawSceneSelector(){const picker=$("#scene-select");if(!picker)return;picker.innerHTML=(sceneWorkspace?.scenes||[]).map(doc=>'<option value="'+esc(doc.id)+'">'+esc(doc.name)+(doc.locked?" · Locked":"")+"</option>").join("");if(sceneWorkspace)picker.value=sceneWorkspace.activeId;}
+  function switchScene(id){if(!sceneWorkspace||!engine)return;const doc=sceneWorkspace.activate(id);scene=doc.scene;if(activeBackend==="WEBGL2")engine.setScene(scene,engine.camera,{update:doc.update||null});else engine.setScene(scene,engine.camera);select(null);drawSceneSelector();drawTree();drawProjectTree();}
+  function createScene(){if(!sceneWorkspace||!engine){notify("The engine is still initializing.");return;}const doc=sceneWorkspace.create("New Scene");switchScene(doc.id);}
+  function attachEngine(e,s,{update=null}={}){
     if(gizmo){
       gizmo.detach?.();
       const previousHelper=gizmo.getHelper?.();
       if(previousHelper?.parent)previousHelper.parent.remove(previousHelper);
       gizmo.dispose?.();
     }
-    engine=e;scene=s;gizmo=new TransformControls(engine.camera,engine.renderer.domElement);
+    engine=e;scene=s;sceneWorkspace=new SceneWorkspace(s);sceneWorkspace.active.update=update;gizmo=new TransformControls(engine.camera,engine.renderer.domElement);
     gizmo.addEventListener("dragging-changed",ev=>{if(engine.controls)engine.controls.enabled=!ev.value;});
     gizmo.addEventListener("objectChange",refreshInspectorValues);scene.add(gizmo.getHelper());
     if(pendingProject){scene.children.filter(o=>!o.isLight&&!o.isCamera&&o!==gizmo.getHelper()).slice().forEach(o=>scene.remove(o));pendingProject.children.filter(o=>!o.isLight&&!o.isCamera).forEach(o=>scene.add(o));pendingProject=null;}
@@ -259,7 +264,7 @@ export function createEditor(root) {
     scene.traverse(o=>{if(o.children.length)expandedNodes.add(o.uuid);});
     if(mode!=="select")gizmo.setMode(mode==="translate"?"translate":mode==="rotate"?"rotate":"scale");
     if(selected&&selected.parent&&mode!=="select")gizmo.attach(selected);
-    drawTree();drawInspector();drawAssets();drawProjectTree();logConsole(activeBackend+" scene ready.");
+    drawTree();drawInspector();drawAssets();drawSceneSelector();drawProjectTree();logConsole(activeBackend+" scene ready.");
   }
   function refreshInspectorValues(){
     if(!selected)return;
@@ -325,10 +330,11 @@ export function createEditor(root) {
   $("#asset-search").addEventListener("input",drawAssets);
   $("#project-search").addEventListener("input",drawProjectTree);
   $("#inspector-search").addEventListener("input",filterInspector);
+  $("#scene-select").addEventListener("change",e=>switchScene(e.target.value));
   root.addEventListener("keydown",e=>{if(e.key==="Escape"&&!menuPopover.hidden){menuPopover.hidden=true;delete menuPopover.dataset.menuName;return;}if(["INPUT","TEXTAREA"].includes(e.target.tagName))return;if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="s"){e.preventDefault();saveProject();}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="d"){e.preventDefault();duplicate();}else if(["q","w","e","r"].includes(e.key.toLowerCase()))setMode(({q:"select",w:"translate",e:"rotate",r:"scale"})[e.key.toLowerCase()]);else if(e.key==="Delete"||e.key==="Backspace")removeSelected();else if(e.key.toLowerCase()==="f"&&selected&&engine?.controls){engine.controls.target.copy(selected.getWorldPosition(new Vector3()));engine.controls.update();}});
   $("#asset-input").addEventListener("change",e=>{void importFiles([...e.target.files]);e.target.value="";});$("#project-input").addEventListener("change",e=>{if(e.target.files[0])void loadProject(e.target.files[0]);e.target.value="";});
   const raycaster=new Raycaster(),pointer=new Vector2();let pointerStart=null;viewport.addEventListener("pointerdown",e=>{pointerStart={x:e.clientX,y:e.clientY};});viewport.addEventListener("pointerup",e=>{if(!pointerStart||!engine||!scene||!engine.renderer?.domElement)return;const moved=Math.hypot(e.clientX-pointerStart.x,e.clientY-pointerStart.y);pointerStart=null;if(moved>5||gizmo?.dragging)return;const rect=engine.renderer.domElement.getBoundingClientRect();pointer.set(((e.clientX-rect.left)/rect.width)*2-1,-((e.clientY-rect.top)/rect.height)*2+1);raycaster.setFromCamera(pointer,engine.camera);const hits=raycaster.intersectObjects(scene.children.filter(isPickable),true);const hit=hits.find(item=>isPickable(item.object));select(hit?.object||null);});viewport.addEventListener("dragover",e=>{e.preventDefault();viewport.classList.add("drop-target");});viewport.addEventListener("dragleave",()=>viewport.classList.remove("drop-target"));viewport.addEventListener("drop",e=>{e.preventDefault();viewport.classList.remove("drop-target");void importFiles([...e.dataTransfer.files]);});assetsEl.addEventListener("dragover",e=>e.preventDefault());assetsEl.addEventListener("drop",e=>{e.preventDefault();void importFiles([...e.dataTransfer.files]);});
-  root.querySelectorAll("[data-split]").forEach(s=>s.addEventListener("pointerdown",e=>resize(s,e)));restoreLayout();drawTree();drawAssets();drawProjectTree();drawInspector();setMobilePanel("Scene");logConsole("Editor ready.");
+  root.querySelectorAll("[data-split]").forEach(s=>s.addEventListener("pointerdown",e=>resize(s,e)));restoreLayout();drawTree();drawAssets();drawProjectTree();drawInspector();drawSceneSelector();setMobilePanel("Scene");logConsole("Editor ready.");
   return {
     viewport,
     attachEngine,
