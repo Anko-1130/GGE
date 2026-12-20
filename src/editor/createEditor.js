@@ -308,6 +308,7 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
         update:showcase.update?((deltaTime,elapsedTime)=>showcase.update(deltaTime,elapsedTime)):null,
         dispose:showcase.dispose
       });
+      await sceneWorkspace.enableNightSky(doc.id);
       if(previousBackend==="WEBGPU"){
         const systemName="graphics-showcase-"+doc.id;
         engine.systems.add({
@@ -364,6 +365,9 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
         });
         if(sceneWorkspace)sceneWorkspace.reset(documents,data.activeSceneId);
         else{sceneWorkspace=new SceneWorkspace(documents[0].scene);sceneWorkspace.reset(documents,data.activeSceneId);}
+        // Environment objects are excluded from the portable project payload.
+        // Recreate the procedural sky only when a saved project is explicitly opened.
+        await Promise.all(documents.map(document=>sceneWorkspace.enableNightSky(document.id)));
         pendingProject=null;
         activateSceneDocument(sceneWorkspace.active);
       }else{
