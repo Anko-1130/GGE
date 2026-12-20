@@ -555,6 +555,19 @@ export class Engine {
     return controls;
   }
 
+  async installGraphicsPlugin(plugin) {
+    if (!this.initialized || this.disposed) {
+      throw new Error("Initialize the GGE Engine before installing runtime graphics plugins.");
+    }
+    return this.plugins.install(plugin, {
+      engine: this,
+      device: this.device,
+      renderer: this.renderer,
+      resources: this.resources,
+      graph: this.renderGraph
+    });
+  }
+
   _handleResize() {
     if (!this.renderer || !this.viewport) return;
     const rect = this.viewport.getBoundingClientRect();
