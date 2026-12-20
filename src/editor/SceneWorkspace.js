@@ -1,4 +1,5 @@
 import { Color, Scene } from "three";
+import { ensureNightSky } from "../graphics/Environment/NightSky.js";
 
 function makeId() {
   return globalThis.crypto?.randomUUID?.() ||
@@ -18,6 +19,7 @@ export class SceneWorkspace {
     if (this.scenes.some(item => item.id === id)) throw new Error("Scene IDs must be unique.");
     const document = { id, name: String(name).trim() || "Scene", scene, locked: Boolean(locked), update };
     scene.name = document.name;
+    ensureNightSky(scene);
     this.scenes.push(document);
     if (activate || this.activeId === null) this.activeId = id;
     return document;
@@ -80,6 +82,7 @@ export class SceneWorkspace {
       }
       ids.add(item.id);
     }
+    for (const item of documents) ensureNightSky(item.scene);
     this.scenes = documents;
     this.activeId = ids.has(activeId) ? activeId : documents[0].id;
     return this.active;
