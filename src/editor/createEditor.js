@@ -220,7 +220,7 @@ export function createEditor(root) {
     const query=$("#asset-search").value.trim().toLowerCase();
     const filtered=assets.map((asset,index)=>({asset,index})).filter(({asset})=>!query||asset.name.toLowerCase().includes(query)||asset.type.toLowerCase().includes(query));
     $("#asset-count").textContent=assets.length+" assets";
-    assetsEl.innerHTML=filtered.map(({asset,index})=>'<button class="asset-card" data-asset="'+index+'"><span class="asset-thumb">'+icon(asset.type==="MODEL"?"cube":"image","asset-icon")+'</span><span class="asset-name" title="'+esc(asset.name)+'">'+esc(asset.name)+'</span><small>'+(asset.type==="MODEL"?"Model":"Texture")+" · "+(asset.status==="FAILED"?"Failed":"Ready")+"</small></button>").join("")||(query?'<div class="asset-empty">No matching assets.</div>':'<div class="asset-empty">No assets yet. Use Import to add models or textures.</div>');
+    assetsEl.innerHTML=filtered.map(({asset,index})=>'<button class="asset-card" data-asset="'+index+'" data-context-asset="'+index+'"><span class="asset-thumb">'+icon(asset.type==="MODEL"?"cube":"image","asset-icon")+'</span><span class="asset-name" title="'+esc(asset.name)+'">'+esc(asset.name)+'</span><small>'+(asset.locked?icon("lock","tree-lock"):"")+(asset.type==="MODEL"?"Model":"Texture")+" · "+(asset.status==="FAILED"?"Failed":"Ready")+"</small></button>").join("")||(query?'<div class="asset-empty">No matching assets.</div>':'<div class="asset-empty">No assets yet. Use Import to add models or textures.</div>');
     drawProjectTree();
   }
   function drawProjectTree(){
@@ -238,12 +238,13 @@ export function createEditor(root) {
     const group=(key,title,items,type)=>{
       if(!items.length)return "";
       const expanded=projectExpanded.has(key)||!!query;
-      const rows=items.map(({asset,index})=>'<button class="project-item" data-project-asset="'+index+'">'+icon(type==="MODEL"?"cube":"image","project-icon")+'<span title="'+esc(asset.name)+'">'+esc(asset.name)+'</span></button>').join("");
+      const rows=items.map(({asset,index})=>'<button class="project-item" data-project-asset="'+index+'" data-context-asset="'+index+'">'+icon(type==="MODEL"?"cube":"image","project-icon")+'<span title="'+esc(asset.name)+'">'+esc(asset.name)+'</span>'+(asset.locked?icon("lock","tree-lock"):"")+"</button>").join("");
       return '<div class="project-subfolder">'+toggle(key,title,"folder",items.length)+(expanded?'<div class="project-folder-items">'+(rows||'<div class="project-empty">No matching files</div>')+'</div>':"")+'</div>';
     };
     const scenesExpanded=projectExpanded.has("scenes")||!!query;
     const assetsExpanded=projectExpanded.has("assets")||!!query;
-    const sceneRows=sceneVisible?'<div class="project-folder-items"><div class="project-item project-current">'+icon("object","project-icon")+'<span>Current Scene</span></div></div>':(!hasScene&&!query?'<div class="project-empty">No scene loaded</div>':"");
+    const sceneDocuments=sceneWorkspace?.scenes||[];
+     const sceneRows=sceneDocuments.filter(doc=>!query||doc.name.toLowerCase().includes(query)).map(doc=>'<button class="project-item '+(doc.id===sceneWorkspace.activeId?"project-current":"")'" data-scene-id="'+esc(doc.id)+'" data-context-scene="'+esc(doc.id)+'">'+icon("object","project-icon")+'<span>'+esc(doc.name)+'</span>'+(doc.locked?icon("lock","tree-lock"):"")+"</button>").join("")||(!hasScene&&!query?'<div class="project-empty">No scenes yet</div>':"");
     const assetRows=assetsExpanded?(group("models","Models",models,"MODEL")+group("textures","Textures",textures,"TEXTURE")+(!models.length&&!textures.length&&!query?'<div class="project-empty">No assets imported</div>':"")):"";
     const hasMatches=sceneVisible||models.length||textures.length;
     const empty=query&&!hasMatches?'<div class="project-empty">No matching files</div>':"";
