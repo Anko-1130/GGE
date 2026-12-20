@@ -1,5 +1,9 @@
 import "./styles.css";
 import { createEditor } from "./editor/createEditor.js";
+import {
+  detectGraphicsBackends,
+  formatGraphicsBackendReport
+} from "./core/Renderer/GraphicsBackendDetection.js";
 
 const root = document.querySelector("#root");
 if (!root) throw new Error("GGE bootstrap failed: #root was not found.");
@@ -120,27 +124,54 @@ async function bootWebGL() {
 }
 
 async function boot() {
+  let report;
+  try {
+    report = await detectGraphicsBackends();
+  } catch (error) {
+    editor.showError(new Error("Graphics API detection failed: " + (error?.message || error)));
+    return;
+  }
+  editor.log(formatGraphicsBackendReport(report));
+
   let webgpuError = null;
-  if (globalThis.navigator?.gpu) {
+  if (report.webgpu.adapterAvailable) {
     try {
       await bootWebGPU();
       return;
     } catch (error) {
       webgpuError = error;
-      reportBootError(new Error("WebGPU backend initialization failed; selecting the independent WebGL 2 backend. " + (error?.message || error)));
+      reportBootError(new Error("WebGPU adapter was detected, but GGE initialization failed. Checking the independent WebGL 2 backend. " + (error?.message || error)));
     }
-  } else {
-    editor.log("WebGPU API is unavailable; selecting the independent WebGL 2 backend.");
   }
 
-  try {
-    await bootWebGL();
-    if (webgpuError) {
-      editor.log("WebGL 2 initialized as its own renderer backend; no WebGPU renderer or resources were translated.");
+  if (report.webgl2.engineCompatible) {
+    try {
+      await bootWebGL();
+      if (webgpuError) {
+        editor.log("WebGL 2 initialized independently after WebGPU initialization failed.");
+      }
+      return;
+    } catch (error) {
+      editor.showError(new Error("WebGL 2 was detected, but GGE initialization failed: " + (error?.message || error)));
+      return;
     }
-  } catch (error) {
-    editor.showError(error);
   }
+
+  if (report.webgl1.available) {
+    editor.setBackend("WEBGL1");
+    editor.showError(new Error(
+      "This device supports WebGL 1, but not the WebGL 2 HDR capabilities required by the current GGE renderer. " +
+      "GGE will not mislabel a WebGL 1 context as WebGL 2 or silently lower the graphics pipeline."
+    ));
+    return;
+  }
+
+  editor.setBackend("UNSUPPORTED");
+  editor.showError(new Error(
+    "No compatible GGE graphics backend was found. WebGPU adapter: " +
+    report.webgpu.reason + "; WebGL 2: " + report.webgl2.reason +
+    "; WebGL 1: " + report.webgl1.reason
+  ));
 }
 
 window.addEventListener("pagehide", () => {
