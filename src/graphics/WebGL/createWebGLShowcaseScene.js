@@ -401,8 +401,8 @@ export async function createWebGLShowcaseScene(renderer, skyBackgroundTexture = 
   });
   // Preserve the material-specific bloom contribution from the WebGPU
   // showcase while using a dedicated WebGL GLSL output-mask uniform.
-  for (const object of opticalShowcase.bloomObjects) {
-    configureWebGLBloomSource(object, 0.92);
+  for (const source of opticalShowcase.bloomSources) {
+    configureWebGLBloomSource(source.object, source.intensity);
   }
   lighting.update();
 
