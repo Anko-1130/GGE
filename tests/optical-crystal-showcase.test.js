@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Color, Mesh, MeshPhysicalMaterial, PointLight } from "three";
 import { createOpticalCrystalShowcase } from "../src/graphics/createOpticalCrystalShowcase.js";
+import { configureIdleAutoOrbit } from "../src/graphics/ShowcaseControls.js";
 
 function meshesUnder(root) {
   const meshes = [];
@@ -99,3 +100,29 @@ test("optical crystal auxiliary texture disposal is idempotent", () => {
   assert.doesNotThrow(() => showcase.dispose());
   assert.equal(disposeCount, 1);
 });
+
+test("idle auto-orbit pauses on input and removes its listeners on disposal", () => {
+  const listeners = new Map();
+  let disposeCount = 0;
+  const controls = {
+    autoRotate: true,
+    addEventListener(type, listener) {
+      if (!listeners.has(type)) listeners.set(type, new Set());
+      listeners.get(type).add(listener);
+    },
+    removeEventListener(type, listener) {
+      listeners.get(type)?.delete(listener);
+    },
+    dispose() { disposeCount += 1; }
+  };
+  configureIdleAutoOrbit(controls);
+  for (const listener of listeners.get("start")) listener();
+  assert.equal(controls.autoRotate, false);
+  for (const listener of listeners.get("end")) listener();
+  controls.dispose();
+  controls.dispose();
+  assert.equal(disposeCount, 1);
+  assert.equal(listeners.get("start").size, 0);
+  assert.equal(listeners.get("end").size, 0);
+});
+
