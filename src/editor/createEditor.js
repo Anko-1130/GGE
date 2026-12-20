@@ -415,7 +415,10 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
           const gltf=await new GLTFLoader().loadAsync(url);
           const object=gltf.scene||gltf.scenes[0];
           object.name=file.name.replace(/\.[^.]+$/,"");
-          if(scene)scene.add(object);
+          if(scene){
+            scene.add(object);
+            engine?.notifySceneGeometryAdded?.();
+          }
           item.object=object;
         }catch(error){item.status="FAILED";item.error=error.message;logConsole("Could not import "+file.name+": "+error.message,"error");}
       }else{
