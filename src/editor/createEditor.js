@@ -56,13 +56,13 @@ export function createEditor(root) {
       <span class="toolbar-hint" id="selection-label">No selection</span>
       <label class="mobile-panel-label" for="mobile-panel-select">Panel</label>
       <select class="mobile-panel-select" id="mobile-panel-select" aria-label="Choose editor panel">
-        <option value="Scene">Scene</option><option value="Hierarchy">Hierarchy</option><option value="Project">Project</option><option value="Inspector">Inspector</option><option value="Asset Browser">Assets</option><option value="Console">Console</option>
+        <option value="Scene">3D Viewport</option><option value="Hierarchy">Hierarchy</option><option value="Project">Project</option><option value="Inspector">Inspector</option><option value="Asset Browser">Assets</option><option value="Console">Console</option>
       </select>
     </div>
     <section class="editor-workspace" id="editor-workspace">
       <aside class="editor-panel hierarchy-panel" data-panel="Hierarchy"><div class="panel-heading"><strong>HIERARCHY</strong><button class="panel-collapse" data-collapse="Hierarchy" title="Collapse Hierarchy" aria-label="Collapse Hierarchy">${icon("minus")}</button></div><div class="panel-toolbar"><label class="search-box">${icon("search")}<input id="hierarchy-search" type="search" placeholder="Search objects" autocomplete="off"></label><button class="small-action" data-action="create-group" title="Create group">${icon("plus")}<span>Group</span></button></div><div class="hierarchy-tree" id="hierarchy-tree"></div></aside>
       <div class="panel-splitter splitter-left" data-split="left"></div>
-      <main class="viewport" id="viewport" aria-label="Scene viewport"><div class="viewport-heading"><strong>SCENE</strong><div class="scene-switcher"><select id="scene-select" aria-label="Active scene"></select><button class="small-action" data-action="create-scene" title="Create scene">+</button><button class="small-action" data-action="scene-options" title="Scene options">•••</button></div></div></main>
+      <main class="viewport" id="viewport" aria-label="3D scene viewport"><div class="viewport-heading"><strong>3D VIEWPORT</strong><div class="scene-switcher"><select id="scene-select" aria-label="Active scene"></select><button class="small-action" data-action="create-scene" title="Create scene" aria-label="Create scene">+</button><button class="small-action" data-action="scene-options" title="Scene options" aria-label="Scene options">•••</button></div></div></main>
       <div class="panel-splitter splitter-right" data-split="right"></div>
       <aside class="editor-panel inspector-panel" data-panel="Inspector"><div class="panel-heading"><strong>INSPECTOR</strong><button class="panel-collapse" data-collapse="Inspector" title="Collapse Inspector" aria-label="Collapse Inspector">${icon("minus")}</button></div><div class="panel-toolbar inspector-toolbar"><label class="search-box">${icon("search")}<input id="inspector-search" type="search" placeholder="Search properties" autocomplete="off"></label></div><div class="inspector-content" id="inspector-content"><div class="empty-state">Select an object to inspect its properties.</div></div></aside>
       <div class="panel-splitter splitter-bottom" data-split="bottom"></div>
@@ -522,7 +522,6 @@ export function createEditor(root) {
         logConsole("Active graphics API: "+capabilities.api);
         if(capabilities.isWebGL2===true)logConsole("Verified WebGL 2 context.");
       }
-    },
-    updateMetrics(){}
+    }
   };
 }

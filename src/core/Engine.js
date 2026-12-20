@@ -14,12 +14,12 @@ import { fillDDGIEnvironmentMisses } from "../graphics/GI/DDGIUpdate.js";
 const MAX_DELTA_SECONDS = 0.1;
 
 export class Engine {
-  constructor({ viewport, onStatus = () => {}, onError = () => {}, onFrame = () => {}, hdrOptions = {} } = {}) {
+  constructor({ viewport, onStatus = () => {}, onError = () => {}, onFrame = null, hdrOptions = {} } = {}) {
     if (!viewport) throw new TypeError("Engine requires a viewport element.");
     this.viewport = viewport;
     this.onStatus = onStatus;
     this.onError = onError;
-    this.onFrame = onFrame;
+    this.onFrame = typeof onFrame === "function" ? onFrame : null;
     this.hdrOptions = createHDRPipelineConfig(hdrOptions);
     this.world = new World();
     this.systems = new SystemScheduler();
@@ -597,12 +597,14 @@ export class Engine {
       this.plugins.update(context, deltaTime, now / 1000);
       this.controls?.update?.(deltaTime);
       this.renderGraph.execute(context);
-      this.onFrame({
-        frame: this.frameNumber, deltaTime,
-        fps: rawDelta > 0 ? 1 / rawDelta : 0,
-        drawCalls: this.renderer.info.render.calls,
-        triangles: this.renderer.info.render.triangles
-      });
+      if (this.onFrame) {
+        this.onFrame({
+          frame: this.frameNumber, deltaTime,
+          fps: rawDelta > 0 ? 1 / rawDelta : 0,
+          drawCalls: this.renderer.info.render.calls,
+          triangles: this.renderer.info.render.triangles
+        });
+      }
     } catch (error) {
       this.running = false;
       this.onStatus("FRAME EXECUTION ERROR", "error");

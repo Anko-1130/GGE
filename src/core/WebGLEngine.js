@@ -21,14 +21,14 @@ export class WebGLEngine {
     viewport,
     onStatus = () => {},
     onError = () => {},
-    onFrame = () => {},
+    onFrame = null,
     hdrOptions = {}
   } = {}) {
     if (!viewport) throw new TypeError("WebGLEngine requires a viewport element.");
     this.viewport = viewport;
     this.onStatus = onStatus;
     this.onError = onError;
-    this.onFrame = onFrame;
+    this.onFrame = typeof onFrame === "function" ? onFrame : null;
     this.hdrOptions = { ...hdrOptions };
     this.world = new World();
     this.systems = new SystemScheduler();
@@ -225,16 +225,18 @@ export class WebGLEngine {
       this.controls?.update?.(deltaTime);
       this.sceneUpdate?.(deltaTime, elapsedTime, context);
       this.hdrPipeline.render(this.scene, this.camera);
-      this.onFrame({
-        frame: this.frameNumber,
-        deltaTime,
-        fps: rawDelta > 0 ? 1 / rawDelta : 0,
-        drawCalls: this.renderer.info.render.calls,
-        triangles: this.renderer.info.render.triangles,
-        backend: "webgl2",
-        width: this.renderer.domElement.width,
-        height: this.renderer.domElement.height
-      });
+      if (this.onFrame) {
+        this.onFrame({
+          frame: this.frameNumber,
+          deltaTime,
+          fps: rawDelta > 0 ? 1 / rawDelta : 0,
+          drawCalls: this.renderer.info.render.calls,
+          triangles: this.renderer.info.render.triangles,
+          backend: "webgl2",
+          width: this.renderer.domElement.width,
+          height: this.renderer.domElement.height
+        });
+      }
     } catch (error) {
       this.running = false;
       this.onStatus("WEBGL FRAME EXECUTION ERROR", "error");

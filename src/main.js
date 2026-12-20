@@ -38,8 +38,7 @@ async function bootWebGPU() {
   const candidate = new Engine({
     viewport: editor.viewport,
     onStatus: editor.setStatus,
-    onError: error => editor.log(error, "error"),
-    onFrame: editor.updateMetrics
+    onError: error => editor.log(error, "error")
   });
   let showcase = null;
 
@@ -93,8 +92,7 @@ async function bootWebGL() {
   const candidate = new WebGLEngine({
     viewport: editor.viewport,
     onStatus: editor.setStatus,
-    onError: error => editor.log(error, "error"),
-    onFrame: editor.updateMetrics
+    onError: error => editor.log(error, "error")
   });
   let showcase = null;
 
