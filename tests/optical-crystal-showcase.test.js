@@ -89,6 +89,14 @@ test("WebGL can inject its own physical material implementation", () => {
 
 test("optical crystal auxiliary texture disposal is idempotent", () => {
   const showcase = createOpticalCrystalShowcase();
+  const texture = showcase.group.getObjectByName("Soft Cyan Ground Light").material.map;
+  const originalDispose = texture.dispose.bind(texture);
+  let disposeCount = 0;
+  texture.dispose = () => {
+    disposeCount += 1;
+    originalDispose();
+  };
   assert.doesNotThrow(() => showcase.dispose());
   assert.doesNotThrow(() => showcase.dispose());
+  assert.equal(disposeCount, 1);
 });
