@@ -40,7 +40,6 @@ export class SceneWorkspace {
   activate(id) {
     const document = this.get(id);
     if (!document) throw new Error("Scene not found.");
-    if (document.locked) throw new Error("This scene is locked.");
     this.activeId = id;
     return document;
   }
