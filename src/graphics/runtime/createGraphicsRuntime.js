@@ -50,7 +50,7 @@ export function createGraphicsRuntime({
         return false;
       }
       candidate.setControls(initial.controlsFactory(candidate.renderer.domElement));
-      onAttachEngine(candidate, initial.scene);
+      onAttachEngine(candidate, initial.scene, { controlsFactory: initial.controlsFactory });
       onCapabilities(candidate.capabilities);
       activeEngine = candidate;
       candidate.start();
@@ -88,7 +88,7 @@ export function createGraphicsRuntime({
         return false;
       }
       candidate.setControls(initial.controlsFactory(candidate.renderer.domElement));
-      onAttachEngine(candidate, initial.scene);
+      onAttachEngine(candidate, initial.scene, { controlsFactory: initial.controlsFactory });
       onCapabilities(candidate.capabilities);
       activeEngine = candidate;
       candidate.start();
