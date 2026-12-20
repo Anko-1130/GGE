@@ -1709,7 +1709,7 @@ button:disabled { cursor: not-allowed; opacity: .45; }
   .editor-workspace > .hierarchy-panel,
   .editor-workspace > .inspector-panel {
     position: absolute;
-    inset: 0 0 calc(96px + 30%);
+    inset: 0 0 calc(96px + 40%);
     display: none;
     width: 100%;
     height: auto;
@@ -1731,7 +1731,7 @@ button:disabled { cursor: not-allowed; opacity: .45; }
   .editor-workspace > .asset-panel,
   .editor-workspace > .console-panel {
     position: absolute;
-    inset: 70% 0 96px;
+    inset: 60% 0 96px;
     display: none;
     width: 100%;
     height: auto;
