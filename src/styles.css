@@ -1217,3 +1217,6 @@ button:disabled { pointer-events: none; }
   .scene-switcher .small-action { min-width: 34px; min-height: 34px; }
   .viewport-status-card p { font-size: 12px; }
 }
+
+/* Keep the fullscreen exit reachable even while renderer diagnostics are visible. */
+.viewport.is-fullscreen .scene-fullscreen-exit { z-index: 50; }
