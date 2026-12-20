@@ -48,7 +48,7 @@ export function createEditor(root) {
           <button class="tool-button" data-action="duplicate" title="Duplicate selected object">${icon("duplicate")}<span>Duplicate</span></button>
           <button class="tool-button" data-action="delete" title="Delete selected object">${icon("trash")}<span>Delete</span></button>
           <button class="tool-button" data-action="frame" title="Frame selected object">${icon("focus")}<span>Frame</span></button>
-          <button class="tool-button" data-action="demo" title="Add or remove the GGE Material Lab demo">${icon("sparkles")}<span>Demo</span></button>
+          <button class="tool-button" data-action="demo" title="Open or remove the Material Lab">${icon("sparkles")}<span>Material Lab</span></button>
         </div>
       </div>
       <span class="toolbar-hint" id="selection-label">No selection</span>
@@ -141,7 +141,7 @@ export function createEditor(root) {
       const button=root.querySelector('[data-action="demo"] span');
       if(button)button.textContent="Demo";
       drawTree();
-      notify("Material Lab demo removed");
+      notify("Material Lab removed");
       return;
     }
     if(!scene||!engine){notify("Initialize a scene before adding the demo.");return;}
@@ -173,7 +173,7 @@ export function createEditor(root) {
     select(demoGroup);
     const button=root.querySelector('[data-action="demo"] span');
     if(button)button.textContent="Remove Demo";
-    notify("GGE Material Lab demo added");
+    notify("Material Lab opened");
   }
   function saveProject(){const activeScene=scene||pendingProject;if(!activeScene){notify("No project scene to save.");return;}const projectName=($("#project-name").textContent||"Untitled Project").trim()||"Untitled Project";const helper=gizmo?.getHelper();if(helper)activeScene.remove(helper);const serialized=activeScene.toJSON();if(helper)activeScene.add(helper);const data=JSON.stringify({format:"GGE_PROJECT",version:1,name:projectName,scene:serialized});const url=URL.createObjectURL(new Blob([data],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download=(projectName.replace(/[\\:*?"<>|]/g,"_").replace(/\//g,"_")||"Untitled Project")+".gge";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notify("Project saved");}
   async function loadProject(file){
