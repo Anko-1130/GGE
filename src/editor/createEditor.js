@@ -190,8 +190,8 @@ export function createEditor(root) {
         const documents=data.scenes.map((entry,index)=>({id:entry.id||"scene-"+index,name:entry.name||"Scene "+(index+1),locked:!!entry.locked,scene:new ObjectLoader().parse(entry.scene),update:null}));
         if(sceneWorkspace)sceneWorkspace.reset(documents,data.activeSceneId);
         else{sceneWorkspace=new SceneWorkspace(documents[0].scene);sceneWorkspace.reset(documents,data.activeSceneId);}
-        scene=sceneWorkspace.active.scene;pendingProject=null;
-        if(engine){if(activeBackend==="WEBGL2")engine.setScene(scene,engine.camera,{update:sceneWorkspace.active.update||null});else engine.setScene(scene,engine.camera);}
+        pendingProject=null;
+        activateSceneDocument(sceneWorkspace.active);
       }else{
         const parsed=new ObjectLoader().parse(data.scene);
         if(!scene)pendingProject=parsed;
@@ -256,7 +256,15 @@ export function createEditor(root) {
     projectTree.innerHTML='<div class="project-root">'+icon("folder","project-icon")+'<strong>'+esc(sceneName)+'</strong></div><div class="project-section">'+toggle("scenes","Scenes", "object",sceneDocuments.length)+(scenesExpanded?sceneRows:"")+'</div><div class="project-section">'+toggle("assets","Assets","folder",assets.length)+assetRows+'</div>'+empty;
   }
   function drawSceneSelector(){const picker=$("#scene-select");if(!picker)return;picker.innerHTML=(sceneWorkspace?.scenes||[]).map(doc=>'<option value="'+esc(doc.id)+'">'+esc(doc.name)+(doc.locked?" · Locked":"")+"</option>").join("");if(sceneWorkspace)picker.value=sceneWorkspace.activeId;}
-  function switchScene(id){if(!sceneWorkspace||!engine)return;const doc=sceneWorkspace.activate(id);scene=doc.scene;if(activeBackend==="WEBGL2")engine.setScene(scene,engine.camera,{update:doc.update||null});else engine.setScene(scene,engine.camera);select(null);drawSceneSelector();drawTree();drawProjectTree();}
+  function activateSceneDocument(doc){
+    if(!doc?.scene?.isScene)return;
+    if(gizmo){gizmo.detach();const helper=gizmo.getHelper?.();if(helper?.parent)helper.parent.remove(helper);}
+    scene=doc.scene;
+    if(engine){if(activeBackend==="WEBGL2")engine.setScene(scene,engine.camera,{update:doc.update||null});else engine.setScene(scene,engine.camera);}
+    if(gizmo)scene.add(gizmo.getHelper());
+    select(null);
+  }
+  function switchScene(id){if(!sceneWorkspace||!engine)return;const doc=sceneWorkspace.activate(id);activateSceneDocument(doc);drawSceneSelector();drawTree();drawProjectTree();}
   function createScene(){if(!sceneWorkspace||!engine){notify("The engine is still initializing.");return;}const doc=sceneWorkspace.create("New Scene");switchScene(doc.id);}
   function attachEngine(e,s,{update=null}={}){
     if(gizmo){
@@ -287,40 +295,48 @@ export function createEditor(root) {
   function resize(split,e){
     if(e.button!==0)return;
     e.preventDefault();
-    const sx=e.clientX,sy=e.clientY,workspace=$("#editor-workspace").getBoundingClientRect(),dock=$(".bottom-dock").getBoundingClientRect();
+    const pointerId=e.pointerId,sx=e.clientX,sy=e.clientY,workspace=$("#editor-workspace").getBoundingClientRect(),dock=$(".bottom-dock").getBoundingClientRect();
     const left=root.querySelector(".hierarchy-panel").getBoundingClientRect().width;
     const right=root.querySelector(".inspector-panel").getBoundingClientRect().width;
     const bottom=workspace.bottom-dock.top;
     const project=root.querySelector(".project-panel").getBoundingClientRect().width;
     const consoleWidth=root.querySelector(".console-panel").getBoundingClientRect().width;
-    let frame=0,last=e;
+    let frame=0,last=e,active=true;
     split.classList.add("is-resizing");
-    split.setPointerCapture(e.pointerId);
+    split.setPointerCapture(pointerId);
+    const flush=()=>{
+      const dx=last.clientX-sx,dy=last.clientY-sy;
+      if(split.dataset.split==="left")root.style.setProperty("--left-width",Math.max(190,Math.min(360,left+dx))+"px");
+      if(split.dataset.split==="right")root.style.setProperty("--right-width",Math.max(240,Math.min(420,right-dx))+"px");
+      if(split.dataset.split==="bottom")root.style.setProperty("--bottom-height",Math.max(150,Math.min(workspace.height*.45,bottom-dy))+"px");
+      if(split.dataset.split==="project")root.style.setProperty("--project-width",Math.max(160,Math.min(320,project+dx))+"px");
+      if(split.dataset.split==="console")root.style.setProperty("--console-width",Math.max(210,Math.min(420,consoleWidth-dx))+"px");
+    };
     const move=value=>{
+      if(!active||value.pointerId!==pointerId)return;
       last=value;
       if(frame)return;
-      frame=requestAnimationFrame(()=>{
-        frame=0;
-        const dx=last.clientX-sx,dy=last.clientY-sy;
-        if(split.dataset.split==="left")root.style.setProperty("--left-width",Math.max(190,Math.min(360,left+dx))+"px");
-        if(split.dataset.split==="right")root.style.setProperty("--right-width",Math.max(240,Math.min(420,right-dx))+"px");
-        if(split.dataset.split==="bottom")root.style.setProperty("--bottom-height",Math.max(150,Math.min(workspace.height*.45,bottom-dy))+"px");
-        if(split.dataset.split==="project")root.style.setProperty("--project-width",Math.max(160,Math.min(320,project+dx))+"px");
-        if(split.dataset.split==="console")root.style.setProperty("--console-width",Math.max(210,Math.min(420,consoleWidth-dx))+"px");
-      });
+      frame=requestAnimationFrame(()=>{frame=0;if(active)flush();});
     };
-    const end=()=>{
+    const end=value=>{
+      if(!active||(value&&value.pointerId!==pointerId))return;
+      active=false;
       if(frame)cancelAnimationFrame(frame);
       frame=0;
+      flush();
       split.classList.remove("is-resizing");
       split.removeEventListener("pointermove",move);
       split.removeEventListener("pointerup",end);
       split.removeEventListener("pointercancel",end);
+      split.removeEventListener("lostpointercapture",end);
+      window.removeEventListener("blur",end);
       saveLayout();
     };
     split.addEventListener("pointermove",move);
-    split.addEventListener("pointerup",end,{once:true});
-    split.addEventListener("pointercancel",end,{once:true});
+    split.addEventListener("pointerup",end);
+    split.addEventListener("pointercancel",end);
+    split.addEventListener("lostpointercapture",end);
+    window.addEventListener("blur",end,{once:true});
   }
   const menus={project:[["New project","new"],["Open project…","open"],["Save project","save"],["Import assets…","import"]],edit:[["Duplicate","duplicate"],["Delete","delete"]],view:[["Toggle Hierarchy","collapse:Hierarchy"],["Toggle Project","collapse:Project"],["Toggle Inspector","collapse:Inspector"],["Toggle Assets","collapse:Asset Browser"],["Toggle Console","collapse:Console"],["Reset layout","reset"]],help:[["Keyboard shortcuts","shortcuts"]]};
   function menu(name,button){const el=$("#menu-popover");if(!el.hidden&&el.dataset.menuName===name){el.hidden=true;delete el.dataset.menuName;return;}const r=button.getBoundingClientRect();el.innerHTML=(menus[name]||[]).map(([t,a])=>`<button data-action="${a}">${t}</button>`).join("");el.style.left=Math.max(6,Math.min(r.left,window.innerWidth-el.offsetWidth-6))+"px";el.style.top=r.bottom+4+"px";el.dataset.menuName=name;el.hidden=false;}
@@ -337,6 +353,7 @@ export function createEditor(root) {
     const width=190,height=contextMenu.offsetHeight||100;
     contextMenu.style.left=Math.max(8,Math.min(x,window.innerWidth-width-8))+"px";
     contextMenu.style.top=Math.max(8,Math.min(y,window.innerHeight-height-8))+"px";
+    contextMenu.querySelector("button")?.focus({preventScroll:true});
   }
   function deleteAsset(index){
     const item=assets[index];if(!item)return;
@@ -361,12 +378,7 @@ export function createEditor(root) {
     try{
       const document=sceneWorkspace.get(id);if(document?.locked)throw new Error("Unlock this scene before deleting it.");
       const result=sceneWorkspace.remove(id);
-      if(result.removed.scene===scene){
-        scene=result.active.scene;
-        if(activeBackend==="WEBGL2")engine.setScene(scene,engine.camera,{update:result.active.update||null});
-        else engine.setScene(scene,engine.camera);
-        select(null);
-      }
+      if(result.removed.scene===scene)activateSceneDocument(result.active);
       drawSceneSelector();drawProjectTree();drawTree();notify("Scene removed");
     }catch(error){notify(error.message);}
   }
@@ -394,16 +406,25 @@ export function createEditor(root) {
   }
   root.addEventListener("pointerdown",event=>{
     const target=event.target.closest("[data-context-asset],[data-context-object],[data-context-scene]");
-    if(!target||event.button!==0)return;
+    if(!target||event.button!==0||event.isPrimary===false)return;
     clearTimeout(longPressTimer);
     const type=target.dataset.contextAsset!==undefined?"asset":target.dataset.contextObject!==undefined?"object":"scene";
     const descriptor=type==="asset"?{type,index:Number(target.dataset.contextAsset)}:type==="object"?{type,uuid:target.dataset.contextObject}:{type,id:target.dataset.contextScene};
-    longPressOrigin={x:event.clientX,y:event.clientY,target};longPressTimer=setTimeout(()=>{suppressClickUntil=Date.now()+900;suppressClickTarget=target;openContextMenu(descriptor,event.clientX,event.clientY);},520);
+    longPressOrigin={x:event.clientX,y:event.clientY,target,pointerId:event.pointerId};
+    longPressTimer=setTimeout(()=>{
+      if(!longPressOrigin||longPressOrigin.pointerId!==event.pointerId)return;
+      suppressClickUntil=Date.now()+900;suppressClickTarget=target;
+      openContextMenu(descriptor,event.clientX,event.clientY);
+    },520);
   },{passive:true});
-  const cancelLongPress=()=>{clearTimeout(longPressTimer);longPressTimer=0;longPressOrigin=null;};
-  root.addEventListener("pointermove",event=>{if(!longPressOrigin)return;const distance=Math.hypot(event.clientX-longPressOrigin.x,event.clientY-longPressOrigin.y);if(distance>10)cancelLongPress();},{passive:true});
-  root.addEventListener("pointerup",cancelLongPress,{passive:true});
-  root.addEventListener("pointercancel",cancelLongPress,{passive:true});
+  const cancelLongPress=event=>{
+    if(event&&longPressOrigin&&event.pointerId!==longPressOrigin.pointerId)return;
+    clearTimeout(longPressTimer);longPressTimer=0;longPressOrigin=null;
+  };
+  root.addEventListener("pointermove",event=>{if(!longPressOrigin||event.pointerId!==longPressOrigin.pointerId)return;const distance=Math.hypot(event.clientX-longPressOrigin.x,event.clientY-longPressOrigin.y);if(distance>10)cancelLongPress(event);},{passive:true});
+  window.addEventListener("pointerup",cancelLongPress,{passive:true});
+  window.addEventListener("pointercancel",cancelLongPress,{passive:true});
+  root.addEventListener("pointerleave",cancelLongPress,{passive:true});
   root.addEventListener("contextmenu",event=>{
     const target=event.target.closest("[data-context-asset],[data-context-object],[data-context-scene]");
     if(!target)return;event.preventDefault();
@@ -449,7 +470,7 @@ export function createEditor(root) {
       else if(name==="frame"&&selected&&engine?.controls){engine.controls.target.copy(selected.getWorldPosition(new Vector3()));engine.controls.update();}
       else if(name==="demo")toggleDemo();
       else if(name.startsWith("collapse:"))togglePanel(name.slice(9));
-      else if(name==="new"){if(demoGroup?.parent)toggleDemo();const fresh=new Scene();fresh.name="Main Scene";fresh.background=new Color("#080b11");sceneWorkspace=new SceneWorkspace(fresh);scene=fresh;pendingProject=null;if(engine){if(activeBackend==="WEBGL2")engine.setScene(scene,engine.camera,{update:null});else engine.setScene(scene,engine.camera);}select(null);assets=[];$("#project-name").textContent="Untitled Project";drawAssets();drawSceneSelector();drawTree();drawProjectTree();notify("New project created");}
+      else if(name==="new"){if(demoGroup?.parent)toggleDemo();const fresh=new Scene();fresh.name="Main Scene";fresh.background=new Color("#080b11");sceneWorkspace=new SceneWorkspace(fresh);pendingProject=null;activateSceneDocument(sceneWorkspace.active);assets=[];$("#project-name").textContent="Untitled Project";drawAssets();drawSceneSelector();drawTree();drawProjectTree();notify("New project created");}
       else if(name==="reset"){for(const property of ["--left-width","--right-width","--bottom-height","--project-width","--console-width"])root.style.removeProperty(property);root.querySelectorAll(".editor-panel").forEach(p=>p.classList.remove("collapsed"));try{localStorage.removeItem(LAYOUT_KEY);}catch{}}
       else if(name==="shortcuts")notify("Q / W / E / R: tools · Ctrl / Cmd + S: Save · Ctrl / Cmd + D: Duplicate · Long press: item actions");
       return;
