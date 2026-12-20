@@ -13,56 +13,9 @@ services:
         value: production
       - key: GGE_SESSION_SECRET
         generateValue: true
-      - key: DATABASE_URL
-        fromDatabase:
-          name: gge-postgres
-          property: connectionString
-      - key: GGE_S3_BUCKET
-        sync: false
-      - key: GGE_S3_REGION
-        value: auto
-      - key: GGE_S3_ENDPOINT
-        sync: false
-      - key: GGE_S3_ACCESS_KEY_ID
-        sync: false
-      - key: GGE_S3_SECRET_ACCESS_KEY
-        sync: false
-      - key: GGE_S3_FORCE_PATH_STYLE
-        value: "false"
+      - key: GGE_DATA_DIR
+        value: /opt/render/project/src/.data
+      - key: GGE_OBJECTS_DIR
+        value: /opt/render/project/src/.data/objects
       - key: GGE_MAX_ASSET_BYTES
         value: "2147483648"
-
-  - type: worker
-    name: GGE-cpu-worker
-    runtime: node
-    region: oregon
-    plan: starter
-    buildCommand: npm install --include=dev --no-audit --no-fund
-    startCommand: npm run worker:cpu
-    autoDeployTrigger: checksPass
-    envVars:
-      - key: NODE_ENV
-        value: production
-      - key: DATABASE_URL
-        fromDatabase:
-          name: gge-postgres
-          property: connectionString
-      - key: GGE_S3_BUCKET
-        sync: false
-      - key: GGE_S3_REGION
-        value: auto
-      - key: GGE_S3_ENDPOINT
-        sync: false
-      - key: GGE_S3_ACCESS_KEY_ID
-        sync: false
-      - key: GGE_S3_SECRET_ACCESS_KEY
-        sync: false
-      - key: GGE_S3_FORCE_PATH_STYLE
-        value: "false"
-
-databases:
-  - name: gge-postgres
-    databaseName: gge
-    user: gge
-    plan: basic-256mb
-    region: oregon
