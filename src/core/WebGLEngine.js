@@ -276,9 +276,11 @@ export class WebGLEngine {
         if (frameStats.drawCalls === 0) {
           throw new Error("GGE WebGL2 completed its first frame without issuing any draw calls.");
         }
-        if (outputPixel[0] === 0 && outputPixel[1] === 0 &&
-            outputPixel[2] === 0 && outputPixel[3] === 0) {
-          throw new Error("GGE WebGL2 submitted draw calls, but the first frame's center pixel remained fully transparent black.");
+        const hasVisibleSceneBackground = this.scene.background?.isColor === true &&
+          (this.scene.background.r > 0 || this.scene.background.g > 0 || this.scene.background.b > 0);
+        if (hasVisibleSceneBackground &&
+            outputPixel[0] === 0 && outputPixel[1] === 0 && outputPixel[2] === 0) {
+          throw new Error("GGE WebGL2 submitted draw calls, but the first frame's center pixel remained black despite a non-black scene background.");
         }
       }
       if (this.onFrame) this.onFrame(frameStats);
