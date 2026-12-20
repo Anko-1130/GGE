@@ -1833,6 +1833,10 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 
 @media (max-width: 520px) {
   .app-shell { grid-template-rows: 44px 34px 46px minmax(0, 1fr); }
+  .topbar { gap: 8px; padding-inline: 8px; }
+  .wordmark__copy strong { font-size: 10px; letter-spacing: .12em; }
+  .topbar__right { gap: 5px; font-size: 8px; }
+  .version-label { display: none; }
   .topbar { min-height: 0; }
   .menubar { min-width: 0; }
   .menubar .menu-group { flex: 1 1 auto; min-width: 0; }
