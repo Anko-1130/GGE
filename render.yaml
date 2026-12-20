@@ -1,8 +1,9 @@
 services:
   - type: web
-    name: graphics-game-engine
+    name: GGE
     runtime: node
-    region: singapore
+    region: oregon
+    plan: free
     buildCommand: npm install --include=dev --no-audit --no-fund && npm run build
     startCommand: npm start
     healthCheckPath: /api/health
@@ -13,7 +14,9 @@ services:
       - key: GGE_SESSION_SECRET
         generateValue: true
       - key: DATABASE_URL
-        sync: false
+        fromDatabase:
+          name: gge-postgres
+          property: connectionString
       - key: GGE_S3_BUCKET
         sync: false
       - key: GGE_S3_REGION
@@ -30,9 +33,9 @@ services:
         value: "2147483648"
 
   - type: worker
-    name: graphics-game-engine-cpu-worker
+    name: GGE-cpu-worker
     runtime: node
-    region: singapore
+    region: oregon
     plan: starter
     buildCommand: npm install --include=dev --no-audit --no-fund
     startCommand: npm run worker:cpu
@@ -41,7 +44,9 @@ services:
       - key: NODE_ENV
         value: production
       - key: DATABASE_URL
-        sync: false
+        fromDatabase:
+          name: gge-postgres
+          property: connectionString
       - key: GGE_S3_BUCKET
         sync: false
       - key: GGE_S3_REGION
@@ -54,3 +59,10 @@ services:
         sync: false
       - key: GGE_S3_FORCE_PATH_STYLE
         value: "false"
+
+databases:
+  - name: gge-postgres
+    databaseName: gge
+    user: gge
+    plan: basic-256mb
+    region: oregon
