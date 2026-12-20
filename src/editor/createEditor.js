@@ -127,6 +127,9 @@ export function createEditor(root) {
   let activeBackend="WEBGPU";
   let demoGroup=null, demoRestore=null;
   const expandedNodes = new Set();
+  const selectedObjects = new Set();
+  const selectedAssets = new Set();
+  let objectRangeAnchor = null, assetRangeAnchor = null;
   const projectExpanded = new Set(["scenes","assets","models","textures"]);
   function logConsole(message,level="info"){const output=$("#console-output");if(!output)return;const line=document.createElement("p"),time=document.createElement("time"),body=document.createElement("span");time.textContent=new Date().toLocaleTimeString("en-GB",{hour12:false});body.className="console-"+level;body.textContent=String(message);line.append(time,body);output.append(line);output.scrollTop=output.scrollHeight;}
   const notify = msg => { toast.textContent=msg; toast.classList.add("show"); clearTimeout(toastTimer); toastTimer=setTimeout(()=>toast.classList.remove("show"),2200); logConsole(msg); };
@@ -141,7 +144,7 @@ export function createEditor(root) {
       const expanded=!!query||expandedNodes.has(o.uuid);
       const arrow=children.length?'<button class="tree-expander" data-expand="'+o.uuid+'" aria-expanded="'+expanded+'" aria-label="'+(expanded?"Collapse":"Expand")+' '+esc(label(o))+'">'+icon(expanded?"chevronDown":"chevronRight")+"</button>":'<span class="tree-expander-spacer"></span>';
       const locked=!!o.userData?.ggeLocked;
-      const row='<div class="tree-entry" style="--depth:'+depth+'">'+arrow+'<button class="tree-row '+(o===selected?"selected":"")+'" data-uuid="'+o.uuid+'" data-context-object="'+o.uuid+'">'+icon(o.isMesh?"cube":o.isGroup?"folder":o.isLight?"light":o.isCamera?"camera":"object","tree-icon")+'<span class="tree-name">'+esc(label(o))+'</span>'+(locked?icon("lock","tree-lock"):"")+'<small>'+esc(o.type)+'</small></button></div>';
+      const row='<div class="tree-entry" style="--depth:'+depth+'">'+arrow+'<button class="tree-row '+(selectedObjects.has(o.uuid)||o===selected?"selected":"")+'" data-uuid="'+o.uuid+'" data-context-object="'+o.uuid+'">'+icon(o.isMesh?"cube":o.isGroup?"folder":o.isLight?"light":o.isCamera?"camera":"object","tree-icon")+'<span class="tree-name">'+esc(label(o))+'</span>'+(locked?icon("lock","tree-lock"):"")+'<small>'+esc(o.type)+'</small></button></div>';
       return '<div class="tree-node">'+row+(children.length&&expanded?'<div class="tree-children">'+render(o,depth+1)+'</div>':"")+'</div>';
     }).join("");
     const rows=render(treeScene);
@@ -158,7 +161,29 @@ export function createEditor(root) {
   }
   function filterInspector(){const query=$("#inspector-search").value.trim().toLowerCase();inspector.querySelectorAll(".property-section").forEach(section=>{section.hidden=!!query&&!section.textContent.toLowerCase().includes(query);});}
   function isObjectLocked(object){for(let current=object;current&&current!==scene;current=current.parent)if(current.userData?.ggeLocked)return true;return !!sceneWorkspace?.active?.locked;}
-  function select(o){selected=o&&isPickable(o)?o:null;if(gizmo){if(selected&&mode!=="select"&&!isObjectLocked(selected))gizmo.attach(selected);else gizmo.detach();}$("#selection-label").textContent=selected?label(selected):"No selection";drawTree();drawInspector();}
+  function select(o,{additive=false,toggle=false}={}){
+    const next=o&&isPickable(o)?o:null;
+    if(!additive&&!toggle)selectedObjects.clear();
+    if(next){if(toggle&&selectedObjects.has(next.uuid))selectedObjects.delete(next.uuid);else selectedObjects.add(next.uuid);}
+    selected=next&&selectedObjects.has(next.uuid)?next:null;
+    if(!selected&&selectedObjects.size){const active=scene||pendingProject;selected=active?.getObjectByProperty("uuid",[...selectedObjects].at(-1))||null;}
+    if(!selectedObjects.size)selected=null;
+    if(gizmo){if(selected&&selectedObjects.size===1&&mode!=="select"&&!isObjectLocked(selected))gizmo.attach(selected);else gizmo.detach();}
+    $("#selection-label").textContent=selectedObjects.size>1?selectedObjects.size+" objects selected":selected?label(selected):"No selection";
+    drawTree();drawInspector();
+  }
+  function selectObjectRange(target){
+    const visible=[...hierarchy.querySelectorAll("[data-uuid]")].map(row=>row.dataset.uuid),end=visible.indexOf(target.dataset.uuid);
+    if(end<0)return;const start=objectRangeAnchor?visible.indexOf(objectRangeAnchor):end,from=Math.min(start<0?end:start,end),to=Math.max(start<0?end:start,end);
+    selectedObjects.clear();for(const uuid of visible.slice(from,to+1))selectedObjects.add(uuid);
+    objectRangeAnchor=target.dataset.uuid;const active=scene||pendingProject;selected=active?.getObjectByProperty("uuid",target.dataset.uuid)||null;
+    if(gizmo)gizmo.detach();$("#selection-label").textContent=selectedObjects.size+" objects selected";drawTree();drawInspector();
+  }
+  function selectAssetRange(target){
+    const visible=[...assetsEl.querySelectorAll("[data-asset]")].map(row=>Number(row.dataset.asset)),end=visible.indexOf(Number(target.dataset.asset));
+    if(end<0)return;const start=assetRangeAnchor===null?end:visible.indexOf(assetRangeAnchor),from=Math.min(start<0?end:start,end),to=Math.max(start<0?end:start,end);
+    selectedAssets.clear();for(const index of visible.slice(from,to+1))selectedAssets.add(index);assetRangeAnchor=Number(target.dataset.asset);drawAssets();
+  }
   function setMode(v){mode=v;root.querySelectorAll("[data-tool]").forEach(b=>{const active=b.dataset.tool===v;b.classList.toggle("is-active",active);b.setAttribute("aria-pressed",String(active));});if(gizmo){gizmo.setMode(v==="translate"?"translate":v==="rotate"?"rotate":"scale");if(selected&&v!=="select"&&!isObjectLocked(selected))gizmo.attach(selected);else gizmo.detach();}}
   function duplicate(){if(!selected?.parent)return;if(isObjectLocked(selected)){notify("Unlock this object or scene before editing.");return;}if(selected===demoGroup){notify("The Material Lab demo is already a complete scene group.");return;}const copy=selected.clone(true);copy.name=label(selected)+" Copy";copy.position.x+=.35;selected.parent.add(copy);select(copy);notify("Object duplicated");}
   function removeSelected(){if(!selected?.parent)return;if(isObjectLocked(selected)){notify("Unlock this object or scene before editing.");return;}if(selected===demoGroup){toggleDemo();return;}const o=selected;select(null);o.parent.remove(o);notify("Object removed");}
