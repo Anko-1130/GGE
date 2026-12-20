@@ -35,7 +35,7 @@ export function createGraphicsRuntime({
       viewport,
       onStatus,
       onFrame: stats => onFrame("WEBGPU", stats),
-      onError: error => onLog(error, "error")
+      onError: error => { onLog(error, "error"); onError(error); }
     });
     // Supply the scene before initialize() builds the HDR pipeline so the
     // default render graph and all passes bind to the actual editor document.
@@ -75,7 +75,7 @@ export function createGraphicsRuntime({
       viewport,
       onStatus,
       onFrame: stats => onFrame("WEBGL2", stats),
-      onError: error => onLog(error, "error")
+      onError: error => { onLog(error, "error"); onError(error); }
     });
     candidate.scene = initial.scene;
     candidate.camera = initial.camera;
