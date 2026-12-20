@@ -84,7 +84,7 @@ export class HDRPipeline {
       this.depthNormalPass.getTextureNode("output"),
       this.camera
     );
-    this.contactShadowPass.resolutionScale = 0.5;
+    this.contactShadowPass.resolutionScale = 1;
     this.contactShadowPass.samples.value = 16;
     this.contactShadowPass.radius.value = 0.22;
     this.contactShadowPass.thickness.value = 1;

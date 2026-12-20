@@ -1,9 +1,13 @@
 # Graphics
 
 - ECS owns entities and simulation systems.
-- Three.js `0.187.0` supplies scene, material, and WebGPU renderer primitives.
-- WebGPU is mandatory; unsupported devices fail explicitly. WebGL fallback is disabled.
-- WGSL is used for custom GPU work; TSL integrates custom nodes with Three.js.
+- Three.js `0.187.0` supplies shared scene data and backend-specific renderer primitives.
+- GGE has two independent graphics backends: WebGPU and WebGL 2. They are peers with separate renderers, GPU resource lifecycles, shaders, render paths and capability profiles. WebGL is not a migration target, port, or replacement for WebGPU.
+- WebGPU uses WGSL compute/render pipelines and TSL integration where appropriate. WebGL 2 uses its own GLSL programs, raster passes, render-to-texture data paths and WebGL-native synchronization/resource management.
+- Backend selection must choose a fully initialized backend; capability detection alone is insufficient. A backend must not be reported ready until its active scene and mandatory presentation pipeline are initialized.
+- Both backends target the same scene-linear/HDR, color, pixel-resolution, material, lighting, temporal-stability and motion-quality requirements. A missing WebGL compute feature must be addressed by an independent WebGL algorithm, not by silently disabling or reducing the feature.
+- See [GRAPHICS_BACKENDS.md](./GRAPHICS_BACKENDS.md) for backend independence, quality invariants, performance methodology and validation gates.
+
 - Render passes declare resource reads/writes; transient resources receive lifetime plans.
 - The main view uses Three.js `RenderPipeline`: linear HDR scene rendering, selective HDR bloom composition, then the Academy ACES 2 Output Transform and one target BT.1886/PQ display encoding.
 - Bloom uses a per-material MRT intensity mask. Ordinary bright surfaces do not bloom unless a material explicitly opts in. Highlight extraction uses a scene-linear soft-knee threshold, avoiding a hard halo boundary. Bloom contributes RGB radiance only; scene alpha is preserved.
@@ -20,7 +24,7 @@
 - Atmosphere is static by default. Parameters can be changed explicitly through `engine.setAtmosphereParameters()` or `engine.setAtmosphereTimeOfDay(hours, { latitude, dayOfYear })`; there is no autonomous time-of-day loop. An explicit update regenerates sky radiance, SH9, and the environment PMREM, while the key sun, lunar fill, and CSM follow the selected solar direction. The multiple-scattering LUT is an approximation, not a full path-traced or converged all-orders solution.
 - The atmosphere sky is converted into the scene environment; Three.js PBR consumes the resulting PMREM for both GGX specular and environment diffuse IBL. Its radiance is also projected to SH9. `engine.atmosphereDiffuseSH9`, `engine.sampleAtmosphereRadiance(direction)`, and `engine.sampleAtmosphereIrradiance(normal)` expose this low-frequency solution for DDGI ray misses, probe baking and CPU GI consumers. Do not add the SH9 again on top of the same PMREM diffuse term, because that would double-count sky energy.
 - SH9 projection uses exact latitudinal texel solid angles and an allocation-free CPU accumulation loop to reduce initialization-time garbage collection.
-- The showcase sun uses Three.js WebGPU-native `CSMShadowNode` with four practical cascades, overlap fading, a configurable maximum shadow distance, and texel-snapped cascade fitting. Frustums are refreshed after CSM has completed its lazy initialization; before the first renderer setup, the selected sun direction is used by the initial fit. PCF soft filtering uses the configured shadow radius. HDRPipeline adds half-resolution GTAO (16 samples) as screen-space contact occlusion for local indirect-light grounding; it is not a ray-traced contact shadow and does not replace CSM. Physically varying area-light penumbrae and a dedicated Hi-Z contact-shadow implementation remain separate work.
+- The showcase sun uses Three.js WebGPU-native `CSMShadowNode` with four practical cascades, overlap fading, a configurable maximum shadow distance, and texel-snapped cascade fitting. Frustums are refreshed after CSM has completed its lazy initialization; before the first renderer setup, the selected sun direction is used by the initial fit. PCF soft filtering uses the configured shadow radius. HDRPipeline adds full-resolution GTAO (16 samples) as screen-space contact occlusion for local indirect-light grounding; it is not a ray-traced contact shadow and does not replace CSM. Physically varying area-light penumbrae and a dedicated Hi-Z contact-shadow implementation remain separate work.
 - Avoid adding arbitrary ambient and hemisphere fill on top of a calibrated environment map; use direct lights and environment irradiance as distinct energy sources.
 - Advanced features are not complete until integrated, tested, and visually verified.
 

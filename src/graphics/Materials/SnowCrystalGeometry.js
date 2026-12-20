@@ -1,4 +1,4 @@
-import { CylinderGeometry, ExtrudeGeometry, Shape } from "three/webgpu";
+import { CylinderGeometry, ExtrudeGeometry, Shape } from "three";
 
 function validateCrystalOptions(options = {}) {
   const arms = options.arms ?? 6;

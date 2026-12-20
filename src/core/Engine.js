@@ -1,5 +1,6 @@
 import { Color, PerspectiveCamera, Scene } from "three/webgpu";
 import { createStrictWebGPURenderer } from "./Renderer/StrictWebGPURenderer.js";
+import { getNativePixelRatio } from "./Renderer/NativePixelRatio.js";
 import { World } from "./ECS/World.js";
 import { SystemScheduler } from "./ECS/SystemScheduler.js";
 import { GraphicsPluginRegistry } from "./GraphicsPluginRegistry.js";
@@ -560,7 +561,7 @@ export class Engine {
     const width = Math.max(1, Math.floor(rect.width));
     const headingHeight = this.viewport.querySelector(".viewport-heading")?.getBoundingClientRect().height || 0;
     const height = Math.max(1, Math.floor(rect.height - headingHeight));
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(getNativePixelRatio());
     const changed = this.viewportWidth !== width || this.viewportHeight !== height;
     this.viewportWidth = width;
     this.viewportHeight = height;
