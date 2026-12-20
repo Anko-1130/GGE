@@ -12,6 +12,9 @@ test("default editor scene is a lightweight editable workspace, not a graphics d
   assert.equal(template.scene.background.getHexString(), "202329");
   assert.equal(template.camera.isPerspectiveCamera, true);
   assert.equal(typeof template.controlsFactory, "function");
+  const grid = template.scene.getObjectByName("Editor Grid");
+  assert.equal(grid?.isLineSegments, true);
+  assert.equal(Array.isArray(grid?.material), false);
   assert.equal(objects.some(object => object.isPoints), false);
   assert.equal(objects.some(object => object.name === "GGE Procedural Night Sky"), false);
   assert.equal(objects.some(object => object.name === "GGE Optical Crystal Showcase"), false);
