@@ -522,7 +522,6 @@ export function createEditor(root) {
         logConsole("Active graphics API: "+capabilities.api);
         if(capabilities.isWebGL2===true)logConsole("Verified WebGL 2 context.");
       }
-    },
-    updateMetrics(){}
+    }
   };
 }
