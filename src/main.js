@@ -121,7 +121,7 @@ async function bootWebGL() {
 
 async function boot() {
   let webgpuError = null;
-  if (navigator.gpu) {
+  if (globalThis.navigator?.gpu) {
     try {
       await bootWebGPU();
       return;
