@@ -1,3 +1,5 @@
+import { inspectAssetInBackground } from "./asset-preparation.js";
+
 async function request(path, options = {}) {
   const response = await fetch(path, {
     credentials: "same-origin", ...options,
@@ -27,7 +29,30 @@ export const ggeApi = Object.freeze({
     "/api/projects/" + encodeURIComponent(projectId) + "/jobs",
     { method: "POST", body: JSON.stringify({ kind, payload }) }
   ),
-  getJob: id => request("/api/jobs/" + encodeURIComponent(id))
+  getJob: id => request("/api/jobs/" + encodeURIComponent(id)),
+  listAssets: projectId => request("/api/projects/" + encodeURIComponent(projectId) + "/assets"),
+  async uploadAsset(projectId, file) {
+    if (typeof Blob === "undefined" || !(file instanceof Blob)) throw new TypeError("uploadAsset expects a File or Blob.");
+    const inspection = await inspectAssetInBackground(file);
+    const created = await request("/api/projects/" + encodeURIComponent(projectId) + "/assets", {
+      method: "POST",
+      body: JSON.stringify({ name: file.name || "asset.bin", mimeType: file.type || "application/octet-stream", size: file.size })
+    });
+    const response = await fetch(created.uploadUrl, {
+      method: "PUT", credentials: "same-origin",
+      headers: { "Content-Type": file.type || "application/octet-stream" },
+      body: file
+    });
+    const payload = await response.json().catch(() => null);
+    if (!response.ok) {
+      const error = new Error(payload?.error ?? "Asset upload failed with HTTP " + response.status);
+      error.status = response.status;
+      error.payload = payload;
+      throw error;
+    }
+    return { ...payload, inspection };
+  },
+  downloadAsset: id => "/api/assets/" + encodeURIComponent(id) + "/content"
 });
 
 export function connectRealtimeServices(store, { onError = () => {} } = {}) {

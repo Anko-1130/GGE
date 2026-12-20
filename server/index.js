@@ -3,9 +3,11 @@ import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { Worker } from "node:worker_threads";
 import { EventHub } from "./event-hub.js";
 import { LocalFileStore, PostgresStore, validateProjectInput } from "./data-store.js";
+import { initializePlatformSchema } from "./platform-schema.js";
+import { enqueueJob, queueForJob } from "./jobs/job-queue.js";
+import { createArtifactStore } from "./storage/artifact-store.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DIST = path.join(ROOT, "dist");
@@ -13,13 +15,15 @@ const DEVELOPMENT = process.env.NODE_ENV !== "production";
 const SESSION_SECRET = process.env.GGE_SESSION_SECRET || (DEVELOPMENT ? "local-development-only-change-me" : "");
 const PORT = Number(process.env.PORT || (DEVELOPMENT ? 5173 : 10000));
 const MAX_BODY_BYTES = 25 * 1024 * 1024;
+const configuredAssetLimit = Number(process.env.GGE_MAX_ASSET_BYTES);
+const MAX_ASSET_BYTES = Number.isSafeInteger(configuredAssetLimit) && configuredAssetLimit > 0
+  ? configuredAssetLimit : 2147483648;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const eventHub = new EventHub();
 
 let pool = null;
 let store = null;
-let jobWorker = null;
-let workerReady = false;
+let artifacts = null;
 let vite = null;
 
 function sendJson(response, status, payload) {
@@ -93,7 +97,7 @@ async function readJson(request) {
 function unavailable(response, capability) {
   sendJson(response, 503, {
     error: capability + " is not configured.",
-    hint: "Set DATABASE_URL to enable durable PostgreSQL storage and background processing."
+    hint: capability.includes("Asset") ? "Configure an S3-compatible bucket and GGE_S3_* credentials to enable asset storage." : "Set DATABASE_URL to enable durable PostgreSQL storage and background processing."
   });
 }
 
@@ -101,7 +105,7 @@ function toJob(row) {
   if (!row) return null;
   return {
     id: row.id, ownerId: row.owner_id, projectId: row.project_id, kind: row.kind,
-    status: row.status, progress: row.progress, payload: row.payload,
+    queue: row.queue ?? "cpu", status: row.status, progress: row.progress, payload: row.payload,
     result: row.result, error: row.error, attempts: row.attempts,
     createdAt: row.created_at?.toISOString?.() ?? row.created_at,
     updatedAt: row.updated_at?.toISOString?.() ?? row.updated_at
@@ -114,10 +118,21 @@ async function handleApi(request, response) {
   const method = request.method || "GET";
 
   if (pathname === "/api/health" && method === "GET") {
+    let workers = { cpu: 0, gpu: 0 };
+    if (pool) {
+      try {
+        const { rows } = await pool.query(
+          "SELECT q.queue, count(*)::integer AS count FROM gge_workers w CROSS JOIN LATERAL unnest(w.queues) AS q(queue) WHERE w.last_seen > now() - interval '45 seconds' AND w.status IN ('ready','busy') GROUP BY q.queue"
+        );
+        for (const row of rows) if (row.queue === "cpu" || row.queue === "gpu") workers[row.queue] = row.count;
+      } catch {}
+    }
     sendJson(response, 200, {
       status: "ok", runtime: "node",
       storage: store instanceof PostgresStore ? "postgres" : store instanceof LocalFileStore ? "local-file" : "not-configured",
-      worker: workerReady ? "ready" : "disabled",
+      artifacts: artifacts ? (process.env.GGE_S3_BUCKET ? "object-storage" : "local-development") : "not-configured",
+      workers,
+      worker: workers.cpu || workers.gpu ? "ready" : "offline",
       realtime: pool ? "postgres-notify-sse" : "local-sse"
     });
     return;
@@ -202,20 +217,131 @@ async function handleApi(request, response) {
     }
   }
 
+  const assetCollectionMatch = pathname.match(/^\/api\/projects\/([0-9a-f-]+)\/assets$/i);
+  if (assetCollectionMatch && UUID_PATTERN.test(assetCollectionMatch[1])) {
+    const projectId = assetCollectionMatch[1];
+    if (!pool || !artifacts) return unavailable(response, "Asset object storage");
+    const project = await store?.getProject(ownerId, projectId);
+    if (!project) return sendJson(response, 404, { error: "Project not found." });
+    if (method === "GET") {
+      const { rows } = await pool.query(
+        "SELECT id,name,mime_type,byte_size,status,created_at,updated_at FROM gge_assets WHERE owner_id=$1 AND project_id=$2 ORDER BY created_at DESC",
+        [ownerId, projectId]
+      );
+      return sendJson(response, 200, { assets: rows.map(row => ({
+        id: row.id, name: row.name, mimeType: row.mime_type, size: Number(row.byte_size),
+        status: row.status, createdAt: row.created_at, updatedAt: row.updated_at
+      })) });
+    }
+    if (method === "POST") {
+      assertSameOrigin(request);
+      const input = await readJson(request);
+      const name = typeof input.name === "string" ? (input.name.trim().replaceAll("\\\\", "/").split("/").filter(Boolean).pop() ?? "").slice(0, 255) : "";
+      const mimeType = typeof input.mimeType === "string" ? input.mimeType.slice(0, 160) : "application/octet-stream";
+      const size = Number(input.size);
+      if (!name || /[\x00-\x1f]/.test(name)) return sendJson(response, 400, { error: "A valid asset name is required." });
+      if (!Number.isSafeInteger(size) || size < 1 || size > MAX_ASSET_BYTES) {
+        return sendJson(response, 413, { error: "Asset size must be between 1 byte and " + MAX_ASSET_BYTES + " bytes." });
+      }
+      if (!/^[a-zA-Z0-9!#$&^_.+-]+\/[a-zA-Z0-9!#$&^_.+-]+$/.test(mimeType)) {
+        return sendJson(response, 400, { error: "A valid MIME type is required." });
+      }
+      const id = randomUUID();
+      const objectKey = "projects/" + projectId + "/assets/" + id;
+      const { rows } = await pool.query(
+        "INSERT INTO gge_assets (id,owner_id,project_id,name,mime_type,byte_size,object_key) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id,name,mime_type,byte_size,status,created_at",
+        [id, ownerId, projectId, name, mimeType, size, objectKey]
+      );
+      const row = rows[0];
+      return sendJson(response, 201, {
+        asset: { id: row.id, name: row.name, mimeType: row.mime_type, size: Number(row.byte_size), status: row.status },
+        uploadUrl: "/api/assets/" + id + "/content"
+      });
+    }
+  }
+
+  const assetContentMatch = pathname.match(/^\/api\/assets\/([0-9a-f-]+)\/content$/i);
+  if (assetContentMatch && UUID_PATTERN.test(assetContentMatch[1])) {
+    const assetId = assetContentMatch[1];
+    if (!pool || !artifacts) return unavailable(response, "Asset object storage");
+    const { rows } = await pool.query("SELECT * FROM gge_assets WHERE id=$1 AND owner_id=$2", [assetId, ownerId]);
+    const asset = rows[0];
+    if (!asset) return sendJson(response, 404, { error: "Asset not found." });
+    if (method === "PUT") {
+      assertSameOrigin(request);
+      if (asset.status !== "uploading") return sendJson(response, 409, { error: "This asset upload is not pending." });
+      const declaredLength = request.headers["content-length"] == null ? null : Number(request.headers["content-length"]);
+      if (declaredLength != null && declaredLength !== Number(asset.byte_size)) {
+        return sendJson(response, 400, { error: "Content-Length does not match the declared asset size." });
+      }
+      try {
+        await artifacts.put(asset.object_key, request, {
+          contentLength: Number(asset.byte_size), contentType: asset.mime_type
+        });
+        const stored = await artifacts.head(asset.object_key);
+        if (!stored || Number(stored.size) !== Number(asset.byte_size)) {
+          throw new Error("Stored artifact size does not match the declared asset size.");
+        }
+        await pool.query("UPDATE gge_assets SET status='ready',updated_at=now() WHERE id=$1 AND owner_id=$2", [assetId, ownerId]);
+        const job = await enqueueJob(pool, {
+          ownerId, projectId: asset.project_id, kind: "asset.inspect", payload: { assetId }
+        });
+        if (job) {
+          await eventHub.publish({
+            type: "job.updated", ownerId, projectId: asset.project_id,
+            job: { id: job.id, status: job.status, progress: job.progress, queue: job.queue }
+          }, pool);
+        }
+        return sendJson(response, 202, {
+          asset: { id: asset.id, name: asset.name, status: "ready" },
+          job: job ? toJob(job) : null
+        });
+      } catch (error) {
+        await artifacts.delete(asset.object_key).catch(() => {});
+        await pool.query("UPDATE gge_assets SET status='failed',updated_at=now() WHERE id=$1", [assetId]).catch(() => {});
+        if (!response.headersSent && !response.destroyed) return sendJson(response, error.status || 500, { error: error.message });
+        response.destroy(error);
+        return;
+      }
+    }
+    if (method === "GET") {
+      if (asset.status !== "ready") return sendJson(response, 409, { error: "Asset upload is not complete." });
+      const stream = await artifacts.get(asset.object_key);
+      response.writeHead(200, {
+        "Content-Type": asset.mime_type,
+        "Content-Length": String(asset.byte_size),
+        "Content-Disposition": "attachment; filename*=UTF-8''" + encodeURIComponent(asset.name),
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff"
+      });
+      stream.on("error", error => response.destroy(error));
+      stream.pipe(response);
+      return;
+    }
+  }
+
   const jobCreateMatch = pathname.match(/^\/api\/projects\/([0-9a-f-]+)\/jobs$/i);
   if (jobCreateMatch && method === "POST" && UUID_PATTERN.test(jobCreateMatch[1])) {
     assertSameOrigin(request);
-    if (!pool || !workerReady) return unavailable(response, "Durable background job processing");
+    if (!pool) return unavailable(response, "Durable background job processing");
     const input = await readJson(request);
-    if (!new Set(["project.validate", "asset.analyze"]).has(input.kind)) {
-      return sendJson(response, 400, { error: "Unsupported job kind." });
+    const idempotencyKey = request.headers["idempotency-key"] ?? null;
+    if (idempotencyKey != null && (typeof idempotencyKey !== "string" || idempotencyKey.length > 160)) {
+      return sendJson(response, 400, { error: "Idempotency-Key must be no longer than 160 characters." });
     }
-    const job = await store.createJob(ownerId, jobCreateMatch[1], input.kind, input.payload ?? {});
+    let queue;
+    try { queue = queueForJob(input.kind); }
+    catch (error) { return sendJson(response, error.status || 400, { error: error.message }); }
+    const job = await enqueueJob(pool, {
+      ownerId, projectId: jobCreateMatch[1], kind: input.kind,
+      payload: input.payload ?? {}, idempotencyKey
+    });
     if (!job) return sendJson(response, 404, { error: "Project not found." });
     const normalized = toJob(job);
+    normalized.queue = queue;
     await eventHub.publish({
       type: "job.updated", ownerId, projectId: normalized.projectId,
-      job: { id: normalized.id, status: normalized.status, progress: normalized.progress }
+      job: { id: normalized.id, status: normalized.status, progress: normalized.progress, queue: normalized.queue }
     }, pool);
     sendJson(response, 202, { job: normalized });
     return;
@@ -283,21 +409,11 @@ async function initializeStorage() {
       await pool.query("SELECT 1");
       store = new PostgresStore(pool);
       await store.initialize();
+      await initializePlatformSchema(pool);
       try { await eventHub.connect(pool); }
       catch (error) { console.error("GGE realtime listener unavailable:", error); }
-      jobWorker = new Worker(new URL("./workers/job.worker.js", import.meta.url));
-      jobWorker.on("message", message => {
-        if (message?.type === "ready") workerReady = true;
-        if (message?.type === "error") {
-          workerReady = false;
-          console.error("GGE job worker:", message.message);
-        }
-      });
-      jobWorker.on("error", error => { workerReady = false; console.error("GGE job worker failed:", error); });
-      jobWorker.on("exit", code => {
-        workerReady = false;
-        if (code !== 0) console.error("GGE job worker exited with code", code);
-      });
+      try { artifacts = await createArtifactStore(); }
+      catch (error) { console.warn("GGE asset storage is not configured:", error.message); }
     } catch (error) {
       console.error("GGE PostgreSQL initialization failed:", error);
       await pool?.end().catch(() => {});
@@ -308,6 +424,7 @@ async function initializeStorage() {
     const dataDir = path.resolve(process.env.GGE_DATA_DIR || path.join(ROOT, ".data"));
     store = new LocalFileStore(path.join(dataDir, "projects.json"));
     await store.ready;
+    artifacts = await createArtifactStore({ production: false });
   }
 }
 
@@ -360,7 +477,6 @@ async function start() {
   const shutdown = async () => {
     if (closing) return;
     closing = true;
-    jobWorker?.postMessage({ type: "stop" });
     await eventHub.close();
     await vite?.close();
     await new Promise(resolve => server.close(resolve));

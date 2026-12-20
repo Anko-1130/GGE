@@ -10,11 +10,14 @@
     "preview": "vite preview",
     "test": "node --test",
     "start": "node server/index.js",
-    "db:migrate": "node server/migrate.js"
+    "db:migrate": "node server/migrate.js",
+    "worker:cpu": "node server/workers/job.worker.js",
+    "worker:gpu": "node server/workers/gpu.worker.js"
   },
   "dependencies": {
     "three": "0.187.0",
-    "pg": "8.23.1"
+    "pg": "8.23.1",
+    "@aws-sdk/client-s3": "^3.850.0"
   },
   "devDependencies": {
     "vite": "^7.1.0"
