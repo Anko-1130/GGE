@@ -284,7 +284,44 @@ export function createEditor(root) {
   function togglePanel(name){if(window.matchMedia("(max-width: 900px)").matches)return;const p=root.querySelector(`[data-panel="${name}"]`);if(!p)return;p.classList.toggle("collapsed");saveLayout();}
   function saveLayout(){try{const cs=getComputedStyle(root);localStorage.setItem(LAYOUT_KEY,JSON.stringify({left:cs.getPropertyValue("--left-width").trim(),right:cs.getPropertyValue("--right-width").trim(),bottom:cs.getPropertyValue("--bottom-height").trim(),project:cs.getPropertyValue("--project-width").trim(),console:cs.getPropertyValue("--console-width").trim(),collapsed:[...root.querySelectorAll(".editor-panel.collapsed")].map(p=>p.dataset.panel)}));}catch{}}
   function restoreLayout(){try{const v=JSON.parse(localStorage.getItem(LAYOUT_KEY)||"{}");for(const [key,property] of [["left","left-width"],["right","right-width"],["bottom","bottom-height"],["project","project-width"],["console","console-width"]])if(v[key])root.style.setProperty("--"+property,v[key]);(v.collapsed||[]).forEach(n=>root.querySelector(`[data-panel="${n}"]`)?.classList.add("collapsed"));}catch{}}
-  function resize(split,e){const sx=e.clientX,sy=e.clientY,workspace=$("#editor-workspace").getBoundingClientRect(),dock=$(".bottom-dock").getBoundingClientRect(),left=root.querySelector(".hierarchy-panel").getBoundingClientRect().width,right=root.querySelector(".inspector-panel").getBoundingClientRect().width,bottom=workspace.bottom-dock.top,project=root.querySelector(".project-panel").getBoundingClientRect().width,consoleWidth=root.querySelector(".console-panel").getBoundingClientRect().width;split.setPointerCapture(e.pointerId);const move=v=>{const dx=v.clientX-sx,dy=v.clientY-sy;if(split.dataset.split==="left")root.style.setProperty("--left-width",Math.max(190,Math.min(360,left+dx))+"px");if(split.dataset.split==="right")root.style.setProperty("--right-width",Math.max(240,Math.min(420,right-dx))+"px");if(split.dataset.split==="bottom")root.style.setProperty("--bottom-height",Math.max(150,Math.min(workspace.height*.45,bottom-dy))+"px");if(split.dataset.split==="project")root.style.setProperty("--project-width",Math.max(160,Math.min(320,project+dx))+"px");if(split.dataset.split==="console")root.style.setProperty("--console-width",Math.max(210,Math.min(420,consoleWidth-dx))+"px");};const end=()=>{split.removeEventListener("pointermove",move);split.removeEventListener("pointerup",end);saveLayout();};split.addEventListener("pointermove",move);split.addEventListener("pointerup",end);}
+  function resize(split,e){
+    if(e.button!==0)return;
+    e.preventDefault();
+    const sx=e.clientX,sy=e.clientY,workspace=$("#editor-workspace").getBoundingClientRect(),dock=$(".bottom-dock").getBoundingClientRect();
+    const left=root.querySelector(".hierarchy-panel").getBoundingClientRect().width;
+    const right=root.querySelector(".inspector-panel").getBoundingClientRect().width;
+    const bottom=workspace.bottom-dock.top;
+    const project=root.querySelector(".project-panel").getBoundingClientRect().width;
+    const consoleWidth=root.querySelector(".console-panel").getBoundingClientRect().width;
+    let frame=0,last=e;
+    split.classList.add("is-resizing");
+    split.setPointerCapture(e.pointerId);
+    const move=value=>{
+      last=value;
+      if(frame)return;
+      frame=requestAnimationFrame(()=>{
+        frame=0;
+        const dx=last.clientX-sx,dy=last.clientY-sy;
+        if(split.dataset.split==="left")root.style.setProperty("--left-width",Math.max(190,Math.min(360,left+dx))+"px");
+        if(split.dataset.split==="right")root.style.setProperty("--right-width",Math.max(240,Math.min(420,right-dx))+"px");
+        if(split.dataset.split==="bottom")root.style.setProperty("--bottom-height",Math.max(150,Math.min(workspace.height*.45,bottom-dy))+"px");
+        if(split.dataset.split==="project")root.style.setProperty("--project-width",Math.max(160,Math.min(320,project+dx))+"px");
+        if(split.dataset.split==="console")root.style.setProperty("--console-width",Math.max(210,Math.min(420,consoleWidth-dx))+"px");
+      });
+    };
+    const end=()=>{
+      if(frame)cancelAnimationFrame(frame);
+      frame=0;
+      split.classList.remove("is-resizing");
+      split.removeEventListener("pointermove",move);
+      split.removeEventListener("pointerup",end);
+      split.removeEventListener("pointercancel",end);
+      saveLayout();
+    };
+    split.addEventListener("pointermove",move);
+    split.addEventListener("pointerup",end,{once:true});
+    split.addEventListener("pointercancel",end,{once:true});
+  }
   const menus={project:[["New project","new"],["Open project…","open"],["Save project","save"],["Import assets…","import"]],edit:[["Duplicate","duplicate"],["Delete","delete"]],view:[["Toggle Hierarchy","collapse:Hierarchy"],["Toggle Project","collapse:Project"],["Toggle Inspector","collapse:Inspector"],["Toggle Assets","collapse:Asset Browser"],["Toggle Console","collapse:Console"],["Reset layout","reset"]],help:[["Keyboard shortcuts","shortcuts"]]};
   function menu(name,button){const el=$("#menu-popover");if(!el.hidden&&el.dataset.menuName===name){el.hidden=true;delete el.dataset.menuName;return;}const r=button.getBoundingClientRect();el.innerHTML=(menus[name]||[]).map(([t,a])=>`<button data-action="${a}">${t}</button>`).join("");el.style.left=Math.max(6,Math.min(r.left,window.innerWidth-el.offsetWidth-6))+"px";el.style.top=r.bottom+4+"px";el.dataset.menuName=name;el.hidden=false;}
   function setMobilePanel(name){mobilePanel=name;root.querySelectorAll("[data-panel]").forEach(p=>p.classList.toggle("mobile-active",p.dataset.panel===name));viewport.classList.toggle("mobile-active",name==="Scene");const picker=$("#mobile-panel-select");if(picker)picker.value=name;}
