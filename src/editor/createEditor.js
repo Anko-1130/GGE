@@ -253,7 +253,7 @@ export function createEditor(root) {
     const assetRows=assetsExpanded?(group("models","Models",models,"MODEL")+group("textures","Textures",textures,"TEXTURE")+(!models.length&&!textures.length&&!query?'<div class="project-empty">No assets imported</div>':"")):"";
     const hasMatches=sceneVisible||models.length||textures.length;
     const empty=query&&!hasMatches?'<div class="project-empty">No matching files</div>':"";
-    projectTree.innerHTML='<div class="project-root">'+icon("folder","project-icon")+'<strong>'+esc(sceneName)+'</strong></div><div class="project-section">'+toggle("scenes","Scenes","object",hasScene?1:0)+(scenesExpanded?sceneRows:"")+'</div><div class="project-section">'+toggle("assets","Assets","folder",assets.length)+assetRows+'</div>'+empty;
+    projectTree.innerHTML='<div class="project-root">'+icon("folder","project-icon")+'<strong>'+esc(sceneName)+'</strong></div><div class="project-section">'+toggle("scenes","Scenes", "object",sceneDocuments.length)+(scenesExpanded?sceneRows:"")+'</div><div class="project-section">'+toggle("assets","Assets","folder",assets.length)+assetRows+'</div>'+empty;
   }
   function drawSceneSelector(){const picker=$("#scene-select");if(!picker)return;picker.innerHTML=(sceneWorkspace?.scenes||[]).map(doc=>'<option value="'+esc(doc.id)+'">'+esc(doc.name)+(doc.locked?" · Locked":"")+"</option>").join("");if(sceneWorkspace)picker.value=sceneWorkspace.activeId;}
   function switchScene(id){if(!sceneWorkspace||!engine)return;const doc=sceneWorkspace.activate(id);scene=doc.scene;if(activeBackend==="WEBGL2")engine.setScene(scene,engine.camera,{update:doc.update||null});else engine.setScene(scene,engine.camera);select(null);drawSceneSelector();drawTree();drawProjectTree();}
@@ -322,6 +322,7 @@ export function createEditor(root) {
   function removeScene(id){
     if(!sceneWorkspace)return;
     try{
+      const document=sceneWorkspace.get(id);if(document?.locked)throw new Error("Unlock this scene before deleting it.");
       const result=sceneWorkspace.remove(id);
       if(result.removed.scene===scene){
         scene=result.active.scene;
@@ -380,8 +381,8 @@ export function createEditor(root) {
     menuPopover.hidden=true;delete menuPopover.dataset.menuName;
   },true);
   root.addEventListener("click",e=>{
-    if(Date.now()<suppressClickUntil){e.preventDefault();e.stopPropagation();return;}
     const contextAction=e.target.closest("[data-context-action]");if(contextAction){handleContextAction(contextAction.dataset.contextAction);return;}
+    if(Date.now()<suppressClickUntil){e.preventDefault();e.stopPropagation();return;}
     if(!contextMenu.hidden&&!e.target.closest("#editor-context-menu"))closeContextMenu();
     const menuButton=e.target.closest("[data-menu]");
     if(menuButton){menu(menuButton.dataset.menu,menuButton);return;}
@@ -406,7 +407,7 @@ export function createEditor(root) {
       else if(name==="duplicate")duplicate();
       else if(name==="delete")removeSelected();
       else if(name==="clear-console")$("#console-output").replaceChildren();
-      else if(name==="create-group"){const activeScene=scene||pendingProject;if(!activeScene){notify("No scene loaded.");return;}const group=new Group();group.name="New Group";(selected?.isGroup?selected:activeScene).add(group);expandedNodes.add(group.uuid);select(group);}
+      else if(name==="create-group"){const activeScene=scene||pendingProject;if(!activeScene){notify("No scene loaded.");return;}if(sceneWorkspace?.active?.locked){notify("Unlock this scene before editing.");return;}const group=new Group();group.name="New Group";(selected?.isGroup?selected:activeScene).add(group);expandedNodes.add(group.uuid);select(group);}
       else if(name==="frame"&&selected&&engine?.controls){engine.controls.target.copy(selected.getWorldPosition(new Vector3()));engine.controls.update();}
       else if(name==="demo")toggleDemo();
       else if(name.startsWith("collapse:"))togglePanel(name.slice(9));
