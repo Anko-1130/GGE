@@ -703,3 +703,13 @@ button:focus:not(:focus-visible), select:focus:not(:focus-visible), input:focus:
   .editor-context-menu button { min-height:46px; font-size:14px; }
   .tree-lock { width:14px; height:14px; flex-basis:14px; }
 }
+
+/* The viewport title is decorative; only its controls accept pointer input. */
+.scene-switcher { pointer-events: auto; }
+.scene-switcher select, .scene-switcher button { pointer-events: auto; }
+@media (max-width: 520px) {
+  .scene-switcher select { width: min(150px, 38vw); min-width: 78px; }
+  .mobile-panel-select { width: 108px; flex-basis: 108px; min-height: 40px; font-size: 11px; }
+  .toolbar { min-height: 50px; }
+  .tool-button { min-height: 40px; }
+}
