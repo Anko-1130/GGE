@@ -257,8 +257,15 @@ export class WebGLEngine {
           glErrors.push(code);
         }
         const framebufferStatus = firstFrameGL.checkFramebufferStatus(firstFrameGL.FRAMEBUFFER);
+        const outputPixel = new Uint8Array(4);
+        firstFrameGL.readPixels(
+          Math.max(0, Math.floor(this.renderer.domElement.width / 2)),
+          Math.max(0, Math.floor(this.renderer.domElement.height / 2)),
+          1, 1, firstFrameGL.RGBA, firstFrameGL.UNSIGNED_BYTE, outputPixel
+        );
         frameStats.glErrors = glErrors;
         frameStats.framebufferStatus = framebufferStatus;
+        frameStats.outputPixel = [...outputPixel];
         if (glErrors.length) {
           throw new Error("GGE WebGL2 first frame reported GL error(s): " +
             glErrors.map(code => "0x" + Number(code).toString(16)).join(", ") + ".");
@@ -268,6 +275,10 @@ export class WebGLEngine {
         }
         if (frameStats.drawCalls === 0) {
           throw new Error("GGE WebGL2 completed its first frame without issuing any draw calls.");
+        }
+        if (outputPixel[0] === 0 && outputPixel[1] === 0 &&
+            outputPixel[2] === 0 && outputPixel[3] === 0) {
+          throw new Error("GGE WebGL2 submitted draw calls, but the first frame's center pixel remained fully transparent black.");
         }
       }
       if (this.onFrame) this.onFrame(frameStats);
