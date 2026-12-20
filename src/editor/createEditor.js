@@ -91,7 +91,7 @@ export function createEditor(root) {
   const $ = s => root.querySelector(s), viewport=$("#viewport"), status=$("#engine-status"), dot=$("#engine-status-dot");
   const hierarchy=$("#hierarchy-tree"), inspector=$("#inspector-content"), assetsEl=$("#asset-grid"), projectTree=$("#project-tree"), toast=$("#editor-toast"), contextMenu=$("#editor-context-menu");
   let engine=null, scene=null, gizmo=null, selected=null, mode="select", assets=[], mobilePanel="Scene", toastTimer, pendingProject=null;
-  let sceneWorkspace=null, contextTarget=null, longPressTimer=0, suppressClickUntil=0;
+  let sceneWorkspace=null, contextTarget=null, longPressTimer=0, suppressClickUntil=0, suppressClickTarget=null, longPressOrigin=null;
   let activeBackend="WEBGPU";
   let demoGroup=null, demoRestore=null;
   const expandedNodes = new Set();
@@ -361,9 +361,10 @@ export function createEditor(root) {
     clearTimeout(longPressTimer);
     const type=target.dataset.contextAsset!==undefined?"asset":target.dataset.contextObject!==undefined?"object":"scene";
     const descriptor=type==="asset"?{type,index:Number(target.dataset.contextAsset)}:type==="object"?{type,uuid:target.dataset.contextObject}:{type,id:target.dataset.contextScene};
-    longPressTimer=setTimeout(()=>{suppressClickUntil=Date.now()+900;openContextMenu(descriptor,event.clientX,event.clientY);},520);
+    longPressOrigin={x:event.clientX,y:event.clientY,target};longPressTimer=setTimeout(()=>{suppressClickUntil=Date.now()+900;suppressClickTarget=target;openContextMenu(descriptor,event.clientX,event.clientY);},520);
   },{passive:true});
-  const cancelLongPress=()=>{clearTimeout(longPressTimer);longPressTimer=0;};
+  const cancelLongPress=()=>{clearTimeout(longPressTimer);longPressTimer=0;longPressOrigin=null;};
+  root.addEventListener("pointermove",event=>{if(!longPressOrigin)return;const distance=Math.hypot(event.clientX-longPressOrigin.x,event.clientY-longPressOrigin.y);if(distance>10)cancelLongPress();},{passive:true});
   root.addEventListener("pointerup",cancelLongPress,{passive:true});
   root.addEventListener("pointercancel",cancelLongPress,{passive:true});
   root.addEventListener("contextmenu",event=>{
@@ -382,7 +383,7 @@ export function createEditor(root) {
   },true);
   root.addEventListener("click",e=>{
     const contextAction=e.target.closest("[data-context-action]");if(contextAction){handleContextAction(contextAction.dataset.contextAction);return;}
-    if(Date.now()<suppressClickUntil){e.preventDefault();e.stopPropagation();return;}
+    if(Date.now()<suppressClickUntil&&suppressClickTarget&&e.target.closest("[data-context-asset],[data-context-object],[data-context-scene]")===suppressClickTarget){e.preventDefault();e.stopPropagation();suppressClickTarget=null;return;}
     if(!contextMenu.hidden&&!e.target.closest("#editor-context-menu"))closeContextMenu();
     const menuButton=e.target.closest("[data-menu]");
     if(menuButton){menu(menuButton.dataset.menu,menuButton);return;}
