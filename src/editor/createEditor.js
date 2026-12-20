@@ -2,6 +2,7 @@ import { Group, ObjectLoader, Raycaster, Vector2, Vector3 } from "three/webgpu";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { TextureLoader } from "three";
+import { createMaterialLabDemo, disposeMaterialLabDemo } from "../graphics/createMaterialLabDemo.js";
 
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const LAYOUT_KEY = "gge.editor.layout.v2";
@@ -13,6 +14,7 @@ const ICON_PATHS = {
   duplicate: '<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>',
   trash: '<path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3"/>',
   focus: '<path d="M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5"/><circle cx="12" cy="12" r="3"/>',
+  sparkles: '<path d="m12 3 1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7L12 3Z"/><path d="m19 16 .8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16ZM5 2l.7 2.3L8 5l-2.3.7L5 8l-.7-2.3L2 5l2.3-.7L5 2Z"/>',
   cube: '<path d="m12 2 9 5v10l-9 5-9-5V7l9-5Z"/><path d="m3.5 7.5 8.5 5 8.5-5M12 12.5V22"/>',
   folder: '<path d="M3 6a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6Z"/>',
   image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9" r="1.5"/><path d="m21 15-5-5L5 20"/>',
@@ -47,6 +49,7 @@ export function createEditor(root) {
           <button class="tool-button" data-action="duplicate" title="Duplicate selected object">${icon("duplicate")}<span>Duplicate</span></button>
           <button class="tool-button" data-action="delete" title="Delete selected object">${icon("trash")}<span>Delete</span></button>
           <button class="tool-button" data-action="frame" title="Frame selected object">${icon("focus")}<span>Frame</span></button>
+          <button class="tool-button" data-action="demo" title="Add or remove the GGE Material Lab demo">${icon("sparkles")}<span>Demo</span></button>
         </div>
       </div>
       <span class="toolbar-hint" id="selection-label">No selection</span>
@@ -87,6 +90,7 @@ export function createEditor(root) {
   const $ = s => root.querySelector(s), viewport=$("#viewport"), status=$("#engine-status"), dot=$("#engine-status-dot");
   const hierarchy=$("#hierarchy-tree"), inspector=$("#inspector-content"), assetsEl=$("#asset-grid"), projectTree=$("#project-tree"), toast=$("#editor-toast");
   let engine=null, scene=null, gizmo=null, selected=null, mode="select", assets=[], mobilePanel="Scene", toastTimer, pendingProject=null;
+  let demoGroup=null, demoRestore=null;
   const expandedNodes = new Set();
   const projectExpanded = new Set(["scenes","assets","models","textures"]);
   function logConsole(message,level="info"){const output=$("#console-output");if(!output)return;const line=document.createElement("p"),time=document.createElement("time"),body=document.createElement("span");time.textContent=new Date().toLocaleTimeString("en-GB",{hour12:false});body.className="console-"+level;body.textContent=String(message);line.append(time,body);output.append(line);output.scrollTop=output.scrollHeight;}
@@ -121,6 +125,56 @@ export function createEditor(root) {
   function setMode(v){mode=v;root.querySelectorAll("[data-tool]").forEach(b=>b.classList.toggle("is-active",b.dataset.tool===v));if(gizmo){gizmo.setMode(v==="translate"?"translate":v==="rotate"?"rotate":"scale");if(selected&&v!=="select")gizmo.attach(selected);else gizmo.detach();}}
   function duplicate(){if(!selected?.parent)return;const copy=selected.clone(true);copy.name=label(selected)+" Copy";copy.position.x+=.35;selected.parent.add(copy);select(copy);notify("Object duplicated");}
   function removeSelected(){if(!selected?.parent)return;const o=selected;select(null);o.parent.remove(o);notify("Object removed");}
+  function toggleDemo(){
+    if(demoGroup?.parent){
+      const removing=demoGroup;
+      if(selected===removing||removing.getObjectById(selected?.id))select(null);
+      disposeMaterialLabDemo(removing);
+      demoGroup=null;
+      if(demoRestore&&engine?.camera){
+        engine.camera.position.copy(demoRestore.cameraPosition);
+        if(engine.controls?.target&&demoRestore.target)engine.controls.target.copy(demoRestore.target);
+        engine.camera.updateMatrixWorld();
+        engine.controls?.update?.();
+      }
+      demoRestore=null;
+      const button=root.querySelector('[data-action="demo"] span');
+      if(button)button.textContent="Demo";
+      drawTree();
+      notify("Material Lab demo removed");
+      return;
+    }
+    if(!scene||!engine){notify("Initialize a scene before adding the demo.");return;}
+    const controls=engine.controls;
+    const originalTarget=controls?.target?.clone?.()||new Vector3();
+    const center=originalTarget.clone();
+    if(engine.camera){
+      const forward=originalTarget.clone().sub(engine.camera.position).normalize();
+      center.addScaledVector(forward,4.5);
+    }else{
+      center.z-=4.5;
+    }
+    center.y=0;
+    demoRestore={
+      cameraPosition:engine.camera?.position?.clone?.()||null,
+      target:controls?.target?.clone?.()||null
+    };
+    demoGroup=createMaterialLabDemo();
+    demoGroup.position.copy(center);
+    scene.add(demoGroup);
+    if(engine.camera&&demoRestore.cameraPosition){
+      const shift=center.clone().sub(originalTarget);
+      engine.camera.position.add(shift);
+      controls?.target?.copy(center);
+      engine.camera.lookAt(center);
+      controls?.update?.();
+    }
+    expandedNodes.add(demoGroup.uuid);
+    select(demoGroup);
+    const button=root.querySelector('[data-action="demo"] span');
+    if(button)button.textContent="Remove Demo";
+    notify("GGE Material Lab demo added");
+  }
   function saveProject(){const activeScene=scene||pendingProject;if(!activeScene){notify("No project scene to save.");return;}const projectName=($("#project-name").textContent||"Untitled Project").trim()||"Untitled Project";const helper=gizmo?.getHelper();if(helper)activeScene.remove(helper);const serialized=activeScene.toJSON();if(helper)activeScene.add(helper);const data=JSON.stringify({format:"GGE_PROJECT",version:1,name:projectName,scene:serialized});const url=URL.createObjectURL(new Blob([data],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download=(projectName.replace(/[\\:*?"<>|]/g,"_").replace(/\//g,"_")||"Untitled Project")+".gge";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notify("Project saved");}
   async function loadProject(file){
     try{
@@ -242,6 +296,7 @@ export function createEditor(root) {
       else if(name==="clear-console")$("#console-output").replaceChildren();
       else if(name==="create-group"){const activeScene=scene||pendingProject;if(!activeScene){notify("No scene loaded.");return;}const group=new Group();group.name="New Group";(selected?.isGroup?selected:activeScene).add(group);expandedNodes.add(group.uuid);select(group);}
       else if(name==="frame"&&selected&&engine?.controls){engine.controls.target.copy(selected.getWorldPosition(new Vector3()));engine.controls.update();}
+      else if(name==="demo")toggleDemo();
       else if(name.startsWith("collapse:"))togglePanel(name.slice(9));
       else if(name==="new"){const activeScene=scene||pendingProject;if(activeScene)activeScene.children.filter(o=>!o.isLight&&!o.isCamera&&o!==gizmo?.getHelper()).slice().forEach(o=>activeScene.remove(o));select(null);pendingProject=scene?null:new Group();if(pendingProject)pendingProject.name="Scene";assets=[];$("#project-name").textContent="Untitled Project";drawAssets();drawTree();notify("New project created");}
       else if(name==="reset"){for(const property of ["--left-width","--right-width","--bottom-height","--project-width","--console-width"])root.style.removeProperty(property);root.querySelectorAll(".editor-panel").forEach(p=>p.classList.remove("collapsed"));try{localStorage.removeItem(LAYOUT_KEY);}catch{}}
