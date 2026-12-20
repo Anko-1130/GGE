@@ -61,7 +61,7 @@ Guest sessions scope data to the current browser. Full user registration, accoun
 
 The Blueprint changes GGE from a Static Site to a Node Web Service:
 
-- **Build Command:** `npm install --no-audit --no-fund && npm run build`
+- **Build Command:** `npm install --include=dev --no-audit --no-fund && npm run build`
 - **Start Command:** `npm start`
 - **Health Check Path:** `/api/health`
 - **Region:** Singapore
