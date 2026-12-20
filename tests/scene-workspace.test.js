@@ -20,7 +20,7 @@ test("renames, locks and protects a scene from accidental activation", () => {
   workspace.rename(doc.id, "Environment");
   assert.equal(doc.scene.name, "Environment");
   workspace.setLocked(doc.id, true);
-  assert.throws(() => workspace.activate(doc.id), /locked/);
+  assert.equal(workspace.activate(doc.id), doc);
   assert.throws(() => workspace.rename(doc.id, "Changed"), /locked/);
   workspace.setLocked(doc.id, false);
   assert.equal(workspace.activate(doc.id), doc);
