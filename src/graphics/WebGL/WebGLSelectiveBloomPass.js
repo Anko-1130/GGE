@@ -83,12 +83,12 @@ export function configureWebGLBloomSource(object, intensity = 1, {
     const previousRenderHook = object.onBeforeRender;
     object.onBeforeRender = function (renderer, scene, camera, geometry, material, group) {
       previousRenderHook.call(this, renderer, scene, camera, geometry, material, group);
-      const shaderSet = BLOOM_MATERIAL_SHADERS.get(material);
-      if (!shaderSet) return;
       if (scene?.isScene && this.userData.ggeBloomSceneUuid !== scene.uuid) {
         scene.userData.ggeBloomSourceCount = (scene.userData.ggeBloomSourceCount || 0) + 1;
         this.userData.ggeBloomSceneUuid = scene.uuid;
       }
+      const shaderSet = BLOOM_MATERIAL_SHADERS.get(material);
+      if (!shaderSet) return;
       const bloomCameraMask = 1 << this.userData.ggeBloomLayer;
       const scalar = camera.layers.mask === bloomCameraMask
         ? this.userData.ggeBloomIntensity
