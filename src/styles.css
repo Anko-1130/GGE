@@ -912,3 +912,45 @@ button:disabled { opacity: .45; cursor: not-allowed; }
     transition: none;
   }
 }
+
+
+/* Reliable controls and an immersive, full-screen 3D scene workspace. */
+button, select, input { pointer-events: auto; }
+button { cursor: pointer; }
+button:active:not(:disabled) { transform: translateY(1px); }
+button:disabled { pointer-events: none; }
+.menubar, .toolbar, .topbar { position: relative; z-index: 20; }
+.viewport-heading { pointer-events: none; height: 44px; }
+.viewport-title-button {
+  display: inline-flex; align-items: center; min-height: 34px; padding: 0 10px;
+  border: 1px solid transparent; border-radius: 6px; background: transparent;
+  color: #ededed; font: inherit; font-size: 10px; font-weight: 700;
+  letter-spacing: .12em; pointer-events: auto; touch-action: manipulation;
+}
+.viewport-title-button:hover, .viewport-title-button[aria-pressed="true"] {
+  border-color: #414141; background: #292929;
+}
+.viewport-heading .scene-switcher { pointer-events: auto; }
+.scene-fullscreen-exit { display: none; }
+.viewport.is-fullscreen {
+  position: fixed !important; z-index: 1000 !important; inset: 0 !important;
+  display: block !important; width: 100vw !important; height: 100dvh !important;
+  min-width: 0 !important; min-height: 0 !important; border: 0; background: #020307;
+}
+.viewport.is-fullscreen .viewport-heading {
+  position: absolute; inset: 0 0 auto; height: 44px; padding-inline: 12px;
+  background: #111; border-bottom: 1px solid #303030; pointer-events: none;
+}
+.viewport.is-fullscreen .viewport__canvas {
+  inset: 44px 0 0; width: 100%; height: calc(100% - 44px);
+}
+.viewport.is-fullscreen .scene-fullscreen-exit {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 36px; min-height: 34px; font-size: 20px; line-height: 1;
+  pointer-events: auto;
+}
+@media (max-width: 900px) {
+  .viewport.is-fullscreen { position: fixed !important; inset: 0 !important; display: block !important; }
+  .viewport.is-fullscreen .viewport-heading { height: 48px; }
+  .viewport.is-fullscreen .viewport__canvas { inset: 48px 0 0; height: calc(100% - 48px); }
+}
