@@ -250,7 +250,7 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
       for(const object of environment)doc.scene.add(object);
       if(helper&&doc.scene===scene)doc.scene.add(helper);
       return {id:doc.id,name:doc.name,locked:doc.locked,scene:value};
-    });const projectDocument={format:"GGE_PROJECT",version:2,name:projectName,activeSceneId:sceneWorkspace?.activeId||documents[0].id,scenes:serialized};const data=JSON.stringify(projectDocument);try{const current=workspaceStore.getSnapshot().project;const response=current.id?await ggeApi.updateProject(current.id,{name:projectName,document:projectDocument,revision:current.revision}):await ggeApi.createProject({name:projectName,document:projectDocument});const saved=response.project;workspaceStore.setProject({id:saved.id,name:saved.name,revision:saved.revision,dirty:false});logConsole("Project saved to the application server.");}catch(error){logConsole("Server save unavailable; exporting a local .gge file instead. "+error.message,"warn");}const url=URL.createObjectURL(new Blob([data],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download=(projectName.replace(/[\\:*?"<>|]/g,"_").replace(/\//g,"_")||"Untitled Project")+".gge";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notify("Project saved");}
+    });const projectDocument={format:"GGE_PROJECT",version:2,name:projectName,activeSceneId:sceneWorkspace?.activeId||documents[0].id,scenes:serialized};const data=JSON.stringify(projectDocument);try{const current=workspaceStore.getSnapshot().project;const response=current.id?await ggeApi.updateProject(current.id,{name:projectName,document:projectDocument,revision:current.revision}):await ggeApi.createProject({name:projectName,document:projectDocument});const saved=response.project;workspaceStore.setProject({id:saved.id,name:saved.name,revision:saved.revision,dirty:false});uploadPendingAssets(saved.id);logConsole("Project saved to the application server.");}catch(error){logConsole("Server save unavailable; exporting a local .gge file instead. "+error.message,"warn");}const url=URL.createObjectURL(new Blob([data],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download=(projectName.replace(/[\\:*?"<>|]/g,"_").replace(/\//g,"_")||"Untitled Project")+".gge";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notify("Project saved");}
   async function loadProject(file){
     try{
       const data=JSON.parse(await file.text());
@@ -268,13 +268,42 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
         else{scene.children.filter(o=>!o.isLight&&!o.isCamera&&o!==gizmo?.getHelper()).slice().forEach(o=>scene.remove(o));parsed.children.filter(o=>!o.isLight&&!o.isCamera).forEach(o=>scene.add(o));}
       }
       $("#project-name").textContent=(data.name||file.name).replace(/\.gge$/i,"");
+      workspaceStore.setProject({id:null,name:data.name||file.name.replace(/\.gge$/i,""),revision:0,dirty:false});
       select(null);drawSceneSelector();drawTree();drawProjectTree();notify("Project opened");
     }catch(error){notify("Could not open project: "+error.message);}
+  }
+  function queueAssetUpload(item,projectId=workspaceStore.getSnapshot().project.id){
+    if(!projectId||!item.sourceFile||item.uploadPromise)return null;
+    if(item.serverAssetId&&item.serverProjectId===projectId)return null;
+    item.serverStatus="UPLOADING";
+    drawAssets();
+    item.uploadPromise=(async()=>{
+      try{
+        const result=await ggeApi.uploadAsset(projectId,item.sourceFile);
+        item.serverAssetId=result.asset?.id||null;
+        item.serverProjectId=projectId;
+        item.serverJobId=result.job?.id||null;
+        item.serverStatus=result.job&&["queued","running"].includes(result.job.status)?"QUEUED":result.job?.status==="failed"?"FAILED":"READY";
+        item.serverError=null;
+        logConsole("Uploaded "+item.name+" to background asset processing.");
+      }catch(error){
+        item.serverStatus="UPLOAD_FAILED";
+        item.serverError=error.message;
+        logConsole("Asset remains local; background upload failed for "+item.name+": "+error.message,"warn");
+      }finally{
+        item.uploadPromise=null;
+        drawAssets();
+      }
+    })();
+    return item.uploadPromise;
+  }
+  function uploadPendingAssets(projectId){
+    for(const item of assets)if(item.sourceFile&&!item.serverAssetId)void queueAssetUpload(item,projectId);
   }
   async function importFiles(files){
     for(const file of files){
       const ext=file.name.split(".").pop().toLowerCase(),url=URL.createObjectURL(file),model=["glb","gltf"].includes(ext);
-      const item={name:file.name,type:model?"MODEL":"TEXTURE",url,status:"READY",object:null,texture:null,locked:false};
+      const item={name:file.name,type:model?"MODEL":"TEXTURE",url,status:"READY",object:null,texture:null,locked:false,sourceFile:file,serverStatus:"LOCAL"};
       assets.push(item);
       if(model){
         try{
@@ -289,6 +318,7 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
         try{item.texture=await new TextureLoader().loadAsync(url);}
         catch(error){item.status="FAILED";item.error=error.message;logConsole("Could not load "+file.name+": "+error.message,"error");}
       }
+      if(item.status!=="FAILED")queueAssetUpload(item);
     }
     drawAssets();drawTree();drawProjectTree();
   }
@@ -297,7 +327,7 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
     const query=$("#asset-search").value.trim().toLowerCase();
     const filtered=assets.map((asset,index)=>({asset,index})).filter(({asset})=>!query||asset.name.toLowerCase().includes(query)||asset.type.toLowerCase().includes(query));
     $("#asset-count").textContent=assets.length+" assets";
-    assetsEl.innerHTML=filtered.map(({asset,index})=>'<button class="asset-card '+(selectedAssets.has(index)?"selected":"")+'" aria-pressed="'+selectedAssets.has(index)+'" data-asset="'+index+'" data-context-asset="'+index+'"><span class="asset-thumb">'+icon(asset.type==="MODEL"?"cube":"image","asset-icon")+'</span><span class="asset-name" title="'+esc(asset.name)+'">'+esc(asset.name)+'</span><small>'+(asset.locked?icon("lock","tree-lock"):"")+(asset.type==="MODEL"?"Model":"Texture")+" · "+(asset.status==="FAILED"?"Failed":"Ready")+"</small></button>").join("")||(query?'<div class="asset-empty">No matching assets.</div>':'<div class="asset-empty">No assets yet. Use Import to add models or textures.</div>');
+    assetsEl.innerHTML=filtered.map(({asset,index})=>'<button class="asset-card '+(selectedAssets.has(index)?"selected":"")+'" aria-pressed="'+selectedAssets.has(index)+'" data-asset="'+index+'" data-context-asset="'+index+'"><span class="asset-thumb">'+icon(asset.type==="MODEL"?"cube":"image","asset-icon")+'</span><span class="asset-name" title="'+esc(asset.name)+'">'+esc(asset.name)+'</span><small>'+(asset.locked?icon("lock","tree-lock"):"")+(asset.type==="MODEL"?"Model":"Texture")+" · "+(asset.status==="FAILED"?"Import failed":asset.serverStatus==="UPLOADING"?"Uploading…":asset.serverStatus==="QUEUED"?"Queued for processing":asset.serverStatus==="READY"?"Cloud stored":asset.serverStatus==="UPLOAD_FAILED"?"Local · upload failed":"Local")+"</small></button>").join("")||(query?'<div class="asset-empty">No matching assets.</div>':'<div class="asset-empty">No assets yet. Use Import to add models or textures.</div>');
     if(Number.isInteger(focusedIndex))assetsEl.querySelector('[data-asset="'+focusedIndex+'"]')?.focus({preventScroll:true});
     drawProjectTree();
   }
