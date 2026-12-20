@@ -9,11 +9,11 @@ export function createGraphicsRuntime({
   onStatus = () => {},
   onLog = () => {},
   onError = () => {},
+  onFrame = () => {},
   onAttachEngine = () => {},
   onCapabilities = () => {}
 }) {
   let activeEngine = null;
-  let activeShowcase = null;
   let disposed = false;
   let startPromise = null;
 
@@ -24,33 +24,23 @@ export function createGraphicsRuntime({
 
   async function bootWebGPU() {
     onBackend("WEBGPU");
-    const [
-      { Engine },
-      { createShowcaseScene },
-      { VisibilityCullingPlugin },
-      { ClusteredLightingValidationPlugin },
-      { ShaderValidationPlugin },
-      { AtmosphereValidationPlugin }
-    ] = await Promise.all([
+    const [{ Engine }, { createDefaultEditorScene }] = await Promise.all([
       import("../../core/Engine.js"),
-      import("../createShowcaseScene.js"),
-      import("../../graphics/WebGPU/VisibilityCullingPlugin.js"),
-      import("../../graphics/WebGPU/ClusteredLightingValidationPlugin.js"),
-      import("../../graphics/WebGPU/ShaderValidationPlugin.js"),
-      import("../Environment/AtmosphereValidationPlugin.js")
+      import("../createDefaultEditorScene.js")
     ]);
+    if (disposed) return false;
 
+    const initial = createDefaultEditorScene();
     const candidate = new Engine({
       viewport,
       onStatus,
+      onFrame: stats => onFrame("WEBGPU", stats),
       onError: error => onLog(error, "error")
     });
-    let showcase = null;
-
-    candidate.plugins.register(new VisibilityCullingPlugin());
-    candidate.plugins.register(new ClusteredLightingValidationPlugin());
-    candidate.plugins.register(new ShaderValidationPlugin());
-    candidate.plugins.register(new AtmosphereValidationPlugin());
+    // Supply the scene before initialize() builds the HDR pipeline so the
+    // default render graph and all passes bind to the actual editor document.
+    candidate.scene = initial.scene;
+    candidate.camera = initial.camera;
 
     try {
       onStatus("INITIALIZING WEBGPU");
@@ -59,32 +49,14 @@ export function createGraphicsRuntime({
         await candidate.dispose();
         return false;
       }
-
-      showcase = createShowcaseScene(candidate.renderer, candidate.atmosphereBackgroundTexture);
-      candidate.setScene(showcase.scene, showcase.camera);
-      candidate.atmosphereLighting = showcase.lighting;
-      candidate.atmosphereRefreshEnvironment = showcase.refreshEnvironment;
-      candidate.updateAtmosphereLighting?.();
-      candidate.setControls(showcase.controlsFactory(candidate.renderer.domElement));
-      candidate.systems.add({
-        name: "optical-crystal-showcase",
-        phase: "animation",
-        update: (_world, deltaTime, elapsedTime) => showcase.update(deltaTime, elapsedTime)
-      });
-
-      onAttachEngine(candidate, showcase.scene);
-      onCapabilities(
-        candidate.capabilities,
-        candidate.gpuComputeValidation,
-        candidate.clusteredLightingValidation,
-        candidate.shaderValidation
-      );
+      candidate.setControls(initial.controlsFactory(candidate.renderer.domElement));
+      onAttachEngine(candidate, initial.scene);
+      onCapabilities(candidate.capabilities);
       activeEngine = candidate;
-      activeShowcase = showcase;
       candidate.start();
+      onLog("Default editor scene ready. Graphics showcases are loaded only when requested.");
       return true;
     } catch (error) {
-      showcase?.dispose();
       await candidate.dispose().catch(disposeError => reportBootError(disposeError));
       throw error;
     }
@@ -92,16 +64,21 @@ export function createGraphicsRuntime({
 
   async function bootWebGL() {
     onBackend("WEBGL2");
-    const [{ WebGLEngine }, { createWebGLShowcaseScene }] = await Promise.all([
+    const [{ WebGLEngine }, { createDefaultEditorScene }] = await Promise.all([
       import("../../core/WebGLEngine.js"),
-      import("../WebGL/createWebGLShowcaseScene.js")
+      import("../createDefaultEditorScene.js")
     ]);
+    if (disposed) return false;
+
+    const initial = createDefaultEditorScene();
     const candidate = new WebGLEngine({
       viewport,
       onStatus,
+      onFrame: stats => onFrame("WEBGL2", stats),
       onError: error => onLog(error, "error")
     });
-    let showcase = null;
+    candidate.scene = initial.scene;
+    candidate.camera = initial.camera;
 
     try {
       onStatus("INITIALIZING WEBGL 2");
@@ -110,21 +87,14 @@ export function createGraphicsRuntime({
         await candidate.dispose();
         return false;
       }
-      showcase = await createWebGLShowcaseScene(candidate.renderer, null, { atmosphere: true });
-      candidate.setScene(showcase.scene, showcase.camera, {
-        update: (deltaTime, elapsedTime) => showcase.update(deltaTime, elapsedTime)
-      });
-      candidate.setControls(showcase.controlsFactory(candidate.renderer.domElement));
-      onAttachEngine(candidate, showcase.scene, {
-        update: (deltaTime, elapsedTime) => showcase.update(deltaTime, elapsedTime)
-      });
+      candidate.setControls(initial.controlsFactory(candidate.renderer.domElement));
+      onAttachEngine(candidate, initial.scene);
       onCapabilities(candidate.capabilities);
       activeEngine = candidate;
-      activeShowcase = showcase;
       candidate.start();
+      onLog("Default editor scene ready. WebGL2 rendering is independent of WebGPU.");
       return true;
     } catch (error) {
-      showcase?.dispose();
       await candidate.dispose().catch(disposeError => reportBootError(disposeError));
       throw error;
     }
@@ -198,8 +168,6 @@ export function createGraphicsRuntime({
   async function dispose() {
     if (disposed) return;
     disposed = true;
-    activeShowcase?.dispose();
-    activeShowcase = null;
     const engine = activeEngine;
     activeEngine = null;
     await engine?.dispose();
