@@ -109,7 +109,9 @@ async function bootWebGL() {
     });
     candidate.setControls(showcase.controlsFactory(candidate.renderer.domElement));
 
-    editor.attachEngine(candidate, showcase.scene);
+    editor.attachEngine(candidate, showcase.scene, {
+      update: (deltaTime, elapsedTime) => showcase.update(deltaTime, elapsedTime)
+    });
     editor.setCapabilities(candidate.capabilities);
 
     activeEngine = candidate;
