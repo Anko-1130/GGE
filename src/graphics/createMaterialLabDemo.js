@@ -30,6 +30,8 @@ function addPedestal(parent, x, z, radius, material) {
   trim.name = "Pedestal Inlay";
   trim.rotation.x = Math.PI / 2;
   trim.position.set(x, -0.72, z);
+  trim.castShadow = true;
+  trim.receiveShadow = true;
   parent.add(trim);
 }
 
