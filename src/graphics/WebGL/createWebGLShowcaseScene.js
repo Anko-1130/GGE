@@ -16,7 +16,6 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { createWebGLLighting } from "./createWebGLLighting.js";
 import { createOpticalCrystalShowcase } from "../createOpticalCrystalShowcase.js";
-import { configureIdleAutoOrbit } from "../ShowcaseControls.js";
 import { createWebGLPhysicalMaterial } from "./WebGLPhysicalMaterial.js";
 import { ensureWebGLParallaxOcclusionHook } from "./WebGLParallaxOcclusion.js";
 import { configureWebGLBloomSource } from "./WebGLSelectiveBloomPass.js";
@@ -412,19 +411,18 @@ export async function createWebGLShowcaseScene(renderer, skyBackgroundTexture = 
     controls.target.set(0, 0.08, 0);
     controls.enableDamping = true;
     controls.dampingFactor = 0.055;
-    controls.autoRotate = true;
-    controls.autoRotateSpeed = 0.28;
+    controls.autoRotate = false;
     controls.enablePan = true;
     controls.screenSpacePanning = true;
     controls.panSpeed = 0.62;
     controls.rotateSpeed = 0.58;
     controls.zoomSpeed = 0.78;
-    controls.minDistance = 2.45;
-    controls.maxDistance = 12;
-    controls.minPolarAngle = 0.12;
-    controls.maxPolarAngle = Math.PI * 0.49;
+    controls.minDistance = 0.05;
+    controls.maxDistance = Infinity;
+    controls.minPolarAngle = 0;
+    controls.maxPolarAngle = Math.PI;
     controls.update();
-    return configureIdleAutoOrbit(controls);
+    return controls;
   };
 
   function refreshEnvironment() {
