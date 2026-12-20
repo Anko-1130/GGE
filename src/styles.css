@@ -188,7 +188,7 @@ button:focus-visible, input:focus-visible, select:focus-visible {
   background: var(--surface-1);
 }
 .hierarchy-panel { grid-column: 1; grid-row: 1; border-right: 1px solid var(--line); }
-.inspector-panel { grid-column: 5; grid-row: 1 / 4; border-left: 1px solid var(--line); }
+.inspector-panel { grid-column: 5; grid-row: 1; border-left: 1px solid var(--line); }
 .viewport {
   position: relative;
   grid-column: 3;
@@ -205,10 +205,10 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 .panel-splitter:hover, .panel-splitter:active { background: #586b84; }
 .splitter-left { grid-column: 2; grid-row: 1; cursor: col-resize; }
 .splitter-right { grid-column: 4; grid-row: 1; cursor: col-resize; }
-.splitter-bottom { grid-column: 1 / 5; grid-row: 2; cursor: row-resize; }
+.splitter-bottom { grid-column: 1 / 6; grid-row: 2; cursor: row-resize; }
 .bottom-dock {
   display: grid;
-  grid-column: 1 / 5;
+  grid-column: 1 / 6;
   grid-row: 3;
   grid-template-columns: minmax(160px, var(--project-width)) 6px minmax(240px, 1fr) 6px minmax(210px, var(--console-width));
   min-width: 0;
@@ -1220,3 +1220,231 @@ button:disabled { pointer-events: none; }
 
 /* Keep the fullscreen exit reachable even while renderer diagnostics are visible. */
 .viewport.is-fullscreen .scene-fullscreen-exit { z-index: 50; }
+
+
+
+/* PStudio workspace composition: three-column work area with a full-width
+   bottom dock, independent inspector, compact tabs and restrained tool chrome. */
+.editor-workspace {
+  grid-template-columns: minmax(190px, 230px) 5px minmax(320px, 1fr) 5px minmax(220px, 270px);
+  grid-template-rows: minmax(260px, 1fr) 5px minmax(150px, 220px);
+  gap: 0;
+  background: #303030;
+}
+.hierarchy-panel { grid-column: 1; grid-row: 1; }
+.viewport { grid-column: 3; grid-row: 1; }
+.inspector-panel { grid-column: 5; grid-row: 1; }
+.splitter-left { grid-column: 2; grid-row: 1; }
+.splitter-right { grid-column: 4; grid-row: 1; }
+.splitter-bottom { grid-column: 1 / 6; grid-row: 2; }
+.bottom-dock {
+  grid-column: 1 / 6;
+  grid-row: 3;
+  grid-template-columns: minmax(180px, 230px) 5px minmax(260px, 1fr) 5px minmax(220px, 270px);
+}
+.project-panel { grid-column: 1; grid-row: 1; }
+.project-splitter { grid-column: 2; grid-row: 1; }
+.asset-panel { grid-column: 3; grid-row: 1; }
+.console-splitter { grid-column: 4; grid-row: 1; }
+.console-panel { grid-column: 5; grid-row: 1; }
+.panel-heading { height:39px; min-height:39px; flex-basis:39px; padding-inline:13px; font-size:11px; letter-spacing:.08em; }
+.panel-toolbar { min-height:36px; padding:4px 9px; }
+.menubar { gap:5px; padding-inline:9px; }
+.menubar button { min-height:29px; padding-inline:9px; border-radius:5px; }
+.toolbar { min-height:42px; gap:7px; padding-inline:9px; }
+.tool-button { min-width:62px; min-height:30px; padding:5px 8px; border-radius:5px; }
+.viewport-heading { height:36px; padding-inline:12px; font-size:10px; letter-spacing:.08em; }
+.viewport__canvas { inset-block-start:36px; height:calc(100% - 36px); }
+.panel-splitter, .bottom-splitter { background:#303030; }
+.panel-splitter:hover, .bottom-splitter:hover { background:#555; }
+@media (max-width:1100px) and (min-width:901px) {
+ .editor-workspace { grid-template-columns:minmax(165px,195px) 5px minmax(250px,1fr) 5px minmax(195px,225px); }
+ .bottom-dock { grid-template-columns:minmax(150px,195px) 5px minmax(220px,1fr) 5px minmax(180px,225px); }
+}
+
+/* PStudio-inspired editor refinement: neutral charcoal surfaces, clear hierarchy,
+   consistent controls and responsive hit targets. */
+:root {
+  --surface-0: #101010;
+  --surface-1: #171717;
+  --surface-2: #1e1e1e;
+  --surface-3: #262626;
+  --line: #303030;
+  --line-soft: rgba(255,255,255,.075);
+  --text: #ededed;
+  --text-muted: #b0b0b0;
+  --text-dim: #858585;
+  --accent: #d5d5d5;
+  --accent-soft: rgba(255,255,255,.10);
+  --danger: #e07c7c;
+}
+:root { text-rendering: auto; }
+.topbar { background: #171717; border-color: #303030; }
+.menubar { background: #1e1e1e; border-color: #303030; }
+.toolbar { background: #262626; border-color: #303030; }
+.editor-panel { background: #171717; }
+.panel-heading { background: #222; border-color: #303030; color: #e7e7e7; }
+.panel-toolbar, .asset-toolbar { background: #1e1e1e; border-color: #303030; }
+.viewport { background: #090a0c; }
+.viewport-heading { background: rgba(28,28,28,.96); border-color: #333; color: #e8e8e8; }
+.panel-splitter, .bottom-splitter { background: #303030; }
+.panel-splitter:hover, .panel-splitter:active,
+.bottom-splitter:hover, .bottom-splitter:active { background: #777; }
+.menubar button, .tool-button, .small-action, .panel-collapse,
+.menu-actions button, .search-box, .property-field input[type="number"],
+.property-field input[type="text"], .property-field input[type="color"] {
+  border-radius: 5px;
+}
+.menubar button, .tool-button, .small-action, .panel-collapse {
+  transition: background-color 110ms ease, border-color 110ms ease, color 110ms ease;
+}
+.menubar button:hover, .tool-button:hover, .small-action:hover, .panel-collapse:hover {
+  border-color: #555;
+  background: #303030;
+}
+.tool-button.is-active, .tree-row.selected {
+  border-color: #666;
+  background: #373737;
+  color: #fff;
+  box-shadow: inset 2px 0 #d0d0d0;
+}
+.search-box { border-color: #414141; background: #171717; }
+.search-box:focus-within { border-color: #a0a0a0; }
+.tree-entry:hover, .tree-row:hover, .project-folder-toggle:hover,
+.project-item:hover, .asset-card:hover { background: #292929; }
+.tree-icon, .tree-root .icon, .project-root .project-icon,
+.project-folder-label .project-icon, .project-item .project-icon { color: #c1c1c1; }
+.property-section { border-color: #333; }
+.property-field input[type="number"], .property-field input[type="text"] {
+  border-color: #414141; background: #242424;
+}
+.menu-popover, .picker-popover, .editor-context-menu {
+  border-color: #484848;
+  border-radius: 7px;
+  background: #242424;
+  box-shadow: 0 14px 36px rgba(0,0,0,.48);
+}
+.menu-popover button, .picker-popover button, .editor-context-menu button {
+  min-height: 34px;
+  border-radius: 4px;
+}
+button:active { filter: brightness(1.18); }
+button:disabled { cursor: not-allowed; opacity: .45; }
+@media (max-width: 900px) {
+  .menubar button, .tool-button, .small-action, .panel-collapse {
+    min-height: 40px;
+  }
+  .tree-expander, .tree-expander-spacer { min-height: 40px; }
+  .picker-popover button { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
+}
+
+/* Interaction pass: consistent controls, keyboard access and panel affordances. */
+.menu-popover { display:grid; gap:2px; padding:6px; }
+.menu-popover button { min-height:36px; align-items:center; justify-content:space-between; gap:22px; padding:0 10px; border:0; border-radius:4px; background:transparent; color:#e7e7e7; font-size:12px; }
+.menu-popover button:hover, .menu-popover button:focus-visible { outline:none; background:#383838; }
+.menu-popover kbd { color:#929292; font:10px ui-monospace,monospace; white-space:nowrap; }
+.menubar [data-menu][aria-expanded="true"] { background:#393939; border-color:#555; color:#fff; }
+.tool-button { gap:7px; min-width:68px; }
+.tool-button .icon { width:16px; height:16px; }
+.tool-button:focus-visible, .small-action:focus-visible, .panel-collapse:focus-visible,
+.menubar button:focus-visible, .tree-row:focus-visible, .tree-expander:focus-visible,
+.editor-context-menu button:focus-visible { outline:2px solid #aaa; outline-offset:2px; }
+.editor-context-menu { min-width:196px; gap:2px; padding:6px; }
+.editor-context-menu button { gap:10px; min-height:38px; padding:0 10px; }
+.editor-context-menu button .icon { width:15px; height:15px; color:#bdbdbd; }
+.editor-context-menu button span { flex:1; }
+.editor-context-menu button.danger .icon { color:#e59a9a; }
+.context-menu-divider { height:1px; margin:4px 5px; background:#414141; }
+.panel-splitter, .bottom-splitter { position:relative; }
+.panel-splitter::after, .bottom-splitter::after { content:""; position:absolute; z-index:1; background:#777; opacity:0; transition:opacity 120ms ease; }
+.panel-splitter[aria-orientation="vertical"]::after, .bottom-splitter[aria-orientation="vertical"]::after { top:calc(50% - 15px); left:1px; width:3px; height:30px; border-radius:3px; }
+.panel-splitter[aria-orientation="horizontal"]::after { left:calc(50% - 15px); top:1px; width:30px; height:3px; border-radius:3px; }
+.panel-splitter:hover::after, .bottom-splitter:hover::after, .panel-splitter:focus-visible::after, .bottom-splitter:focus-visible::after, .panel-splitter.is-resizing::after, .bottom-splitter.is-resizing::after { opacity:1; }
+.panel-splitter:focus-visible, .bottom-splitter:focus-visible { outline:1px solid #aaa; outline-offset:-1px; }
+.panel-heading { user-select:none; }
+.panel-collapse { flex:0 0 26px; }
+.tree-row { transition:background-color 100ms ease,border-color 100ms ease; }
+.tree-expander { border-radius:4px; }
+.property-field input:focus-visible { outline:2px solid #aaa; outline-offset:1px; }
+@media (prefers-reduced-motion: reduce) { .tool-button, .tree-row, .panel-splitter::after, .bottom-splitter::after { transition:none; } }
+
+/* Multi-selection: consistent selected state across the scene and asset browsers. */
+.tree-row[aria-pressed="true"], .asset-card[aria-pressed="true"],
+.project-item[aria-pressed="true"] {
+  border-color:#777;
+  background:#343434;
+  color:#fff;
+  box-shadow:inset 2px 0 #d7d7d7;
+}
+.asset-card.selected { outline:1px solid #888; outline-offset:-1px; }
+.multi-selection-summary { margin:10px; padding:14px; border:1px solid #3d3d3d; border-radius:6px; background:#202020; }
+.multi-selection-summary strong { display:block; margin:8px 0; color:#f0f0f0; font-size:13px; }
+.multi-selection-summary p { margin:0; color:#aaa; font-size:11px; line-height:1.6; }
+.tree-row[aria-pressed="true"]:focus-visible, .asset-card[aria-pressed="true"]:focus-visible { outline:2px solid #c7c7c7; outline-offset:1px; }
+
+/* Mobile editor: keep the 3D viewport primary and make every workspace
+   panel reachable from a persistent, thumb-sized bottom navigation. */
+.mobile-panel-nav { display:none; }
+@media (max-width:900px) {
+  .mobile-panel-picker { display:none !important; }
+  .mobile-panel-nav {
+    position:absolute;
+    z-index:30;
+    inset:auto 0 0;
+    display:grid;
+    grid-template-columns:repeat(6,minmax(0,1fr));
+    height:calc(60px + env(safe-area-inset-bottom, 0px));
+    padding:5px 4px calc(5px + env(safe-area-inset-bottom, 0px));
+    border-top:1px solid #383838;
+    background:rgba(23,23,23,.98);
+    box-shadow:0 -8px 24px rgba(0,0,0,.22);
+    touch-action:manipulation;
+  }
+  .mobile-panel-nav button {
+    display:flex;
+    min-width:0;
+    min-height:44px;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    gap:4px;
+    padding:4px 1px;
+    border:1px solid transparent;
+    border-radius:6px;
+    background:transparent;
+    color:#929292;
+    font-size:9px;
+    line-height:1.1;
+    white-space:nowrap;
+    -webkit-tap-highlight-color:transparent;
+    touch-action:manipulation;
+  }
+  .mobile-panel-nav button .icon { width:18px; height:18px; flex:0 0 18px; }
+  .mobile-panel-nav button[aria-pressed="true"] {
+    border-color:#484848;
+    background:#303030;
+    color:#f2f2f2;
+  }
+  .editor-workspace > .viewport.mobile-active {
+    top:0; right:0; bottom:calc(60px + env(safe-area-inset-bottom, 0px)); left:0;
+    width:100%; height:auto;
+  }
+  .editor-panel.mobile-active {
+    top:0; right:0; bottom:calc(60px + env(safe-area-inset-bottom, 0px)); left:0;
+    width:100%; height:auto; max-height:none;
+  }
+  .viewport.mobile-active .viewport__canvas { height:calc(100% - 36px); }
+  .viewport.is-fullscreen.mobile-active { bottom:0; }
+  .viewport.is-fullscreen.mobile-active .viewport__canvas { inset:0; height:100%; }
+}
+@media (max-width:520px) {
+  .mobile-panel-nav { height:calc(58px + env(safe-area-inset-bottom, 0px)); padding-inline:2px; }
+  .mobile-panel-nav button { gap:3px; font-size:8px; }
+  .mobile-panel-nav button .icon { width:17px; height:17px; flex-basis:17px; }
+  .editor-workspace > .viewport.mobile-active,
+  .editor-panel.mobile-active { bottom:calc(58px + env(safe-area-inset-bottom, 0px)); }
+  .viewport.is-fullscreen.mobile-active { bottom:0; }
+}

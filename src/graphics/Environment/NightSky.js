@@ -178,7 +178,7 @@ function anchorToCamera(object, camera) {
   object.normalMatrix.getNormalMatrix(object.modelViewMatrix);
 }
 
-function createSkyRoot() {
+function createSkyTemplate() {
   const root = new Group();
   root.name = ROOT_NAME;
   root.userData.ggeEnvironment = true;
@@ -266,6 +266,21 @@ function createSkyRoot() {
   sparkleStars.onBeforeRender = (_renderer, _scene, camera) => anchorToCamera(sparkleStars, camera);
   root.add(sparkleStars);
 
+  return root;
+}
+
+
+let sharedSkyTemplate = null;
+
+// Scene documents share immutable GPU assets. Only lightweight Object3D
+// wrappers are cloned, avoiding repeated nebula synthesis and 43k-star buffers.
+function createSkyRoot() {
+  if (!sharedSkyTemplate) sharedSkyTemplate = createSkyTemplate();
+  const root = sharedSkyTemplate.clone(true);
+  root.traverse(object => {
+    if (!object.isMesh && !object.isPoints) return;
+    object.onBeforeRender = (_renderer, _scene, camera) => anchorToCamera(object, camera);
+  });
   return root;
 }
 
