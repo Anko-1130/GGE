@@ -1,5 +1,6 @@
 import {
   Color,
+  FogExp2,
   IcosahedronGeometry,
   LinearSRGBColorSpace,
   Mesh,
@@ -9,12 +10,13 @@ import {
   PlaneGeometry,
   PMREMGenerator,
   Scene,
-  SphereGeometry,
-  TorusKnotGeometry
+  SphereGeometry
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { createWebGLLighting } from "./createWebGLLighting.js";
+import { createOpticalCrystalShowcase } from "../createOpticalCrystalShowcase.js";
+import { configureIdleAutoOrbit } from "../ShowcaseControls.js";
 import { createWebGLPhysicalMaterial } from "./WebGLPhysicalMaterial.js";
 import { ensureWebGLParallaxOcclusionHook } from "./WebGLParallaxOcclusion.js";
 import { configureWebGLBloomSource } from "./WebGLSelectiveBloomPass.js";
@@ -143,7 +145,10 @@ export async function createWebGLShowcaseScene(renderer, skyBackgroundTexture = 
   }
 
   const scene = new Scene();
-  scene.background = activeSkyBackgroundTexture || new Color("#080b11");
+  // Atmosphere remains the radiance source for IBL; the hero uses a dark
+  // controlled backdrop so its blue transmission and facet edges stay legible.
+  scene.background = new Color("#020812");
+  scene.fog = new FogExp2(new Color("#020812"), 0.018);
   scene.environment = environmentTarget.texture;
   scene.environmentIntensity = quality.environmentIntensity;
   if (atmospherePipeline) {
@@ -164,9 +169,9 @@ export async function createWebGLShowcaseScene(renderer, skyBackgroundTexture = 
     shadows: "WebGL CSM addon with practical cascades and overlap fading"
   });
 
-  const camera = new PerspectiveCamera(48, 1, 0.05, 500);
-  camera.position.set(8.4, 5.8, 10.8);
-  camera.lookAt(0, 1, 0);
+  const camera = new PerspectiveCamera(42, 1, 0.05, 500);
+  camera.position.set(3.05, 2.0, 6.25);
+  camera.lookAt(0, 0.12, 0);
   const lighting = createWebGLLighting(scene, {
     camera,
     intensity: quality.sunIntensity,
@@ -209,10 +214,12 @@ export async function createWebGLShowcaseScene(renderer, skyBackgroundTexture = 
 
   const floor = new Mesh(
     new PlaneGeometry(200, 200),
-    new MeshStandardMaterial({
-      color: new Color("#111722"),
-      roughness: 0.82,
-      metalness: 0.02
+    new MeshPhysicalMaterial({
+      color: new Color("#071321"),
+      roughness: 0.24,
+      metalness: 0.58,
+      clearcoat: 0.92,
+      clearcoatRoughness: 0.11
     })
   );
   floor.rotation.x = -Math.PI / 2;
@@ -220,24 +227,11 @@ export async function createWebGLShowcaseScene(renderer, skyBackgroundTexture = 
   floor.receiveShadow = true;
   scene.add(floor);
 
-  const heroMaterial = createWebGLPhysicalMaterial({
-    color: new Color("#93aee8").toArray(),
-    metalness: 0.72,
-    roughness: 0.2,
-    clearcoat: 0.8,
-    clearcoatRoughness: 0.12
+  const opticalShowcase = createOpticalCrystalShowcase({
+    createPhysicalMaterial: options => createWebGLPhysicalMaterial(options)
   });
-  heroMaterial.emissive.set("#102c55");
-  heroMaterial.emissiveIntensity = 1.1;
-  const animatedObject = new Mesh(
-    new TorusKnotGeometry(1.12, 0.34, 320, 40, 2, 3),
-    heroMaterial
-  );
-  animatedObject.name = "GGE WebGL Showcase Knot";
-  animatedObject.position.set(0, 1.15, 0);
-  animatedObject.castShadow = true;
-  animatedObject.receiveShadow = true;
-  scene.add(animatedObject);
+  scene.add(opticalShowcase.group);
+  const animatedObject = opticalShowcase.animatedObject;
 
   const left = new Mesh(
     new SphereGeometry(0.82, 72, 56),
@@ -408,19 +402,29 @@ export async function createWebGLShowcaseScene(renderer, skyBackgroundTexture = 
   });
   // Preserve the material-specific bloom contribution from the WebGPU
   // showcase while using a dedicated WebGL GLSL output-mask uniform.
-  configureWebGLBloomSource(animatedObject, 0.85);
+  for (const source of opticalShowcase.bloomSources) {
+    configureWebGLBloomSource(source.object, source.intensity);
+  }
   lighting.update();
 
   const controlsFactory = element => {
     const controls = new OrbitControls(camera, element);
-    controls.target.set(0, 0.7, 0);
+    controls.target.set(0, 0.08, 0);
     controls.enableDamping = true;
-    controls.dampingFactor = 0.06;
-    controls.minDistance = 3.2;
-    controls.maxDistance = 32;
+    controls.dampingFactor = 0.055;
+    controls.autoRotate = true;
+    controls.autoRotateSpeed = 0.28;
+    controls.enablePan = true;
+    controls.screenSpacePanning = true;
+    controls.panSpeed = 0.62;
+    controls.rotateSpeed = 0.58;
+    controls.zoomSpeed = 0.78;
+    controls.minDistance = 2.45;
+    controls.maxDistance = 12;
+    controls.minPolarAngle = 0.12;
     controls.maxPolarAngle = Math.PI * 0.49;
     controls.update();
-    return controls;
+    return configureIdleAutoOrbit(controls);
   };
 
   function refreshEnvironment() {
@@ -484,11 +488,13 @@ export async function createWebGLShowcaseScene(renderer, skyBackgroundTexture = 
     setAtmosphereParameters,
     setAtmosphereTimeOfDay,
     getAtmosphereDiffuseSH9,
-    update() {
+    update(deltaTime, elapsedTime) {
       lighting.update();
+      opticalShowcase.update(deltaTime, elapsedTime);
     },
     dispose() {
       scene.environment = null;
+      opticalShowcase.dispose();
       lighting.dispose();
       environmentTarget?.dispose();
       atmospherePipeline?.dispose();

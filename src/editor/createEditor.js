@@ -1,7 +1,6 @@
-import { Group, ObjectLoader, Raycaster, Vector2, Vector3 } from "three/webgpu";
+import { Group, ObjectLoader, Raycaster, Vector2, Vector3, TextureLoader } from "three";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { TextureLoader } from "three";
 import { createMaterialLabDemo, disposeMaterialLabDemo } from "../graphics/createMaterialLabDemo.js";
 
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -49,7 +48,7 @@ export function createEditor(root) {
           <button class="tool-button" data-action="duplicate" title="Duplicate selected object">${icon("duplicate")}<span>Duplicate</span></button>
           <button class="tool-button" data-action="delete" title="Delete selected object">${icon("trash")}<span>Delete</span></button>
           <button class="tool-button" data-action="frame" title="Frame selected object">${icon("focus")}<span>Frame</span></button>
-          <button class="tool-button" data-action="demo" title="Add or remove the GGE Material Lab demo">${icon("sparkles")}<span>Demo</span></button>
+          <button class="tool-button" data-action="demo" title="Open or remove the Material Lab">${icon("sparkles")}<span>Material Lab</span></button>
         </div>
       </div>
       <span class="toolbar-hint" id="selection-label">No selection</span>
@@ -90,6 +89,7 @@ export function createEditor(root) {
   const $ = s => root.querySelector(s), viewport=$("#viewport"), status=$("#engine-status"), dot=$("#engine-status-dot");
   const hierarchy=$("#hierarchy-tree"), inspector=$("#inspector-content"), assetsEl=$("#asset-grid"), projectTree=$("#project-tree"), toast=$("#editor-toast");
   let engine=null, scene=null, gizmo=null, selected=null, mode="select", assets=[], mobilePanel="Scene", toastTimer, pendingProject=null;
+  let activeBackend="WEBGPU";
   let demoGroup=null, demoRestore=null;
   const expandedNodes = new Set();
   const projectExpanded = new Set(["scenes","assets","models","textures"]);
@@ -141,7 +141,7 @@ export function createEditor(root) {
       const button=root.querySelector('[data-action="demo"] span');
       if(button)button.textContent="Demo";
       drawTree();
-      notify("Material Lab demo removed");
+      notify("Material Lab removed");
       return;
     }
     if(!scene||!engine){notify("Initialize a scene before adding the demo.");return;}
@@ -173,7 +173,7 @@ export function createEditor(root) {
     select(demoGroup);
     const button=root.querySelector('[data-action="demo"] span');
     if(button)button.textContent="Remove Demo";
-    notify("GGE Material Lab demo added");
+    notify("Material Lab opened");
   }
   function saveProject(){const activeScene=scene||pendingProject;if(!activeScene){notify("No project scene to save.");return;}const projectName=($("#project-name").textContent||"Untitled Project").trim()||"Untitled Project";const helper=gizmo?.getHelper();if(helper)activeScene.remove(helper);const serialized=activeScene.toJSON();if(helper)activeScene.add(helper);const data=JSON.stringify({format:"GGE_PROJECT",version:1,name:projectName,scene:serialized});const url=URL.createObjectURL(new Blob([data],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download=(projectName.replace(/[\\:*?"<>|]/g,"_").replace(/\//g,"_")||"Untitled Project")+".gge";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notify("Project saved");}
   async function loadProject(file){
@@ -245,6 +245,12 @@ export function createEditor(root) {
     projectTree.innerHTML='<div class="project-root">'+icon("folder","project-icon")+'<strong>'+esc(sceneName)+'</strong></div><div class="project-section">'+toggle("scenes","Scenes","object",hasScene?1:0)+(scenesExpanded?sceneRows:"")+'</div><div class="project-section">'+toggle("assets","Assets","folder",assets.length)+assetRows+'</div>'+empty;
   }
   function attachEngine(e,s){
+    if(gizmo){
+      gizmo.detach?.();
+      const previousHelper=gizmo.getHelper?.();
+      if(previousHelper?.parent)previousHelper.parent.remove(previousHelper);
+      gizmo.dispose?.();
+    }
     engine=e;scene=s;gizmo=new TransformControls(engine.camera,engine.renderer.domElement);
     gizmo.addEventListener("dragging-changed",ev=>{if(engine.controls)engine.controls.enabled=!ev.value;});
     gizmo.addEventListener("objectChange",refreshInspectorValues);scene.add(gizmo.getHelper());
@@ -253,7 +259,7 @@ export function createEditor(root) {
     scene.traverse(o=>{if(o.children.length)expandedNodes.add(o.uuid);});
     if(mode!=="select")gizmo.setMode(mode==="translate"?"translate":mode==="rotate"?"rotate":"scale");
     if(selected&&selected.parent&&mode!=="select")gizmo.attach(selected);
-    drawTree();drawInspector();drawAssets();drawProjectTree();logConsole("Scene ready.");
+    drawTree();drawInspector();drawAssets();drawProjectTree();logConsole(activeBackend+" scene ready.");
   }
   function refreshInspectorValues(){
     if(!selected)return;
@@ -323,5 +329,34 @@ export function createEditor(root) {
   $("#asset-input").addEventListener("change",e=>{void importFiles([...e.target.files]);e.target.value="";});$("#project-input").addEventListener("change",e=>{if(e.target.files[0])void loadProject(e.target.files[0]);e.target.value="";});
   const raycaster=new Raycaster(),pointer=new Vector2();let pointerStart=null;viewport.addEventListener("pointerdown",e=>{pointerStart={x:e.clientX,y:e.clientY};});viewport.addEventListener("pointerup",e=>{if(!pointerStart||!engine||!scene||!engine.renderer?.domElement)return;const moved=Math.hypot(e.clientX-pointerStart.x,e.clientY-pointerStart.y);pointerStart=null;if(moved>5||gizmo?.dragging)return;const rect=engine.renderer.domElement.getBoundingClientRect();pointer.set(((e.clientX-rect.left)/rect.width)*2-1,-((e.clientY-rect.top)/rect.height)*2+1);raycaster.setFromCamera(pointer,engine.camera);const hits=raycaster.intersectObjects(scene.children.filter(isPickable),true);const hit=hits.find(item=>isPickable(item.object));select(hit?.object||null);});viewport.addEventListener("dragover",e=>{e.preventDefault();viewport.classList.add("drop-target");});viewport.addEventListener("dragleave",()=>viewport.classList.remove("drop-target"));viewport.addEventListener("drop",e=>{e.preventDefault();viewport.classList.remove("drop-target");void importFiles([...e.dataTransfer.files]);});assetsEl.addEventListener("dragover",e=>e.preventDefault());assetsEl.addEventListener("drop",e=>{e.preventDefault();void importFiles([...e.dataTransfer.files]);});
   root.querySelectorAll("[data-split]").forEach(s=>s.addEventListener("pointerdown",e=>resize(s,e)));restoreLayout();drawTree();drawAssets();drawProjectTree();drawInspector();setMobilePanel("Scene");logConsole("Editor ready.");
-  return {viewport,attachEngine,setStatus(message,state="busy"){status.textContent=message;dot.dataset.state=state==="error"?"error":state==="ready"||message.includes("READY")?"ready":"busy";},showError(error){const detail=error instanceof Error?error.message:String(error);if(!scene&&!pendingProject){pendingProject=new Group();pendingProject.name="Scene";for(const asset of assets)if(asset.object&&!asset.object.parent)pendingProject.add(asset.object);}status.textContent="WEBGPU UNAVAILABLE";dot.dataset.state="error";drawTree();drawProjectTree();logConsole(detail,"error");},setCapabilities(){status.textContent="WEBGPU READY";dot.dataset.state="ready";},updateMetrics(){}};
+  return {
+    viewport,
+    attachEngine,
+    setBackend(name) {
+      activeBackend = name === "WEBGL2" ? "WEBGL2" : "WEBGPU";
+      status.textContent = activeBackend + " INITIALIZING";
+      dot.dataset.state = "busy";
+    },
+    setStatus(message,state="busy") {
+      status.textContent=message;
+      dot.dataset.state=state==="error"?"error":state==="ready"||message.includes("READY")?"ready":"busy";
+    },
+    log(message,level="info") { logConsole(message,level); },
+    showError(error) {
+      const detail=error instanceof Error?error.message:String(error);
+      if(!scene&&!pendingProject){pendingProject=new Group();pendingProject.name="Scene";for(const asset of assets)if(asset.object&&!asset.object.parent)pendingProject.add(asset.object);}
+      status.textContent=activeBackend+" UNAVAILABLE";
+      dot.dataset.state="error";
+      drawTree();drawProjectTree();logConsole(detail,"error");
+    },
+    setCapabilities(capabilities) {
+      status.textContent=activeBackend+" READY";
+      dot.dataset.state="ready";
+      if(capabilities?.api){
+        logConsole("Active graphics API: "+capabilities.api);
+        if(capabilities.isWebGL2===true)logConsole("Verified WebGL 2 context.");
+      }
+    },
+    updateMetrics(){}
+  };
 }

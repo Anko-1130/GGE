@@ -1,63 +1,182 @@
 import "./styles.css";
-import { Engine } from "./core/Engine.js";
 import { createEditor } from "./editor/createEditor.js";
-import { createShowcaseScene } from "./graphics/createShowcaseScene.js";
-import { AnimationSystem } from "./core/ECS/AnimationSystem.js";
-import { VisibilityCullingPlugin } from "./graphics/WebGPU/VisibilityCullingPlugin.js";
-import { ClusteredLightingValidationPlugin } from "./graphics/WebGPU/ClusteredLightingValidationPlugin.js";
-import { ShaderValidationPlugin } from "./graphics/WebGPU/ShaderValidationPlugin.js";
-import { AtmosphereValidationPlugin } from "./graphics/Environment/AtmosphereValidationPlugin.js";
+import {
+  detectGraphicsBackends,
+  formatGraphicsBackendReport
+} from "./core/Renderer/GraphicsBackendDetection.js";
 
 const root = document.querySelector("#root");
 if (!root) throw new Error("GGE bootstrap failed: #root was not found.");
 
 const editor = createEditor(root);
-let showcase = null;
-const engine = new Engine({
-  viewport: editor.viewport,
-  onStatus: editor.setStatus,
-  onError: editor.showError,
-  onFrame: editor.updateMetrics
-});
-engine.plugins.register(new VisibilityCullingPlugin());
-engine.plugins.register(new ClusteredLightingValidationPlugin());
-engine.plugins.register(new ShaderValidationPlugin());
-engine.plugins.register(new AtmosphereValidationPlugin());
+let activeEngine = null;
+let activeShowcase = null;
 
-async function boot() {
+function reportBootError(error) {
+  const message = error instanceof Error ? error.message : String(error);
+  editor.log(message, "error");
+}
+
+async function bootWebGPU() {
+  editor.setBackend("WEBGPU");
+  const [
+    { Engine },
+    { createShowcaseScene },
+    { VisibilityCullingPlugin },
+    { ClusteredLightingValidationPlugin },
+    { ShaderValidationPlugin },
+    { AtmosphereValidationPlugin }
+  ] = await Promise.all([
+    import("./core/Engine.js"),
+    import("./graphics/createShowcaseScene.js"),
+    import("./graphics/WebGPU/VisibilityCullingPlugin.js"),
+    import("./graphics/WebGPU/ClusteredLightingValidationPlugin.js"),
+    import("./graphics/WebGPU/ShaderValidationPlugin.js"),
+    import("./graphics/Environment/AtmosphereValidationPlugin.js")
+  ]);
+
+  const candidate = new Engine({
+    viewport: editor.viewport,
+    onStatus: editor.setStatus,
+    onError: error => editor.log(error, "error"),
+    onFrame: editor.updateMetrics
+  });
+  let showcase = null;
+
+  candidate.plugins.register(new VisibilityCullingPlugin());
+  candidate.plugins.register(new ClusteredLightingValidationPlugin());
+  candidate.plugins.register(new ShaderValidationPlugin());
+  candidate.plugins.register(new AtmosphereValidationPlugin());
+
   try {
-    editor.setStatus("REQUESTING WEBGPU");
-    await engine.initialize();
+    editor.setStatus("INITIALIZING WEBGPU");
+    await candidate.initialize();
 
-    showcase = createShowcaseScene(engine.renderer, engine.atmosphereBackgroundTexture);
-    engine.setScene(showcase.scene, showcase.camera);
-    engine.atmosphereLighting = showcase.lighting;
-    engine.atmosphereRefreshEnvironment = showcase.refreshEnvironment;
-    engine.updateAtmosphereLighting?.();
-    engine.setControls(showcase.controlsFactory(engine.renderer.domElement));
-    editor.attachEngine(engine, showcase.scene);
+    showcase = createShowcaseScene(candidate.renderer, candidate.atmosphereBackgroundTexture);
+    candidate.setScene(showcase.scene, showcase.camera);
+    candidate.atmosphereLighting = showcase.lighting;
+    candidate.atmosphereRefreshEnvironment = showcase.refreshEnvironment;
+    candidate.updateAtmosphereLighting?.();
+    candidate.setControls(showcase.controlsFactory(candidate.renderer.domElement));
 
-    const entity = engine.world.createEntity("showcase-rotor");
-    engine.world.addComponent(entity, { type: "Renderable", object: showcase.animatedObject });
-    engine.world.addComponent(entity, { type: "Spin", radiansPerSecond: 0.22 });
-    engine.systems.add({
-      name: "showcase-animation",
+    candidate.systems.add({
+      name: "optical-crystal-showcase",
       phase: "animation",
-      update: (world, deltaTime) => AnimationSystem.update(world, deltaTime)
+      update: (_world, deltaTime, elapsedTime) => showcase.update(deltaTime, elapsedTime)
     });
 
-    editor.setCapabilities(engine.capabilities, engine.gpuComputeValidation, engine.clusteredLightingValidation, engine.shaderValidation);
-    editor.setStatus("WEBGPU READY");
-    engine.start();
+    editor.attachEngine(candidate, showcase.scene);
+    editor.setCapabilities(
+      candidate.capabilities,
+      candidate.gpuComputeValidation,
+      candidate.clusteredLightingValidation,
+      candidate.shaderValidation
+    );
+
+    activeEngine = candidate;
+    activeShowcase = showcase;
+    candidate.start();
+    return true;
   } catch (error) {
-    console.error("[GGE] Startup failed:", error);
-    editor.setStatus("WEBGPU UNAVAILABLE", "error");
-    editor.showError(error);
+    showcase?.dispose();
+    await candidate.dispose().catch(disposeError => reportBootError(disposeError));
+    throw error;
   }
 }
 
+async function bootWebGL() {
+  editor.setBackend("WEBGL2");
+  const [{ WebGLEngine }, { createWebGLShowcaseScene }] = await Promise.all([
+    import("./core/WebGLEngine.js"),
+    import("./graphics/WebGL/createWebGLShowcaseScene.js")
+  ]);
+  const candidate = new WebGLEngine({
+    viewport: editor.viewport,
+    onStatus: editor.setStatus,
+    onError: error => editor.log(error, "error"),
+    onFrame: editor.updateMetrics
+  });
+  let showcase = null;
+
+  try {
+    editor.setStatus("INITIALIZING WEBGL 2");
+    await candidate.initialize();
+    showcase = await createWebGLShowcaseScene(candidate.renderer, null, {
+      atmosphere: true
+    });
+    candidate.setScene(showcase.scene, showcase.camera, {
+      update: (deltaTime, elapsedTime) => showcase.update(deltaTime, elapsedTime)
+    });
+    candidate.setControls(showcase.controlsFactory(candidate.renderer.domElement));
+
+    editor.attachEngine(candidate, showcase.scene);
+    editor.setCapabilities(candidate.capabilities);
+
+    activeEngine = candidate;
+    activeShowcase = showcase;
+    candidate.start();
+    return true;
+  } catch (error) {
+    showcase?.dispose();
+    await candidate.dispose().catch(disposeError => reportBootError(disposeError));
+    throw error;
+  }
+}
+
+async function boot() {
+  let report;
+  try {
+    report = await detectGraphicsBackends();
+  } catch (error) {
+    editor.showError(new Error("Graphics API detection failed: " + (error?.message || error)));
+    return;
+  }
+  editor.log(formatGraphicsBackendReport(report));
+
+  let webgpuError = null;
+  if (report.webgpu.adapterAvailable) {
+    try {
+      await bootWebGPU();
+      return;
+    } catch (error) {
+      webgpuError = error;
+      reportBootError(new Error("WebGPU adapter was detected, but GGE initialization failed. Checking the independent WebGL 2 backend. " + (error?.message || error)));
+    }
+  }
+
+  if (report.webgl2.engineCompatible) {
+    try {
+      await bootWebGL();
+      if (webgpuError) {
+        editor.log("WebGL 2 initialized independently after WebGPU initialization failed.");
+      }
+      return;
+    } catch (error) {
+      editor.showError(new Error("WebGL 2 was detected, but GGE initialization failed: " + (error?.message || error)));
+      return;
+    }
+  }
+
+  if (report.webgl1.available) {
+    editor.setBackend("WEBGL1");
+    editor.showError(new Error(
+      "This device supports WebGL 1, but not the WebGL 2 HDR capabilities required by the current GGE renderer. " +
+      "GGE will not mislabel a WebGL 1 context as WebGL 2 or silently lower the graphics pipeline."
+    ));
+    return;
+  }
+
+  editor.setBackend("UNSUPPORTED");
+  editor.showError(new Error(
+    "No compatible GGE graphics backend was found. WebGPU adapter: " +
+    report.webgpu.reason + "; WebGL 2: " + report.webgl2.reason +
+    "; WebGL 1: " + report.webgl1.reason
+  ));
+}
+
 window.addEventListener("pagehide", () => {
-  showcase?.dispose();
-  void engine.dispose();
+  activeShowcase?.dispose();
+  void activeEngine?.dispose();
 }, { once: true });
+
 void boot();
