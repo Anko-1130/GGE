@@ -1727,9 +1727,9 @@ button:disabled { cursor: not-allowed; opacity: .45; }
   .editor-workspace > .hierarchy-panel.mobile-active,
   .editor-workspace > .inspector-panel.mobile-active { display: flex; }
 
-  .editor-workspace > .project-panel,
-  .editor-workspace > .asset-panel,
-  .editor-workspace > .console-panel {
+  .editor-workspace .bottom-dock > .project-panel,
+  .editor-workspace .bottom-dock > .asset-panel,
+  .editor-workspace .bottom-dock > .console-panel {
     position: absolute;
     inset: 60% 0 96px;
     display: none;
@@ -1744,9 +1744,9 @@ button:disabled { cursor: not-allowed; opacity: .45; }
     box-shadow: none;
     z-index: 4;
   }
-  .editor-workspace > .project-panel.mobile-active,
-  .editor-workspace > .asset-panel.mobile-active,
-  .editor-workspace > .console-panel.mobile-active { display: flex; }
+  .editor-workspace .bottom-dock > .project-panel.mobile-active,
+  .editor-workspace .bottom-dock > .asset-panel.mobile-active,
+  .editor-workspace .bottom-dock > .console-panel.mobile-active { display: flex; }
 
   .editor-workspace > .bottom-dock { display: contents; }
   .editor-workspace > .panel-splitter,
