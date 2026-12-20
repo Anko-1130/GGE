@@ -11,7 +11,14 @@ import {
   Mesh,
   WebGLRenderTarget
 } from "three";
-import { getDepthPyramidMipCount } from "../WebGPU/DepthPyramidMath.js";
+export function getWebGLDepthPyramidMipCount(width, height) {
+  if (!Number.isSafeInteger(width) || width < 1 ||
+      !Number.isSafeInteger(height) || height < 1) {
+    throw new RangeError("WebGL depth pyramid dimensions must be positive safe integers.");
+  }
+  return Math.floor(Math.log2(Math.max(width, height))) + 1;
+}
+
 
 export const WEBGL_DEPTH_COPY_FRAGMENT = `precision highp float;
 precision highp int;
@@ -73,7 +80,7 @@ void main() {
 }`;
 
 export function createWebGLDepthPyramidLevels(width, height) {
-  const mipLevelCount = getDepthPyramidMipCount(width, height);
+  const mipLevelCount = getWebGLDepthPyramidMipCount(width, height);
   const levels = [];
   for (let level = 0; level < mipLevelCount; level += 1) {
     levels.push(Object.freeze({
