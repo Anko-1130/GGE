@@ -132,6 +132,17 @@ export function createMaterialLabDemo() {
     { x: 0.31, color: 0xb7c7dc, metalness: 0.92, roughness: 0.16, name: "Metal · Polished" },
     { x: 0.92, color: 0xb7c7dc, metalness: 0.92, roughness: 0.58, name: "Metal · Brushed" }
   ];
+  const samplePlinth = new Mesh(
+    new CylinderGeometry(0.48, 0.54, 0.18, 96, 1),
+    pedestalMaterial
+  );
+  samplePlinth.name = "PBR Sample Display Plinth";
+  samplePlinth.scale.set(3.15, 1, 0.48);
+  samplePlinth.position.set(0, -0.1, 1.68);
+  samplePlinth.castShadow = true;
+  samplePlinth.receiveShadow = true;
+  root.add(samplePlinth);
+
   const sampleGroup = new Group();
   sampleGroup.name = "PBR Roughness and Metalness Samples";
   sampleGroup.position.set(0, -0.02, 1.68);
