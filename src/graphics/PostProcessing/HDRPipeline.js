@@ -254,7 +254,8 @@ export class HDRPipeline {
     }
 
     const flareEnabled = this.config.optics.lensFlare.enabled;
-    if (this.config.bloom.enabled || flareEnabled) {
+    const hasBloomSources = (this.scene.userData?.ggeBloomSourceCount || 0) > 0;
+    if ((this.config.bloom.enabled || flareEnabled) && hasBloomSources) {
       const bloomMask = this.pathTracingBinding ? float(1) : bloomIntensity;
       const bloomSource = vec4(outputNode.rgb.mul(bloomMask), float(0));
       this.bloomPass = bloom(
