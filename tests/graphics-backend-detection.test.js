@@ -23,7 +23,7 @@ function createDocument(contexts) {
   };
 }
 
-function makeContext({ webgl2 = false, extensions = [], maxSamples = 4 } = {}) {
+function makeContext({ webgl2 = false, extensions = [], maxSamples = 4, rgba16fSampleCounts = [4, 2] } = {}) {
   const ext = new Set(extensions);
   let lost = 0;
   const context = {
@@ -31,6 +31,9 @@ function makeContext({ webgl2 = false, extensions = [], maxSamples = 4 } = {}) {
     SHADING_LANGUAGE_VERSION: 2,
     MAX_TEXTURE_SIZE: 3,
     MAX_SAMPLES: 4,
+    RENDERBUFFER: 5,
+    RGBA16F: 6,
+    SAMPLES: 7,
     texStorage2D: webgl2 ? () => {} : undefined,
     createVertexArray: webgl2 ? () => ({}) : undefined,
     getParameter(parameter) {
@@ -39,6 +42,12 @@ function makeContext({ webgl2 = false, extensions = [], maxSamples = 4 } = {}) {
         : parameter === 3 ? 8192
         : parameter === 4 ? maxSamples
         : null;
+    },
+    getInternalformatParameter(target, internalformat, pname) {
+      assert.equal(target, 5);
+      assert.equal(internalformat, 6);
+      assert.equal(pname, 7);
+      return new Int32Array(rgba16fSampleCounts);
     },
     getExtension(name) {
       if (name === "WEBGL_lose_context") {
@@ -109,6 +118,45 @@ test("rejects WebGL 2 without the HDR framebuffer extension or enough samples", 
     })
   });
   assert.equal(lowSamples.webgl2.engineCompatible, false);
+});
+
+
+test("requires the configured sample count for the actual RGBA16F renderbuffer format", async () => {
+  const unsupported = await detectGraphicsBackends({
+    navigatorObject: {},
+    documentObject: createDocument({
+      webgl2: makeContext({
+        webgl2: true,
+        extensions: ["EXT_color_buffer_float"],
+        maxSamples: 8,
+        rgba16fSampleCounts: [2]
+      }),
+      webgl: null
+    })
+  });
+  assert.equal(unsupported.webgl2.available, true);
+  assert.equal(unsupported.webgl2.maxSamples, 8);
+  assert.deepEqual(unsupported.webgl2.rgba16fSampleCounts, [2]);
+  assert.equal(unsupported.webgl2.engineCompatible, false);
+  assert.equal(unsupported.webgl2.reason, "rgba16f-4x-msaa-unavailable");
+  assert.equal(unsupported.preferredBackend, "unsupported");
+});
+
+test("reports the exact RGBA16F sample support in the capability summary", async () => {
+  const report = await detectGraphicsBackends({
+    navigatorObject: {},
+    documentObject: createDocument({
+      webgl2: makeContext({
+        webgl2: true,
+        extensions: ["EXT_color_buffer_float"],
+        maxSamples: 8,
+        rgba16fSampleCounts: [8, 4, 2]
+      }),
+      webgl: null
+    })
+  });
+  assert.equal(report.webgl2.engineCompatible, true);
+  assert.match(formatGraphicsBackendReport(report), /RGBA16F samples=\[8,4,2\]/);
 });
 
 test("releases temporary WebGL contexts after probing", async () => {
