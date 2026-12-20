@@ -70,7 +70,7 @@ export function createEditor(root) {
       </div>
     </div>
     <section class="editor-workspace" id="editor-workspace">
-      <aside class="editor-panel hierarchy-panel" data-panel="Hierarchy"><div class="panel-heading"><strong>HIERARCHY</strong><button class="panel-collapse" data-collapse="Hierarchy" title="Collapse Hierarchy" aria-label="Collapse Hierarchy">${icon("minus")}</button></div><div class="panel-toolbar"><label class="search-box">${icon("search")}<input id="hierarchy-search" type="search" placeholder="Search objects" autocomplete="off"></label><button class="small-action" data-action="create-group" title="Create group">${icon("plus")}<span>Group</span></button></div><div class="hierarchy-tree" id="hierarchy-tree"></div></aside>
+      <aside class="editor-panel hierarchy-panel" data-panel="Hierarchy"><div class="panel-heading"><strong>HIERARCHY</strong><button class="panel-collapse" data-collapse="Hierarchy" title="Collapse Hierarchy" aria-label="Collapse Hierarchy" aria-expanded="true">${icon("minus")}</button></div><div class="panel-toolbar"><label class="search-box">${icon("search")}<input id="hierarchy-search" type="search" placeholder="Search objects" autocomplete="off"></label><button class="small-action" data-action="create-group" title="Create group">${icon("plus")}<span>Group</span></button></div><div class="hierarchy-tree" id="hierarchy-tree"></div></aside>
       <div class="panel-splitter splitter-left" data-split="left" role="separator" aria-label="Resize Hierarchy panel" aria-orientation="vertical" tabindex="0"></div>
       <main class="viewport" id="viewport" aria-label="3D scene viewport">
         <div class="viewport-heading">
@@ -96,23 +96,23 @@ export function createEditor(root) {
         </div>
       </main>
       <div class="panel-splitter splitter-right" data-split="right" role="separator" aria-label="Resize Inspector panel" aria-orientation="vertical" tabindex="0"></div>
-      <aside class="editor-panel inspector-panel" data-panel="Inspector"><div class="panel-heading"><strong>INSPECTOR</strong><button class="panel-collapse" data-collapse="Inspector" title="Collapse Inspector" aria-label="Collapse Inspector">${icon("minus")}</button></div><div class="panel-toolbar inspector-toolbar"><label class="search-box">${icon("search")}<input id="inspector-search" type="search" placeholder="Search properties" autocomplete="off"></label></div><div class="inspector-content" id="inspector-content"><div class="empty-state">Select an object to inspect its properties.</div></div></aside>
+      <aside class="editor-panel inspector-panel" data-panel="Inspector"><div class="panel-heading"><strong>INSPECTOR</strong><button class="panel-collapse" data-collapse="Inspector" title="Collapse Inspector" aria-label="Collapse Inspector" aria-expanded="true">${icon("minus")}</button></div><div class="panel-toolbar inspector-toolbar"><label class="search-box">${icon("search")}<input id="inspector-search" type="search" placeholder="Search properties" autocomplete="off"></label></div><div class="inspector-content" id="inspector-content"><div class="empty-state">Select an object to inspect its properties.</div></div></aside>
       <div class="panel-splitter splitter-bottom" data-split="bottom" role="separator" aria-label="Resize bottom dock" aria-orientation="horizontal" tabindex="0"></div>
       <section class="bottom-dock">
         <section class="editor-panel project-panel" data-panel="Project">
-          <div class="panel-heading"><strong>PROJECT</strong><button class="panel-collapse" data-collapse="Project" title="Collapse Project" aria-label="Collapse Project">${icon("minus")}</button></div>
+          <div class="panel-heading"><strong>PROJECT</strong><button class="panel-collapse" data-collapse="Project" title="Collapse Project" aria-label="Collapse Project" aria-expanded="true">${icon("minus")}</button></div>
           <div class="panel-toolbar"><label class="search-box">${icon("search")}<input id="project-search" type="search" placeholder="Search project" autocomplete="off"></label></div>
           <div class="project-tree" id="project-tree"></div>
         </section>
         <div class="bottom-splitter project-splitter" data-split="project" role="separator" aria-label="Resize Project panel" aria-orientation="vertical" tabindex="0"></div>
         <section class="editor-panel asset-panel" data-panel="Asset Browser">
-          <div class="panel-heading"><strong>ASSETS</strong><div class="panel-heading-actions"><button class="small-action" data-action="import" title="Import assets">${icon("plus")}<span>Import</span></button><button class="panel-collapse" data-collapse="Asset Browser" title="Collapse Assets" aria-label="Collapse Assets">${icon("minus")}</button></div></div>
+          <div class="panel-heading"><strong>ASSETS</strong><div class="panel-heading-actions"><button class="small-action" data-action="import" title="Import assets">${icon("plus")}<span>Import</span></button><button class="panel-collapse" data-collapse="Asset Browser" title="Collapse Assets" aria-label="Collapse Assets" aria-expanded="true">${icon("minus")}</button></div></div>
           <div class="asset-toolbar"><label class="search-box">${icon("search")}<input id="asset-search" type="search" placeholder="Search assets" autocomplete="off"></label><span id="asset-count">0 assets</span></div>
           <div class="asset-grid" id="asset-grid"></div>
         </section>
         <div class="bottom-splitter console-splitter" data-split="console" role="separator" aria-label="Resize Console panel" aria-orientation="vertical" tabindex="0"></div>
         <section class="editor-panel console-panel" data-panel="Console">
-          <div class="panel-heading"><strong>CONSOLE</strong><div class="panel-heading-actions"><button class="small-action" data-action="clear-console">Clear</button><button class="panel-collapse" data-collapse="Console" title="Collapse Console" aria-label="Collapse Console">${icon("minus")}</button></div></div>
+          <div class="panel-heading"><strong>CONSOLE</strong><div class="panel-heading-actions"><button class="small-action" data-action="clear-console">Clear</button><button class="panel-collapse" data-collapse="Console" title="Collapse Console" aria-label="Collapse Console" aria-expanded="true">${icon("minus")}</button></div></div>
           <div class="console-output" id="console-output" aria-live="polite"></div>
         </section>
       </section>
@@ -400,7 +400,14 @@ export function createEditor(root) {
     for(const [key,value] of Object.entries(values)){const field=inspector.querySelector('[data-prop="'+key+'"]');if(field&&document.activeElement!==field)field.value=Number(value).toFixed(3);}
   }
   function apply(input){if(!selected)return;const key=input.dataset.prop;if(key!=="ggeLocked"&&isObjectLocked(selected)){notify("Unlock this object or scene before editing.");drawInspector();return;}if(key==="ggeLocked"){selected.userData.ggeLocked=input.checked;if(gizmo){if(!isObjectLocked(selected)&&mode!=="select")gizmo.attach(selected);else gizmo.detach();}drawTree();drawInspector();return;}if(key==="name")selected.name=input.value;else if(key==="visible"||["castShadow","receiveShadow","frustumCulled"].includes(key))selected[key]=input.checked;else if(key==="material.color"){const m=Array.isArray(selected.material)?selected.material[0]:selected.material;m?.color?.set(input.value);}else{const [group,axis]=key.split(".");const value=Number(input.value);if(!Number.isFinite(value))return;if(group==="material"){const m=Array.isArray(selected.material)?selected.material[0]:selected.material;if(m&&axis in m)m[axis]=value;}else if(selected[group]&&axis)selected[group][axis]=value;}drawTree();if(key==="name")$("#selection-label").textContent=label(selected);}
-  function togglePanel(name){if(window.matchMedia("(max-width: 900px)").matches)return;const p=root.querySelector(`[data-panel="${name}"]`);if(!p)return;p.classList.toggle("collapsed");saveLayout();}
+  function togglePanel(name){
+    if(window.matchMedia("(max-width: 900px)").matches)return;
+    const panel=root.querySelector('[data-panel="'+name+'"]');if(!panel)return;
+    panel.classList.toggle("collapsed");
+    const collapsed=panel.classList.contains("collapsed"),button=root.querySelector('[data-collapse="'+name+'"]');
+    if(button){button.setAttribute("aria-expanded",String(!collapsed));button.setAttribute("aria-label",(collapsed?"Expand ":"Collapse ")+name);button.title=(collapsed?"Expand ":"Collapse ")+name;button.innerHTML=icon(collapsed?"plus":"minus");}
+    saveLayout();
+  }
   function saveLayout(){try{const cs=getComputedStyle(root);localStorage.setItem(LAYOUT_KEY,JSON.stringify({left:cs.getPropertyValue("--left-width").trim(),right:cs.getPropertyValue("--right-width").trim(),bottom:cs.getPropertyValue("--bottom-height").trim(),project:cs.getPropertyValue("--project-width").trim(),console:cs.getPropertyValue("--console-width").trim(),collapsed:[...root.querySelectorAll(".editor-panel.collapsed")].map(p=>p.dataset.panel)}));}catch{}}
   function restoreLayout(){try{const v=JSON.parse(localStorage.getItem(LAYOUT_KEY)||"{}");for(const [key,property] of [["left","left-width"],["right","right-width"],["bottom","bottom-height"],["project","project-width"],["console","console-width"]])if(v[key])root.style.setProperty("--"+property,v[key]);(v.collapsed||[]).forEach(n=>root.querySelector(`[data-panel="${n}"]`)?.classList.add("collapsed"));}catch{}}
   function resize(split,e){
