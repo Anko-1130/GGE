@@ -134,6 +134,7 @@ export class WebGLMotionVectorPass {
     this.shaderRefs = new Set();
     this.attachedObjects = new Set();
     this.originalHooks = new Map();
+    this.freshObjects = new Set();
     this.disposed = false;
     this.initialized = false;
 
@@ -181,7 +182,8 @@ export class WebGLMotionVectorPass {
     object.onBeforeRender = function (renderer, scene, camera, geometry, material, group) {
       previousBefore?.call(this, renderer, scene, camera, geometry, material, group);
       const previousWorld = pass.previousWorldMatrices.get(this);
-      const motionValid = pass.valid && previousWorld && pass.#isSupportedObject(this);
+      const motionValid = pass.valid && previousWorld &&
+        !pass.freshObjects.has(this) && pass.#isSupportedObject(this);
       for (const shader of pass.shaderRefs) {
         shader.uniforms.ggePreviousViewProjection.value.copy(
           pass.valid ? pass.previousViewProjection : pass.currentViewProjection
@@ -196,12 +198,6 @@ export class WebGLMotionVectorPass {
     };
     object.onAfterRender = function (renderer, scene, camera, geometry, material, group) {
       previousAfter?.call(this, renderer, scene, camera, geometry, material, group);
-      let previous = pass.previousWorldMatrices.get(this);
-      if (!previous) {
-        previous = new Matrix4();
-        pass.previousWorldMatrices.set(this, previous);
-      }
-      previous.copy(this.matrixWorld);
     };
     this.attachedObjects.add(object);
     object.updateWorldMatrix?.(true, false);
@@ -210,6 +206,7 @@ export class WebGLMotionVectorPass {
       after: previousAfter
     });
     this.previousWorldMatrices.set(object, new Matrix4().copy(object.matrixWorld));
+    this.freshObjects.add(object);
   }
 
   #syncSceneObjects(scene) {
@@ -275,6 +272,7 @@ export class WebGLMotionVectorPass {
     this.#assertActive();
     this.valid = false;
     this.previousWorldMatrices = new WeakMap();
+    this.freshObjects = new Set(this.attachedObjects);
   }
 
   async initialize(scene, camera) {
@@ -339,6 +337,19 @@ export class WebGLMotionVectorPass {
       renderer.setRenderTarget(previousTarget);
     }
 
+    // Advance world-matrix history for every object, including objects culled
+    // from this frame. Otherwise an object that re-enters the frustum would
+    // reuse a stale transform and produce invalid temporal reprojection.
+    scene.updateMatrixWorld(true);
+    for (const object of this.attachedObjects) {
+      let previous = this.previousWorldMatrices.get(object);
+      if (!previous) {
+        previous = new Matrix4();
+        this.previousWorldMatrices.set(object, previous);
+      }
+      previous.copy(object.matrixWorld);
+      this.freshObjects.delete(object);
+    }
     this.previousViewProjection.copy(this.currentViewProjection);
     this.valid = true;
     return this.target.texture;
@@ -361,6 +372,7 @@ export class WebGLMotionVectorPass {
     }
     this.attachedObjects.clear();
     this.originalHooks.clear();
+    this.freshObjects.clear();
     this.shaderRefs.clear();
     this.target?.dispose();
     this.material.dispose();
