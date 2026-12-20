@@ -1,6 +1,6 @@
 import {
   Color, FogExp2, IcosahedronGeometry, Mesh, MeshPhysicalMaterial, MeshStandardMaterial,
-  PerspectiveCamera, PlaneGeometry, PMREMGenerator, Scene, SphereGeometry, TorusKnotGeometry
+  PerspectiveCamera, PlaneGeometry, PMREMGenerator, Scene, SphereGeometry
 } from "three/webgpu";
 import { float, mrt } from "three/tsl";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
