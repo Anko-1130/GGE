@@ -3,7 +3,7 @@ services:
     name: graphics-game-engine
     runtime: node
     region: singapore
-    buildCommand: npm install --no-audit --no-fund && npm run build
+    buildCommand: npm install --include=dev --no-audit --no-fund && npm run build
     startCommand: npm start
     healthCheckPath: /api/health
     autoDeployTrigger: checksPass
