@@ -10,8 +10,7 @@ import {
   PlaneGeometry,
   PMREMGenerator,
   Scene,
-  SphereGeometry,
-  TorusKnotGeometry
+  SphereGeometry
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
