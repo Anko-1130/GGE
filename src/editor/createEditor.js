@@ -284,7 +284,93 @@ export function createEditor(root) {
   function menu(name,button){const el=$("#menu-popover");if(!el.hidden&&el.dataset.menuName===name){el.hidden=true;delete el.dataset.menuName;return;}const r=button.getBoundingClientRect();el.innerHTML=(menus[name]||[]).map(([t,a])=>`<button data-action="${a}">${t}</button>`).join("");el.style.left=Math.max(6,Math.min(r.left,window.innerWidth-el.offsetWidth-6))+"px";el.style.top=r.bottom+4+"px";el.dataset.menuName=name;el.hidden=false;}
   function setMobilePanel(name){mobilePanel=name;root.querySelectorAll("[data-panel]").forEach(p=>p.classList.toggle("mobile-active",p.dataset.panel===name));viewport.classList.toggle("mobile-active",name==="Scene");const picker=$("#mobile-panel-select");if(picker)picker.value=name;}
   const menuPopover=$("#menu-popover");
+  let contextTarget=null,longPressTimer=0,suppressClickUntil=0;
+  function closeContextMenu(){contextMenu.hidden=true;contextTarget=null;}
+  function openContextMenu(target,x,y){
+    contextTarget=target;
+    const locked=target.type==="asset"?!!assets[target.index]?.locked:target.type==="scene"?!!sceneWorkspace?.get(target.id)?.locked:!!scene?.getObjectByProperty("uuid",target.uuid)?.userData?.ggeLocked;
+    contextMenu.innerHTML=(target.type==="scene"?'<button data-context-action="rename">Rename</button>':"")+
+      '<button data-context-action="lock">'+(locked?"Unlock":"Lock")+"</button>"+
+      '<button class="danger" data-context-action="delete">Delete</button>';
+    contextMenu.hidden=false;
+    const width=190,height=contextMenu.offsetHeight||100;
+    contextMenu.style.left=Math.max(8,Math.min(x,window.innerWidth-width-8))+"px";
+    contextMenu.style.top=Math.max(8,Math.min(y,window.innerHeight-height-8))+"px";
+  }
+  function deleteAsset(index){
+    const item=assets[index];if(!item)return;
+    if(item.locked){notify("Unlock this asset before deleting it.");return;}
+    if(item.object?.parent)item.object.parent.remove(item.object);
+    if(item.texture){
+      for(const doc of sceneWorkspace?.scenes||[])doc.scene.traverse(object=>{
+        const materials=Array.isArray(object.material)?object.material:[object.material];
+        for(const material of materials)if(material?.map===item.texture){material.map=null;material.needsUpdate=true;}
+      });
+      item.texture.dispose();
+    }
+    assets.splice(index,1);drawAssets();drawProjectTree();drawTree();notify("Asset deleted");
+  }
+  function toggleAssetLock(index){
+    const item=assets[index];if(!item)return;
+    item.locked=!item.locked;if(item.object)item.object.userData.ggeLocked=item.locked;
+    drawAssets();drawProjectTree();drawTree();notify(item.locked?"Asset locked":"Asset unlocked");
+  }
+  function removeScene(id){
+    if(!sceneWorkspace)return;
+    try{
+      const result=sceneWorkspace.remove(id);
+      if(result.removed.scene===scene){
+        scene=result.active.scene;
+        if(activeBackend==="WEBGL2")engine.setScene(scene,engine.camera,{update:result.active.update||null});
+        else engine.setScene(scene,engine.camera);
+        select(null);
+      }
+      drawSceneSelector();drawProjectTree();drawTree();notify("Scene removed");
+    }catch(error){notify(error.message);}
+  }
+  function renameScene(id){
+    const doc=sceneWorkspace?.get(id);if(!doc||doc.locked){notify("Unlock this scene before renaming it.");return;}
+    const next=window.prompt("Scene name",doc.name);if(next===null)return;
+    try{sceneWorkspace.rename(id,next);drawSceneSelector();drawProjectTree();notify("Scene renamed");}
+    catch(error){notify(error.message);}
+  }
+  function toggleSceneLock(id){
+    const doc=sceneWorkspace?.get(id);if(!doc)return;
+    sceneWorkspace.setLocked(id,!doc.locked);drawSceneSelector();drawProjectTree();
+    if(doc.id===sceneWorkspace.activeId){if(gizmo)gizmo.detach();select(selected);}
+    notify(doc.locked?"Scene locked":"Scene unlocked");
+  }
+  function handleContextAction(action){
+    const target=contextTarget;closeContextMenu();if(!target)return;
+    if(target.type==="asset"){if(action==="lock")toggleAssetLock(target.index);else if(action==="delete")deleteAsset(target.index);return;}
+    if(target.type==="scene"){if(action==="lock")toggleSceneLock(target.id);else if(action==="delete")removeScene(target.id);else if(action==="rename")renameScene(target.id);return;}
+    if(target.type==="object"){
+      const object=scene?.getObjectByProperty("uuid",target.uuid);if(!object)return;
+      if(action==="lock"){object.userData.ggeLocked=!object.userData.ggeLocked;if(selected===object)select(object);else drawTree();notify(object.userData.ggeLocked?"Object locked":"Object unlocked");}
+      else if(action==="delete"){select(object);removeSelected();}
+    }
+  }
+  root.addEventListener("pointerdown",event=>{
+    const target=event.target.closest("[data-context-asset],[data-context-object],[data-context-scene]");
+    if(!target||event.button!==0)return;
+    clearTimeout(longPressTimer);
+    const type=target.dataset.contextAsset!==undefined?"asset":target.dataset.contextObject!==undefined?"object":"scene";
+    const descriptor=type==="asset"?{type,index:Number(target.dataset.contextAsset)}:type==="object"?{type,uuid:target.dataset.contextObject}:{type,id:target.dataset.contextScene};
+    longPressTimer=setTimeout(()=>{suppressClickUntil=Date.now()+900;openContextMenu(descriptor,event.clientX,event.clientY);},520);
+  },{passive:true});
+  const cancelLongPress=()=>{clearTimeout(longPressTimer);longPressTimer=0;};
+  root.addEventListener("pointerup",cancelLongPress,{passive:true});
+  root.addEventListener("pointercancel",cancelLongPress,{passive:true});
+  root.addEventListener("contextmenu",event=>{
+    const target=event.target.closest("[data-context-asset],[data-context-object],[data-context-scene]");
+    if(!target)return;event.preventDefault();
+    const type=target.dataset.contextAsset!==undefined?"asset":target.dataset.contextObject!==undefined?"object":"scene";
+    const descriptor=type==="asset"?{type,index:Number(target.dataset.contextAsset)}:type==="object"?{type,uuid:target.dataset.contextObject}:{type,id:target.dataset.contextScene};
+    openContextMenu(descriptor,event.clientX,event.clientY);
+  });
   document.addEventListener("pointerdown",e=>{
+    if(!contextMenu.hidden&&!e.target.closest("#editor-context-menu"))closeContextMenu();
+
     if(menuPopover.hidden)return;
     if(e.target.closest("#menu-popover")||e.target.closest("[data-menu]"))return;
     menuPopover.hidden=true;delete menuPopover.dataset.menuName;
