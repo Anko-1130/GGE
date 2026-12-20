@@ -31,7 +31,7 @@ test("local artifact store streams atomically and rejects path traversal", async
   try {
     const store = new LocalArtifactStore(directory);
     const data = Buffer.from("GGE artifact payload");
-    const written = await store.put("projects/p/assets/a.bin", Readable.from(data), { contentLength: data.length });
+    const written = await store.put("projects/p/assets/a.bin", Readable.from([data]), { contentLength: data.length });
     assert.equal(written.size, data.length);
     assert.equal((await store.head("projects/p/assets/a.bin")).size, data.length);
     assert.deepEqual(await readFile(path.join(directory, "projects/p/assets/a.bin")), data);
