@@ -47,3 +47,23 @@ test("does not allow the environment helper to become an editable scene object",
   sky.traverse(object => environmentNodes.push(object));
   assert.ok(environmentNodes.every(object => object.userData.ggeEnvironment === true));
 });
+
+
+test("shares immutable sky GPU assets between independent scene documents", () => {
+  const firstScene = new Scene();
+  const secondScene = new Scene();
+  const firstSky = ensureNightSky(firstScene);
+  const secondSky = ensureNightSky(secondScene);
+  const firstStars = firstSky.children.find(object => object.name === "GGE Deep-Sky Starfield");
+  const secondStars = secondSky.children.find(object => object.name === "GGE Deep-Sky Starfield");
+  const firstNebula = firstSky.children.find(object => object.name === "GGE Milky Way Nebula");
+  const secondNebula = secondSky.children.find(object => object.name === "GGE Milky Way Nebula");
+
+  assert.notEqual(firstSky, secondSky);
+  assert.notEqual(firstStars, secondStars);
+  assert.equal(firstStars.geometry, secondStars.geometry);
+  assert.equal(firstStars.material, secondStars.material);
+  assert.equal(firstNebula.geometry, secondNebula.geometry);
+  assert.equal(firstNebula.material, secondNebula.material);
+  assert.equal(typeof secondStars.onBeforeRender, "function");
+});
