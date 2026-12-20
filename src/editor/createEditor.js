@@ -294,7 +294,7 @@ export function createEditor(root) {
     const query=$("#asset-search").value.trim().toLowerCase();
     const filtered=assets.map((asset,index)=>({asset,index})).filter(({asset})=>!query||asset.name.toLowerCase().includes(query)||asset.type.toLowerCase().includes(query));
     $("#asset-count").textContent=assets.length+" assets";
-    assetsEl.innerHTML=filtered.map(({asset,index})=>'<button class="asset-card" data-asset="'+index+'" data-context-asset="'+index+'"><span class="asset-thumb">'+icon(asset.type==="MODEL"?"cube":"image","asset-icon")+'</span><span class="asset-name" title="'+esc(asset.name)+'">'+esc(asset.name)+'</span><small>'+(asset.locked?icon("lock","tree-lock"):"")+(asset.type==="MODEL"?"Model":"Texture")+" · "+(asset.status==="FAILED"?"Failed":"Ready")+"</small></button>").join("")||(query?'<div class="asset-empty">No matching assets.</div>':'<div class="asset-empty">No assets yet. Use Import to add models or textures.</div>');
+    assetsEl.innerHTML=filtered.map(({asset,index})=>'<button class="asset-card '+(selectedAssets.has(index)?"selected":"")+'" aria-pressed="'+selectedAssets.has(index)+'" data-asset="'+index+'" data-context-asset="'+index+'"><span class="asset-thumb">'+icon(asset.type==="MODEL"?"cube":"image","asset-icon")+'</span><span class="asset-name" title="'+esc(asset.name)+'">'+esc(asset.name)+'</span><small>'+(asset.locked?icon("lock","tree-lock"):"")+(asset.type==="MODEL"?"Model":"Texture")+" · "+(asset.status==="FAILED"?"Failed":"Ready")+"</small></button>").join("")||(query?'<div class="asset-empty">No matching assets.</div>':'<div class="asset-empty">No assets yet. Use Import to add models or textures.</div>');
     drawProjectTree();
   }
   function drawProjectTree(){
@@ -603,11 +603,11 @@ export function createEditor(root) {
     if(expander){const id=expander.dataset.expand;if(expandedNodes.has(id))expandedNodes.delete(id);else expandedNodes.add(id);drawTree();return;}
     const row=e.target.closest("[data-uuid]");
     const activeScene=scene||pendingProject;
-    if(row&&activeScene){select(activeScene.getObjectByProperty("uuid",row.dataset.uuid));return;}
+    if(row&&activeScene){const object=activeScene.getObjectByProperty("uuid",row.dataset.uuid);if(e.shiftKey)selectObjectRange(row);else if(e.ctrlKey||e.metaKey){select(object,{toggle:true});objectRangeAnchor=row.dataset.uuid;}else{select(object);objectRangeAnchor=row.dataset.uuid;}return;}
     const sceneItem=e.target.closest("[data-scene-id]");if(sceneItem){switchScene(sceneItem.dataset.sceneId);return;}
     const action=e.target.closest("[data-action]");
     if(action){
-      const name=action.dataset.action;$("#menu-popover").hidden=true;
+      const name=action.dataset.action;closeMenu(false);
       if(name==="save")saveProject();
       else if(name==="create-scene")createScene();
       else if(name==="scene-options"){const active=sceneWorkspace?.active;if(active){const rect=action.getBoundingClientRect();openContextMenu({type:"scene",id:active.id},rect.left,rect.bottom+4);}}
@@ -633,6 +633,7 @@ export function createEditor(root) {
     if(assetButton){
       const index=Number(assetButton.dataset.asset??assetButton.dataset.projectAsset);
       const item=assets[index];
+      if(assetButton.dataset.asset!==undefined){if(e.shiftKey)selectAssetRange(assetButton);else if(e.ctrlKey||e.metaKey){if(selectedAssets.has(index))selectedAssets.delete(index);else selectedAssets.add(index);assetRangeAnchor=index;drawAssets();}else{selectedAssets.clear();selectedAssets.add(index);assetRangeAnchor=index;drawAssets();}}
       if(item?.object)select(item.object);
       else if(item?.texture&&selected?.material&&!item.locked&&!isObjectLocked(selected)){const materials=Array.isArray(selected.material)?selected.material:[selected.material];for(const material of materials){material.map=item.texture;material.needsUpdate=true;}notify("Texture assigned");}
     }
