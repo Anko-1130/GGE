@@ -72,7 +72,7 @@ The configured maximum asset size defaults to 2 GiB and can be changed with GGE_
 
 The repository defines the separate GPU worker lifecycle and job contract. It does not bundle or provision a GPU machine or claim that an arbitrary Node host has a GPU.
 
-Deploy npm run worker:gpu on a GPU-capable host, give it the same DATABASE_URL and object-store configuration, and set GGE_GPU_ADAPTER_MODULE to an absolute path to a module exporting createGpuWorkerAdapter({ env }). The adapter must expose capabilities and implement processJob or individual handlers for mesh.optimize, texture.generate, environment.bake and lightmap.bake.
+Deploy npm run worker:gpu on a GPU-capable host, give it the same DATABASE_URL and object-store configuration, and set GGE_GPU_ADAPTER_MODULE to an absolute path to a module exporting createGpuWorkerAdapter({ env }). The adapter must expose capabilities (optionally including a jobKinds array) and implement processJob or individual handlers for mesh.optimize, texture.generate, environment.bake and lightmap.bake. GPU workers only claim the job kinds their adapter advertises.
 
 The adapter is responsible for selecting and validating its native accelerator runtime (for example Vulkan or CUDA), preserving asset correctness and producing output artifacts. A GPU job remains queued until a matching GPU worker is online.
 

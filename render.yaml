@@ -24,6 +24,8 @@ services:
         sync: false
       - key: GGE_S3_SECRET_ACCESS_KEY
         sync: false
+      - key: GGE_S3_FORCE_PATH_STYLE
+        value: "false"
       - key: GGE_MAX_ASSET_BYTES
         value: "2147483648"
 

@@ -38,7 +38,7 @@ Built-in CPU job kinds are project.validate, asset.analyze and asset.inspect.
 
 GPU adapter job contracts are mesh.optimize, texture.generate, environment.bake and lightmap.bake. GPU jobs remain queued until a GPU worker with a compatible adapter is online. The engine does not pretend that a CPU worker or a browser WebGL context is a GPU bake cluster.
 
-A GPU worker adapter is an independently deployed Node module that exports createGpuWorkerAdapter({ env }). The returned adapter exposes capabilities and either processJob({ job, artifacts, signal, reportProgress, capabilities }) or a handlers object keyed by job kind. It should use a native accelerator stack appropriate to its host (for example Vulkan or CUDA) and must validate output artifacts before returning. Browser WebGPU and WebGL 2 renderer code must not be imported as a substitute for a native server accelerator runtime.
+A GPU worker adapter is an independently deployed Node module that exports createGpuWorkerAdapter({ env }). The returned adapter exposes capabilities (optionally including a jobKinds array) and either processJob({ job, artifacts, signal, reportProgress, capabilities }) or a handlers object keyed by job kind. Workers only claim GPU jobs advertised by their adapter, so specialized GPU pools do not consume unsupported work. It should use a native accelerator stack appropriate to its host (for example Vulkan or CUDA) and must validate output artifacts before returning. Browser WebGPU and WebGL 2 renderer code must not be imported as a substitute for a native server accelerator runtime.
 
 ## Asset lifecycle
 
