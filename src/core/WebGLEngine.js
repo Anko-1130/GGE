@@ -48,6 +48,7 @@ export class WebGLEngine {
     this.frameNumber = 0;
     this.viewportWidth = 0;
     this.viewportHeight = 0;
+    this.rendererPixelRatio = 0;
     this.initialized = false;
     this.running = false;
     this.disposed = false;
@@ -145,9 +146,13 @@ export class WebGLEngine {
     // Preserve native device resolution, but do not reset the drawing buffer
     // or recreate HDR targets for duplicate ResizeObserver notifications.
     const pixelRatio = getNativePixelRatio();
-    const pixelRatioChanged = Math.abs(this.renderer.getPixelRatio() - pixelRatio) > 1e-4;
+    const currentPixelRatio = typeof this.renderer.getPixelRatio === "function"
+      ? this.renderer.getPixelRatio()
+      : this.rendererPixelRatio;
+    const pixelRatioChanged = Math.abs(currentPixelRatio - pixelRatio) > 1e-4;
     const sizeChanged = this.viewportWidth !== width || this.viewportHeight !== height;
     if (pixelRatioChanged) this.renderer.setPixelRatio(pixelRatio);
+    this.rendererPixelRatio = pixelRatio;
     if (sizeChanged || pixelRatioChanged) {
       this.renderer.setSize(width, height, false);
       this.hdrPipeline?.resize(
