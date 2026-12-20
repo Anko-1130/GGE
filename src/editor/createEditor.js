@@ -477,15 +477,22 @@ export function createEditor(root) {
     requestAnimationFrame(()=>engine?._handleResize?.());
   }
   const menuPopover=$("#menu-popover");
-  function closeContextMenu(){contextMenu.hidden=true;contextTarget=null;}
+  function closeContextMenu(restoreFocus=false){contextMenu.hidden=true;contextTarget=null;if(restoreFocus)contextMenu._returnFocus?.focus({preventScroll:true});contextMenu._returnFocus=null;}
   function openContextMenu(target,x,y){
+    contextMenu._returnFocus=root.querySelector('[data-context-object="'+target.uuid+'"],[data-context-asset="'+target.index+'"],[data-context-scene="'+target.id+'"]');
+    if(target.type==="object"&&selectedObjects.size>1&&selectedObjects.has(target.uuid))target={type:"objects",uuids:[...selectedObjects]};
+    if(target.type==="asset"&&selectedAssets.size>1&&selectedAssets.has(target.index))target={type:"assets",indices:[...selectedAssets]};
     contextTarget=target;
     const locked=target.type==="asset"?!!assets[target.index]?.locked:target.type==="scene"?!!sceneWorkspace?.get(target.id)?.locked:!!scene?.getObjectByProperty("uuid",target.uuid)?.userData?.ggeLocked;
     const rows=target.type==="scene"
       ? [["edit","Rename","rename"],["lock",locked?"Unlock":"Lock","lock"],["trash","Delete","delete"]]
       : target.type==="object"
         ? [["copy","Duplicate","duplicate"],["edit","Rename","rename"],["lock",locked?"Unlock":"Lock","lock"],["trash","Delete","delete"]]
-        : [["lock",locked?"Unlock":"Lock","lock"],["trash","Delete","delete"]];
+        : target.type==="objects"
+          ? [["copy","Duplicate "+target.uuids.length+" objects","duplicate"],["lock","Lock selected","lock"],["trash","Delete "+target.uuids.length+" objects","delete"]]
+          : target.type==="assets"
+            ? [["lock","Lock / unlock selected","lock"],["trash","Delete "+target.indices.length+" assets","delete"]]
+            : [["lock",locked?"Unlock":"Lock","lock"],["trash","Delete","delete"]];
     contextMenu.innerHTML=rows.map(([glyph,label,action],index)=>`${index===rows.length-1?'<div class="context-menu-divider" role="separator"></div>':""}<button role="menuitem" data-context-action="${action}"${action==="delete"?' class="danger"':""}>${icon(glyph)}<span>${label}</span></button>`).join("");
     contextMenu.hidden=false;
     const width=contextMenu.offsetWidth||196,height=contextMenu.offsetHeight||120;
@@ -535,6 +542,18 @@ export function createEditor(root) {
   function handleContextAction(action){
     const target=contextTarget;closeContextMenu();if(!target)return;
     if(target.type==="asset"){if(action==="lock")toggleAssetLock(target.index);else if(action==="delete")deleteAsset(target.index);return;}
+    if(target.type==="assets"){
+      if(action==="lock"){const shouldLock=target.indices.some(index=>!assets[index]?.locked);for(const index of target.indices){const item=assets[index];if(item)item.locked=shouldLock;if(item?.object)item.object.userData.ggeLocked=shouldLock;}drawAssets();drawProjectTree();drawTree();notify(shouldLock?"Assets locked":"Assets unlocked");}
+      else if(action==="delete"){for(const index of [...target.indices].sort((a,b)=>b-a))deleteAsset(index);selectedAssets.clear();drawAssets();}
+      return;
+    }
+    if(target.type==="objects"){
+      const objects=target.uuids.map(uuid=>scene?.getObjectByProperty("uuid",uuid)).filter(Boolean);
+      if(action==="lock"){const shouldLock=objects.some(object=>!object.userData?.ggeLocked);for(const object of objects)object.userData.ggeLocked=shouldLock;select(selected);notify(shouldLock?"Objects locked":"Objects unlocked");}
+      else if(action==="duplicate"){for(const object of objects){if(isObjectLocked(object)||!object.parent)continue;const copy=object.clone(true);copy.name=label(object)+" Copy";copy.position.x+=.35;object.parent.add(copy);}drawTree();notify("Objects duplicated");}
+      else if(action==="delete"){for(const object of objects){if(isObjectLocked(object)||!object.parent||object===demoGroup)continue;object.parent.remove(object);}select(null);notify("Objects deleted");}
+      return;
+    }
     if(target.type==="scene"){if(action==="lock")toggleSceneLock(target.id);else if(action==="delete")removeScene(target.id);else if(action==="rename")renameScene(target.id);return;}
     if(target.type==="object"){
       const object=scene?.getObjectByProperty("uuid",target.uuid);if(!object)return;
