@@ -131,11 +131,14 @@ export function createWebGLSSRUniforms({
   mipLevelCount,
   options
 }) {
-  if (!camera?.isCamera) throw new TypeError("WebGL SSR requires a Three.js Camera.");
   if (!Number.isSafeInteger(width) || width < 1 ||
       !Number.isSafeInteger(height) || height < 1 ||
       !Number.isSafeInteger(mipLevelCount) || mipLevelCount < 1) {
     throw new RangeError("WebGL SSR dimensions and mip count must be positive safe integers.");
+  }
+  if (!camera?.isCamera) throw new TypeError("WebGL SSR requires a Three.js Camera.");
+  if (!options || typeof options !== "object") {
+    throw new TypeError("WebGL SSR requires validated reflection options.");
   }
   camera.updateProjectionMatrix();
   return {
