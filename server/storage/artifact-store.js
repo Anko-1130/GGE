@@ -5,8 +5,8 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { pipeline } from "node:stream/promises";
 
-function enforceStreamSize(body, expectedBytes) {
-  if (!Number.isSafeInteger(expectedBytes) || expectedBytes < 0) return body;
+function createSizeLimiter(expectedBytes) {
+  if (!Number.isSafeInteger(expectedBytes) || expectedBytes < 0) return new Transform();
   let total = 0;
   return new Transform({
     transform(chunk, encoding, callback) {
@@ -19,6 +19,13 @@ function enforceStreamSize(body, expectedBytes) {
       callback();
     }
   });
+}
+
+function limitedReadable(body, expectedBytes) {
+  if (!Number.isSafeInteger(expectedBytes) || expectedBytes < 0) return body;
+  const limiter = createSizeLimiter(expectedBytes);
+  pipeline(body, limiter).catch(error => limiter.destroy(error));
+  return limiter;
 }
 
 function assertSafeKey(key) {
@@ -43,7 +50,7 @@ export class LocalArtifactStore {
     await mkdir(path.dirname(target), { recursive: true });
     const temporary = target + "." + randomUUID() + ".upload";
     try {
-      await pipeline(enforceStreamSize(body, contentLength), createWriteStream(temporary, { flags: "wx", mode: 0o600 }));
+      await pipeline(body, createSizeLimiter(contentLength), createWriteStream(temporary, { flags: "wx", mode: 0o600 }));
       const info = await stat(temporary);
       await rename(temporary, target);
       return { size: info.size };
@@ -69,7 +76,7 @@ export class S3ArtifactStore {
   async put(key, body, { contentLength, contentType = "application/octet-stream" } = {}) {
     const { PutObjectCommand } = this.commands;
     const result = await this.client.send(new PutObjectCommand({
-      Bucket: this.bucket, Key: assertSafeKey(key), Body: enforceStreamSize(body, contentLength),
+      Bucket: this.bucket, Key: assertSafeKey(key), Body: limitedReadable(body, contentLength),
       ContentLength: contentLength, ContentType: contentType
     }));
     return { etag: result.ETag ?? null, size: contentLength ?? null };
