@@ -420,11 +420,14 @@ async function initializeStorage() {
       pool = null;
       store = null;
     }
-  } else if (DEVELOPMENT) {
+  } else {
+    // Free Render mode: keep the editor API usable without paid PostgreSQL or workers.
+    // Render's free filesystem is ephemeral, so this is a runtime-local store, not durable production storage.
     const dataDir = path.resolve(process.env.GGE_DATA_DIR || path.join(ROOT, ".data"));
     store = new LocalFileStore(path.join(dataDir, "projects.json"));
     await store.ready;
     artifacts = await createArtifactStore({ production: false });
+    console.warn("GGE is running in local-file mode. Data may be lost when the free instance is replaced or restarted.");
   }
 }
 
