@@ -549,12 +549,31 @@ export class Engine {
     this.#rebuildHDRPipeline();
   }
 
+  syncSceneGeometry() {
+    if (!this.scene?.isScene) throw new Error("The GGE Engine has no active scene.");
+    let hasRenderableMeshes = false;
+    this.scene.traverse(object => {
+      if (!hasRenderableMeshes && object.isMesh && object.geometry &&
+          object.visible && !object.userData?.ggeEnvironment) {
+        hasRenderableMeshes = true;
+      }
+    });
+    const alreadyConfigured = this.hdrPipeline?.contactAOEnabled === hasRenderableMeshes;
+    this.scene.userData.ggeContactAOEnabled = hasRenderableMeshes;
+    if (!alreadyConfigured && this.renderer) this.#rebuildHDRPipeline();
+    return hasRenderableMeshes;
+  }
+
   notifySceneGeometryAdded() {
     if (!this.scene?.isScene) throw new Error("The GGE Engine has no active scene.");
     const alreadyEnabled = this.hdrPipeline?.contactAOEnabled === true;
     this.scene.userData.ggeContactAOEnabled = true;
     if (!alreadyEnabled && this.renderer) this.#rebuildHDRPipeline();
     return !alreadyEnabled;
+  }
+
+  notifySceneGeometryRemoved() {
+    return this.syncSceneGeometry();
   }
 
   setControls(controls) {
