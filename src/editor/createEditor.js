@@ -341,6 +341,7 @@ export function createEditor(root) {
     closePanelPicker();
     picker.hidden=!open;
     trigger.setAttribute("aria-expanded",String(open));
+    if(open)picker.querySelector('[role="option"][aria-selected="true"]')?.focus({preventScroll:true});
   }
   function closeScenePicker(){
     const picker=$("#scene-select-popover"),trigger=$("#scene-select-trigger");
@@ -354,6 +355,7 @@ export function createEditor(root) {
     closeScenePicker();
     picker.hidden=!open;
     trigger.setAttribute("aria-expanded",String(open));
+    if(open)picker.querySelector('[role="option"][aria-selected="true"]')?.focus({preventScroll:true});
   }
   function closePanelPicker(){
     const picker=$("#mobile-panel-popover"),trigger=$("#mobile-panel-trigger");
@@ -443,9 +445,16 @@ export function createEditor(root) {
     window.addEventListener("blur",end,{once:true});
   }
   const menus={project:[["New project","new"],["Open project…","open"],["Save project","save"],["Import assets…","import"]],edit:[["Duplicate","duplicate"],["Delete","delete"]],view:[["Toggle Hierarchy","collapse:Hierarchy"],["Toggle Project","collapse:Project"],["Toggle Inspector","collapse:Inspector"],["Toggle Assets","collapse:Asset Browser"],["Toggle Console","collapse:Console"],["Reset layout","reset"]],help:[["Keyboard shortcuts","shortcuts"]]};
+  let activeMenuTrigger=null;
+  function closeMenu(restoreFocus=false){
+    const el=$("#menu-popover");el.hidden=true;delete el.dataset.menuName;
+    root.querySelectorAll("[data-menu]").forEach(item=>item.setAttribute("aria-expanded","false"));
+    const trigger=activeMenuTrigger;activeMenuTrigger=null;if(restoreFocus)trigger?.focus({preventScroll:true});
+  }
   function menu(name,button){
     const el=$("#menu-popover");
-    if(!el.hidden&&el.dataset.menuName===name){el.hidden=true;delete el.dataset.menuName;button.setAttribute("aria-expanded","false");return;}
+    if(!el.hidden&&el.dataset.menuName===name){closeMenu(true);return;}
+    closeMenu(false);activeMenuTrigger=button;
     root.querySelectorAll("[data-menu]").forEach(item=>item.setAttribute("aria-expanded",String(item===button)));
     const r=button.getBoundingClientRect();
     el.innerHTML=(menus[name]||[]).map(([t,a])=>`<button role="menuitem" data-action="${a}"><span>${t}</span><kbd>${({open:"Ctrl/⌘ O",save:"Ctrl/⌘ S",duplicate:"Ctrl/⌘ D",delete:"Del"})[a]||""}</kbd></button>`).join("");
@@ -598,7 +607,7 @@ export function createEditor(root) {
 
     if(menuPopover.hidden)return;
     if(e.target.closest("#menu-popover")||e.target.closest("[data-menu]"))return;
-    menuPopover.hidden=true;delete menuPopover.dataset.menuName;
+    closeMenu(false);
   },true);
   root.addEventListener("click",e=>{
     const scenePickerTrigger=e.target.closest("#scene-select-trigger");
@@ -662,7 +671,7 @@ export function createEditor(root) {
   $("#asset-search").addEventListener("input",drawAssets);
   $("#project-search").addEventListener("input",drawProjectTree);
   $("#inspector-search").addEventListener("input",filterInspector);
-  root.addEventListener("keydown",e=>{const item=e.target.closest("#editor-context-menu button, #menu-popover button");if(item&&["ArrowDown","ArrowUp","Home","End"].includes(e.key)){e.preventDefault();const buttons=[...item.parentElement.querySelectorAll("button:not(:disabled)")],i=buttons.indexOf(item),next=e.key==="Home"?0:e.key==="End"?buttons.length-1:(i+(e.key==="ArrowDown"?1:-1)+buttons.length)%buttons.length;buttons[next]?.focus();return;}if(e.key==="Escape"&&!$("#scene-select-popover").hidden){closeScenePicker();return;}if(e.key==="Escape"&&!$("#mobile-panel-popover").hidden){closePanelPicker();return;}if(e.key==="Escape"&&viewport.classList.contains("is-fullscreen")){setSceneFullscreen(false);return;}if(e.key==="Escape"&&!contextMenu.hidden){closeContextMenu();return;}if(e.key==="Escape"&&!menuPopover.hidden){menuPopover.hidden=true;delete menuPopover.dataset.menuName;return;}if(["INPUT","TEXTAREA"].includes(e.target.tagName))return;if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="s"){e.preventDefault();saveProject();}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="d"){e.preventDefault();duplicate();}else if(["q","w","e","r"].includes(e.key.toLowerCase()))setMode(({q:"select",w:"translate",e:"rotate",r:"scale"})[e.key.toLowerCase()]);else if(e.key==="Delete"||e.key==="Backspace")removeSelected();else if(e.key.toLowerCase()==="f"&&selected&&engine?.controls){engine.controls.target.copy(selected.getWorldPosition(new Vector3()));engine.controls.update();}});
+  root.addEventListener("keydown",e=>{const item=e.target.closest("#editor-context-menu button, #menu-popover button, #scene-select-popover [role=option], #mobile-panel-popover [role=option]");if(item&&["ArrowDown","ArrowUp","Home","End"].includes(e.key)){e.preventDefault();const buttons=[...item.parentElement.querySelectorAll("button:not(:disabled)")],i=buttons.indexOf(item),next=e.key==="Home"?0:e.key==="End"?buttons.length-1:(i+(e.key==="ArrowDown"?1:-1)+buttons.length)%buttons.length;buttons[next]?.focus();return;}if(e.key==="Escape"&&!$("#scene-select-popover").hidden){closeScenePicker();$("#scene-select-trigger").focus({preventScroll:true});return;}if(e.key==="Escape"&&!$("#mobile-panel-popover").hidden){closePanelPicker();$("#mobile-panel-trigger").focus({preventScroll:true});return;}if(e.key==="Escape"&&viewport.classList.contains("is-fullscreen")){setSceneFullscreen(false);return;}if(e.key==="Escape"&&!contextMenu.hidden){closeContextMenu();return;}if(e.key==="Escape"&&!menuPopover.hidden){closeMenu(true);return;}if(["INPUT","TEXTAREA"].includes(e.target.tagName))return;if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="s"){e.preventDefault();saveProject();}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="d"){e.preventDefault();duplicate();}else if(["q","w","e","r"].includes(e.key.toLowerCase()))setMode(({q:"select",w:"translate",e:"rotate",r:"scale"})[e.key.toLowerCase()]);else if(e.key==="Delete"||e.key==="Backspace")removeSelected();else if(e.key.toLowerCase()==="f"&&selected&&engine?.controls){engine.controls.target.copy(selected.getWorldPosition(new Vector3()));engine.controls.update();}});
   $("#asset-input").addEventListener("change",e=>{void importFiles([...e.target.files]);e.target.value="";});$("#project-input").addEventListener("change",e=>{if(e.target.files[0])void loadProject(e.target.files[0]);e.target.value="";});
   const raycaster=new Raycaster(),pointer=new Vector2();let pointerStart=null;viewport.addEventListener("pointerdown",e=>{pointerStart={x:e.clientX,y:e.clientY};});viewport.addEventListener("pointerup",e=>{if(!pointerStart||!engine||!scene||!engine.renderer?.domElement)return;const moved=Math.hypot(e.clientX-pointerStart.x,e.clientY-pointerStart.y);pointerStart=null;if(moved>5||gizmo?.dragging)return;const rect=engine.renderer.domElement.getBoundingClientRect();pointer.set(((e.clientX-rect.left)/rect.width)*2-1,-((e.clientY-rect.top)/rect.height)*2+1);raycaster.setFromCamera(pointer,engine.camera);const hits=raycaster.intersectObjects(scene.children.filter(isPickable),true);const hit=hits.find(item=>isPickable(item.object));select(hit?.object||null);});viewport.addEventListener("dragover",e=>{e.preventDefault();viewport.classList.add("drop-target");});viewport.addEventListener("dragleave",()=>viewport.classList.remove("drop-target"));viewport.addEventListener("drop",e=>{e.preventDefault();viewport.classList.remove("drop-target");void importFiles([...e.dataTransfer.files]);});assetsEl.addEventListener("dragover",e=>e.preventDefault());assetsEl.addEventListener("drop",e=>{e.preventDefault();void importFiles([...e.dataTransfer.files]);});
   root.querySelectorAll("[data-split]").forEach(split=>{
