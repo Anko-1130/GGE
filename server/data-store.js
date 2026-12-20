@@ -87,7 +87,7 @@ export class PostgresStore {
         progress integer NOT NULL DEFAULT 0 CHECK (progress BETWEEN 0 AND 100),
         result jsonb, error text, attempts integer NOT NULL DEFAULT 0,
         created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
-        started_at timestamptz, finished_at timestamptz
+        started_at timestamptz, finished_at timestamptz, locked_at timestamptz
       );
       CREATE INDEX IF NOT EXISTS gge_jobs_queue ON gge_jobs (status, created_at) WHERE status = 'queued';
       CREATE INDEX IF NOT EXISTS gge_jobs_owner_created ON gge_jobs (owner_id, created_at DESC);
