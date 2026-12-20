@@ -284,7 +284,6 @@ export function createEditor(root) {
   function menu(name,button){const el=$("#menu-popover");if(!el.hidden&&el.dataset.menuName===name){el.hidden=true;delete el.dataset.menuName;return;}const r=button.getBoundingClientRect();el.innerHTML=(menus[name]||[]).map(([t,a])=>`<button data-action="${a}">${t}</button>`).join("");el.style.left=Math.max(6,Math.min(r.left,window.innerWidth-el.offsetWidth-6))+"px";el.style.top=r.bottom+4+"px";el.dataset.menuName=name;el.hidden=false;}
   function setMobilePanel(name){mobilePanel=name;root.querySelectorAll("[data-panel]").forEach(p=>p.classList.toggle("mobile-active",p.dataset.panel===name));viewport.classList.toggle("mobile-active",name==="Scene");const picker=$("#mobile-panel-select");if(picker)picker.value=name;}
   const menuPopover=$("#menu-popover");
-  let contextTarget=null,longPressTimer=0,suppressClickUntil=0;
   function closeContextMenu(){contextMenu.hidden=true;contextTarget=null;}
   function openContextMenu(target,x,y){
     contextTarget=target;
@@ -376,6 +375,9 @@ export function createEditor(root) {
     menuPopover.hidden=true;delete menuPopover.dataset.menuName;
   },true);
   root.addEventListener("click",e=>{
+    if(Date.now()<suppressClickUntil){e.preventDefault();e.stopPropagation();return;}
+    const contextAction=e.target.closest("[data-context-action]");if(contextAction){handleContextAction(contextAction.dataset.contextAction);return;}
+    if(!contextMenu.hidden&&!e.target.closest("#editor-context-menu"))closeContextMenu();
     const menuButton=e.target.closest("[data-menu]");
     if(menuButton){menu(menuButton.dataset.menu,menuButton);return;}
     const tool=e.target.closest("[data-tool]");
@@ -387,10 +389,13 @@ export function createEditor(root) {
     const row=e.target.closest("[data-uuid]");
     const activeScene=scene||pendingProject;
     if(row&&activeScene){select(activeScene.getObjectByProperty("uuid",row.dataset.uuid));return;}
+    const sceneItem=e.target.closest("[data-scene-id]");if(sceneItem){switchScene(sceneItem.dataset.sceneId);return;}
     const action=e.target.closest("[data-action]");
     if(action){
       const name=action.dataset.action;$("#menu-popover").hidden=true;
       if(name==="save")saveProject();
+      else if(name==="create-scene")createScene();
+      else if(name==="scene-options"){const active=sceneWorkspace?.active;if(active){const rect=action.getBoundingClientRect();openContextMenu({type:"scene",id:active.id},rect.left,rect.bottom+4);}}
       else if(name==="open-project"||name==="open")$("#project-input").click();
       else if(name==="import"||name==="import-asset")$("#asset-input").click();
       else if(name==="duplicate")duplicate();
@@ -420,6 +425,7 @@ export function createEditor(root) {
   $("#asset-search").addEventListener("input",drawAssets);
   $("#project-search").addEventListener("input",drawProjectTree);
   $("#inspector-search").addEventListener("input",filterInspector);
+  $("#scene-select").addEventListener("change",e=>switchScene(e.target.value));
   $("#scene-select").addEventListener("change",e=>switchScene(e.target.value));
   root.addEventListener("keydown",e=>{if(e.key==="Escape"&&!menuPopover.hidden){menuPopover.hidden=true;delete menuPopover.dataset.menuName;return;}if(["INPUT","TEXTAREA"].includes(e.target.tagName))return;if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="s"){e.preventDefault();saveProject();}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="d"){e.preventDefault();duplicate();}else if(["q","w","e","r"].includes(e.key.toLowerCase()))setMode(({q:"select",w:"translate",e:"rotate",r:"scale"})[e.key.toLowerCase()]);else if(e.key==="Delete"||e.key==="Backspace")removeSelected();else if(e.key.toLowerCase()==="f"&&selected&&engine?.controls){engine.controls.target.copy(selected.getWorldPosition(new Vector3()));engine.controls.update();}});
   $("#asset-input").addEventListener("change",e=>{void importFiles([...e.target.files]);e.target.value="";});$("#project-input").addEventListener("change",e=>{if(e.target.files[0])void loadProject(e.target.files[0]);e.target.value="";});
