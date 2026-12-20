@@ -550,7 +550,7 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
   }
   function switchScene(id){if(!sceneWorkspace||!engine)return;const doc=sceneWorkspace.activate(id);activateSceneDocument(doc);drawSceneSelector();drawTree();drawProjectTree();}
   function createScene(){if(!sceneWorkspace||!engine){notify("The engine is still initializing.");return;}const doc=sceneWorkspace.create("New Scene");switchScene(doc.id);}
-  function attachEngine(e,s,{update=null}={}){
+  function attachEngine(e,s,{update=null,controlsFactory=null}={}){
     if(gizmo){
       gizmo.detach?.();
       const previousHelper=gizmo.getHelper?.();
@@ -565,7 +565,7 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
       scene=s;
       sceneWorkspace=new SceneWorkspace(s,{
         camera:engine.camera,
-        controlsFactory:element=>createSceneOrbitControls(engine.camera,element),
+        controlsFactory:controlsFactory||((element)=>createSceneOrbitControls(engine.camera,element)),
         update
       });
     }else{
