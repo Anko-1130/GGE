@@ -368,8 +368,11 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
         if(sceneWorkspace)sceneWorkspace.reset(documents,data.activeSceneId);
         else{sceneWorkspace=new SceneWorkspace(documents[0].scene);sceneWorkspace.reset(documents,data.activeSceneId);}
         // Environment objects are excluded from the portable project payload.
-        // Recreate the procedural sky only when a saved project is explicitly opened.
-        await Promise.all(documents.map(document=>sceneWorkspace.enableNightSky(document.id)));
+        // Recreate only environments that were enabled in the saved scene.
+        // Undefined preserves compatibility with projects saved before this flag existed.
+        await Promise.all(documents
+          .filter(document=>document.scene.userData?.ggeNightSkyEnabled!==false)
+          .map(document=>sceneWorkspace.enableNightSky(document.id)));
         pendingProject=null;
         activateSceneDocument(sceneWorkspace.active);
       }else{
@@ -378,8 +381,10 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
         else{
           scene.children.filter(o=>!o.isLight&&!o.isCamera&&o!==gizmo?.getHelper()).slice().forEach(o=>scene.remove(o));
           parsed.children.filter(o=>!o.isLight&&!o.isCamera).forEach(o=>scene.add(o));
+          const restoreNightSky=parsed.userData?.ggeNightSkyEnabled!==false;
+          scene.userData.ggeNightSkyEnabled=restoreNightSky;
           engine?.syncSceneGeometry?.();
-          if(sceneWorkspace)await sceneWorkspace.enableNightSky().catch(error=>logConsole("Night sky restoration failed: "+error.message,"warn"));
+          if(restoreNightSky&&sceneWorkspace)await sceneWorkspace.enableNightSky().catch(error=>logConsole("Night sky restoration failed: "+error.message,"warn"));
         }
       }
       $("#project-name").textContent=(data.name||file.name).replace(/\.gge$/i,"");
@@ -577,10 +582,11 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
     bindGizmo(engine.camera);
     scene.add(gizmo.getHelper());
     const restoredPendingProject=Boolean(pendingProject);
-    if(pendingProject){scene.children.filter(o=>!o.isLight&&!o.isCamera&&o!==gizmo.getHelper()).slice().forEach(o=>scene.remove(o));pendingProject.children.filter(o=>!o.isLight&&!o.isCamera).forEach(o=>scene.add(o));pendingProject=null;}
+    const restorePendingNightSky=pendingProject?.userData?.ggeNightSkyEnabled!==false;
+    if(pendingProject){scene.children.filter(o=>!o.isLight&&!o.isCamera&&o!==gizmo.getHelper()).slice().forEach(o=>scene.remove(o));pendingProject.children.filter(o=>!o.isLight&&!o.isCamera).forEach(o=>scene.add(o));scene.userData.ggeNightSkyEnabled=restorePendingNightSky;pendingProject=null;}
     for(const asset of assets)if(asset.object&&!asset.object.parent)scene.add(asset.object);
     engine?.syncSceneGeometry?.();
-    if(restoredPendingProject)void sceneWorkspace.enableNightSky().catch(error=>logConsole("Night sky restoration failed: "+error.message,"warn"));
+    if(restoredPendingProject&&restorePendingNightSky)void sceneWorkspace.enableNightSky().catch(error=>logConsole("Night sky restoration failed: "+error.message,"warn"));
     scene.traverse(o=>{if(o.children.length)expandedNodes.add(o.uuid);});
     if(mode!=="select")gizmo.setMode(mode==="translate"?"translate":mode==="rotate"?"rotate":"scale");
     if(selected&&selected.parent&&mode!=="select"&&!isObjectLocked(selected))gizmo.attach(selected);else gizmo.detach();
