@@ -19,6 +19,37 @@ export class GraphicsPluginRegistry {
     return plugin;
   }
 
+  async install(plugin, context) {
+    if (this.state !== "ready") {
+      throw new Error("Graphics plugins can be installed after initialization only when the registry is ready.");
+    }
+    if (!plugin || typeof plugin.name !== "string" || !plugin.name.trim()) {
+      throw new TypeError("Graphics plugins require a stable name.");
+    }
+    if (this.plugins.has(plugin.name)) throw new Error(`Graphics plugin "${plugin.name}" is already registered.`);
+    if (plugin.dependencies && !Array.isArray(plugin.dependencies)) {
+      throw new TypeError("Plugin dependencies must be an array.");
+    }
+    const dependencies = [...(plugin.dependencies || [])];
+    for (const dependency of dependencies) {
+      if (!this.plugins.has(dependency) ||
+          !this.initialized.some(entry => entry.name === dependency)) {
+        throw new Error(`Graphics plugin "${plugin.name}" requires initialized dependency "${dependency}".`);
+      }
+    }
+    const record = { ...plugin, dependencies };
+    this.plugins.set(record.name, record);
+    try {
+      await record.initialize?.(context);
+      this.initialized.push(record);
+      return record;
+    } catch (error) {
+      try { await record.dispose?.(context); } catch {}
+      this.plugins.delete(record.name);
+      throw new Error(`Graphics plugin "${record.name}" installation failed: ${error.message}`, { cause: error });
+    }
+  }
+
   resolveOrder() {
     const state = new Map();
     const order = [];

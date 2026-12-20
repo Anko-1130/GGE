@@ -286,6 +286,7 @@ function createSkyRoot() {
 
 export function ensureNightSky(scene) {
   if (!scene?.isScene) throw new TypeError("Night sky requires a Three.js Scene.");
+  scene.userData.ggeNightSkyEnabled = true;
   scene.background = new Color("#020307");
   for (const legacy of scene.children.filter(object =>
     object.userData?.ggeEnvironment && object.name === "GGE Night Sky"

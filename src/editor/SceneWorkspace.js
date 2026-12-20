@@ -1,5 +1,4 @@
-import { Color, Scene } from "three";
-import { ensureNightSky } from "../graphics/Environment/NightSky.js";
+import { createDefaultEditorScene } from "../graphics/createDefaultEditorScene.js";
 
 function makeId() {
   return globalThis.crypto?.randomUUID?.() ||
@@ -7,28 +6,67 @@ function makeId() {
 }
 
 export class SceneWorkspace {
-  constructor(initialScene) {
+  constructor(initialScene, options = {}) {
     if (!initialScene?.isScene) throw new TypeError("SceneWorkspace requires a Three.js Scene.");
     this.scenes = [];
     this.activeId = null;
-    this.addExisting(initialScene, initialScene.name || "Main Scene", { activate: true });
+    this.addExisting(initialScene, initialScene.name || "Main Scene", {
+      ...options,
+      activate: true
+    });
   }
 
-  addExisting(scene, name = scene?.name || "Scene", { id = makeId(), locked = false, update = null, activate = false } = {}) {
+  addExisting(scene, name = scene?.name || "Scene", {
+    id = makeId(),
+    locked = false,
+    update = null,
+    camera = null,
+    controlsFactory = null,
+    dispose = null,
+    activate = false
+  } = {}) {
     if (!scene?.isScene) throw new TypeError("A scene document must contain a Three.js Scene.");
     if (this.scenes.some(item => item.id === id)) throw new Error("Scene IDs must be unique.");
-    const document = { id, name: String(name).trim() || "Scene", scene, locked: Boolean(locked), update };
+    if (camera !== null && !camera?.isCamera) throw new TypeError("Scene camera must be a Three.js Camera.");
+    if (controlsFactory !== null && typeof controlsFactory !== "function") {
+      throw new TypeError("Scene controlsFactory must be a function or null.");
+    }
+    if (update !== null && typeof update !== "function") {
+      throw new TypeError("Scene update must be a function or null.");
+    }
+    if (dispose !== null && typeof dispose !== "function") {
+      throw new TypeError("Scene dispose must be a function or null.");
+    }
+    const document = {
+      id,
+      name: String(name).trim() || "Scene",
+      scene,
+      camera,
+      controlsFactory,
+      update,
+      dispose,
+      locked: Boolean(locked)
+    };
     scene.name = document.name;
-    ensureNightSky(scene);
     this.scenes.push(document);
     if (activate || this.activeId === null) this.activeId = id;
     return document;
   }
 
   create(name = "New Scene") {
-    const scene = new Scene();
-    scene.background = new Color("#080b11");
-    return this.addExisting(scene, name, { activate: true });
+    const template = createDefaultEditorScene({ name });
+    return this.addExisting(template.scene, name, {
+      camera: template.camera,
+      controlsFactory: template.controlsFactory,
+      activate: true
+    });
+  }
+
+  async enableNightSky(id = this.activeId) {
+    const document = this.get(id);
+    if (!document) throw new Error("Scene not found.");
+    const { ensureNightSky } = await import("../graphics/Environment/NightSky.js");
+    return ensureNightSky(document.scene);
   }
 
   get active() {
@@ -80,11 +118,17 @@ export class SceneWorkspace {
       if (!item?.scene?.isScene || !item.id || ids.has(item.id)) {
         throw new TypeError("Invalid or duplicate scene document.");
       }
+      if (item.camera != null && !item.camera?.isCamera) {
+        throw new TypeError("Scene camera must be a Three.js Camera.");
+      }
       ids.add(item.id);
     }
-    for (const item of documents) ensureNightSky(item.scene);
     this.scenes = documents;
     this.activeId = ids.has(activeId) ? activeId : documents[0].id;
     return this.active;
+  }
+
+  disposeRemoved(document) {
+    document?.dispose?.();
   }
 }

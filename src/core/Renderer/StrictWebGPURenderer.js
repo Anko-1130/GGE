@@ -76,6 +76,9 @@ export async function createStrictWebGPURenderer({
     throw new Error(`Strict WebGPU renderer initialization failed: ${error.message}`, { cause: error });
   }
 
+  // Accumulate render statistics across all HDR passes; the engine resets
+  // them once per frame rather than once per internal renderer.render call.
+  renderer.info.autoReset = false;
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1;

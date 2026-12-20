@@ -1,8 +1,10 @@
 import { Color, Group, ObjectLoader, Raycaster, Scene, Vector2, Vector3, TextureLoader } from "three";
 import { SceneWorkspace } from "./SceneWorkspace.js";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { createWorkspaceStore } from "../app/WorkspaceStore.js";
 import { ggeApi } from "../app/api.js";
+import { createDefaultEditorScene } from "../graphics/createDefaultEditorScene.js";
 
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const LAYOUT_KEY = "gge.editor.layout.v2";
@@ -34,6 +36,23 @@ const ICON_PATHS = {
   copy: '<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>',
 };
 function icon(name, className = "icon") { return '<svg class="' + className + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICON_PATHS[name] || ICON_PATHS.object) + '</svg>'; }
+function createSceneOrbitControls(camera, element) {
+  const controls = new OrbitControls(camera, element);
+  const direction = new Vector3();
+  camera.getWorldDirection(direction);
+  controls.target.copy(camera.position).addScaledVector(direction, 5);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.08;
+  controls.enablePan = true;
+  controls.screenSpacePanning = true;
+  controls.panSpeed = 0.72;
+  controls.rotateSpeed = 0.62;
+  controls.zoomSpeed = 0.85;
+  controls.minDistance = 0.05;
+  controls.maxDistance = Infinity;
+  controls.update();
+  return controls;
+}
 export function createEditor(root, { workspaceStore = createWorkspaceStore() } = {}) {
   root.innerHTML = `
   <main class="app-shell">
@@ -188,7 +207,7 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
   }
   function setMode(v){mode=v;root.querySelectorAll("[data-tool]").forEach(b=>{const active=b.dataset.tool===v;b.classList.toggle("is-active",active);b.setAttribute("aria-pressed",String(active));});if(gizmo){gizmo.setMode(v==="translate"?"translate":v==="rotate"?"rotate":"scale");if(selected&&v!=="select"&&!isObjectLocked(selected))gizmo.attach(selected);else gizmo.detach();}}
   function duplicate(){if(!selected?.parent)return;if(isObjectLocked(selected)){notify("Unlock this object or scene before editing.");return;}if(selected===demoGroup){notify("The Material Lab demo is already a complete scene group.");return;}const copy=selected.clone(true);copy.name=label(selected)+" Copy";copy.position.x+=.35;selected.parent.add(copy);select(copy);notify("Object duplicated");}
-  function removeSelected(){if(!selected?.parent)return;if(isObjectLocked(selected)){notify("Unlock this object or scene before editing.");return;}if(selected===demoGroup){toggleDemo();return;}const o=selected;select(null);o.parent.remove(o);notify("Object removed");}
+  function removeSelected(){if(!selected?.parent)return;if(isObjectLocked(selected)){notify("Unlock this object or scene before editing.");return;}if(selected===demoGroup){toggleDemo();return;}const o=selected;select(null);o.parent.remove(o);engine?.notifySceneGeometryRemoved?.();notify("Object removed");}
   async function toggleDemo(){
     if(demoGroup?.parent){
       const removing=demoGroup;
@@ -196,6 +215,7 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
       const { disposeMaterialLabDemo } = await import("../graphics/createMaterialLabDemo.js");
       disposeMaterialLabDemo(removing);
       demoGroup=null;
+      engine?.notifySceneGeometryRemoved?.();
       if(demoRestore&&engine?.camera){
         engine.camera.position.copy(demoRestore.cameraPosition);
         if(engine.controls?.target&&demoRestore.target)engine.controls.target.copy(demoRestore.target);
@@ -228,6 +248,7 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
     demoGroup=createMaterialLabDemo();
     demoGroup.position.copy(center);
     scene.add(demoGroup);
+    engine?.syncSceneGeometry?.();
     if(engine.camera&&demoRestore.cameraPosition){
       const shift=center.clone().sub(originalTarget);
       engine.camera.position.add(shift);
@@ -241,6 +262,80 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
     if(button)button.textContent="Remove Demo";
     notify("Material Lab opened");
   }
+  async function openGraphicsShowcase(){
+    if(!engine||!sceneWorkspace){notify("The graphics runtime is still initializing.");return;}
+    const existing=sceneWorkspace.scenes.find(document=>document.name==="Graphics Showcase");
+    if(existing){switchScene(existing.id);notify("Graphics Showcase opened");return;}
+    const previousBackend=activeBackend;
+    notify("Preparing the separate Graphics Showcase…");
+    try{
+      let showcase;
+      if(activeBackend==="WEBGL2"){
+        const { createWebGLShowcaseScene }=await import("../graphics/WebGL/createWebGLShowcaseScene.js");
+        showcase=await createWebGLShowcaseScene(engine.renderer,null,{atmosphere:true});
+      }else{
+        const [
+          { createShowcaseScene },
+          { VisibilityCullingPlugin },
+          { ClusteredLightingValidationPlugin },
+          { ShaderValidationPlugin },
+          { AtmosphereValidationPlugin }
+        ]=await Promise.all([
+          import("../graphics/createShowcaseScene.js"),
+          import("../graphics/WebGPU/VisibilityCullingPlugin.js"),
+          import("../graphics/WebGPU/ClusteredLightingValidationPlugin.js"),
+          import("../graphics/WebGPU/ShaderValidationPlugin.js"),
+          import("../graphics/Environment/AtmosphereValidationPlugin.js")
+        ]);
+        // Restore advanced WebGPU systems on demand, in dependency order.
+        // The ordinary editor launch no longer compiles dozens of WGSL
+        // pipelines or generates atmospheric LUTs before the user can edit.
+        for(const Plugin of [
+          VisibilityCullingPlugin,
+          ClusteredLightingValidationPlugin,
+          ShaderValidationPlugin,
+          AtmosphereValidationPlugin
+        ]){
+          const plugin=new Plugin();
+          if(!engine.plugins.plugins.has(plugin.name))await engine.installGraphicsPlugin(plugin);
+        }
+        showcase=createShowcaseScene(engine.renderer,engine.atmosphereBackgroundTexture||null);
+        engine.atmosphereLighting=showcase.lighting;
+        engine.atmosphereRefreshEnvironment=showcase.refreshEnvironment;
+        engine.updateAtmosphereLighting?.();
+      }
+      const doc=sceneWorkspace.addExisting(showcase.scene,"Graphics Showcase",{
+        camera:showcase.camera,
+        controlsFactory:showcase.controlsFactory,
+        update:showcase.update?((deltaTime,elapsedTime)=>showcase.update(deltaTime,elapsedTime)):null,
+        dispose:showcase.dispose
+      });
+      await sceneWorkspace.enableNightSky(doc.id);
+      if(previousBackend==="WEBGPU"){
+        const systemName="graphics-showcase-"+doc.id;
+        engine.systems.add({
+          name:systemName,
+          phase:"animation",
+          update:(_world,deltaTime,elapsedTime)=>{
+            if(sceneWorkspace?.activeId===doc.id)showcase.update?.(deltaTime,elapsedTime);
+          }
+        });
+        doc.dispose=()=>{
+          engine.systems.remove(systemName);
+          if(engine.atmosphereLighting===showcase.lighting){
+            engine.atmosphereLighting=null;
+            engine.atmosphereRefreshEnvironment=null;
+          }
+          showcase.dispose?.();
+        };
+      }
+      switchScene(doc.id);
+      notify("Graphics Showcase opened in a separate scene");
+    }catch(error){
+      logConsole("Graphics Showcase could not be initialized: "+(error?.message||error),"error");
+      notify("Graphics Showcase could not be opened");
+    }
+  }
   async function saveProject(){const activeScene=scene||pendingProject;if(!activeScene){notify("No project scene to save.");return;}const projectName=($("#project-name").textContent||"Untitled Project").trim()||"Untitled Project";const documents=sceneWorkspace?.scenes||[{id:"main",name:activeScene.name||"Main Scene",scene:activeScene,locked:false}];const serialized=documents.map(doc=>{
       const helper=gizmo?.getHelper();
       const environment=doc.scene.children.filter(object=>object.userData?.ggeEnvironment);
@@ -249,7 +344,7 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
       const value=doc.scene.toJSON();
       for(const object of environment)doc.scene.add(object);
       if(helper&&doc.scene===scene)doc.scene.add(helper);
-      return {id:doc.id,name:doc.name,locked:doc.locked,scene:value};
+      return {id:doc.id,name:doc.name,locked:doc.locked,scene:value,camera:doc.camera?.toJSON?.()||null};
     });const projectDocument={format:"GGE_PROJECT",version:2,name:projectName,activeSceneId:sceneWorkspace?.activeId||documents[0].id,scenes:serialized};const data=JSON.stringify(projectDocument);try{const current=workspaceStore.getSnapshot().project;const response=current.id?await ggeApi.updateProject(current.id,{name:projectName,document:projectDocument,revision:current.revision}):await ggeApi.createProject({name:projectName,document:projectDocument});const saved=response.project;workspaceStore.setProject({id:saved.id,name:saved.name,revision:saved.revision,dirty:false});uploadPendingAssets(saved.id);logConsole("Project saved to the application server.");}catch(error){logConsole("Server save unavailable; exporting a local .gge file instead. "+error.message,"warn");}const url=URL.createObjectURL(new Blob([data],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download=(projectName.replace(/[\\:*?"<>|]/g,"_").replace(/\//g,"_")||"Untitled Project")+".gge";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notify("Project saved");}
   async function loadProject(file){
     try{
@@ -257,15 +352,40 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
       if(data.format!=="GGE_PROJECT"||(!data.scene&&!Array.isArray(data.scenes)))throw Error("Invalid GGE project file");
       if(demoGroup?.parent)toggleDemo();
       if(Array.isArray(data.scenes)&&data.scenes.length){
-        const documents=data.scenes.map((entry,index)=>({id:entry.id||"scene-"+index,name:entry.name||"Scene "+(index+1),locked:!!entry.locked,scene:new ObjectLoader().parse(entry.scene),update:null}));
+        const documents=data.scenes.map((entry,index)=>{
+          const loadedScene=new ObjectLoader().parse(entry.scene);
+          const loadedCamera=entry.camera?new ObjectLoader().parse(entry.camera):null;
+          return {
+            id:entry.id||"scene-"+index,
+            name:entry.name||"Scene "+(index+1),
+            locked:!!entry.locked,
+            scene:loadedScene,
+            camera:loadedCamera?.isCamera?loadedCamera:null,
+            controlsFactory:loadedCamera?.isCamera?element=>createSceneOrbitControls(loadedCamera,element):null,
+            update:null
+          };
+        });
         if(sceneWorkspace)sceneWorkspace.reset(documents,data.activeSceneId);
         else{sceneWorkspace=new SceneWorkspace(documents[0].scene);sceneWorkspace.reset(documents,data.activeSceneId);}
+        // Environment objects are excluded from the portable project payload.
+        // Recreate only environments that were enabled in the saved scene.
+        // Undefined preserves compatibility with projects saved before this flag existed.
+        await Promise.all(documents
+          .filter(document=>document.scene.userData?.ggeNightSkyEnabled!==false)
+          .map(document=>sceneWorkspace.enableNightSky(document.id)));
         pendingProject=null;
         activateSceneDocument(sceneWorkspace.active);
       }else{
         const parsed=new ObjectLoader().parse(data.scene);
         if(!scene)pendingProject=parsed;
-        else{scene.children.filter(o=>!o.isLight&&!o.isCamera&&o!==gizmo?.getHelper()).slice().forEach(o=>scene.remove(o));parsed.children.filter(o=>!o.isLight&&!o.isCamera).forEach(o=>scene.add(o));}
+        else{
+          scene.children.filter(o=>!o.isLight&&!o.isCamera&&o!==gizmo?.getHelper()).slice().forEach(o=>scene.remove(o));
+          parsed.children.filter(o=>!o.isLight&&!o.isCamera).forEach(o=>scene.add(o));
+          const restoreNightSky=parsed.userData?.ggeNightSkyEnabled!==false;
+          scene.userData.ggeNightSkyEnabled=restoreNightSky;
+          engine?.syncSceneGeometry?.();
+          if(restoreNightSky&&sceneWorkspace)await sceneWorkspace.enableNightSky().catch(error=>logConsole("Night sky restoration failed: "+error.message,"warn"));
+        }
       }
       $("#project-name").textContent=(data.name||file.name).replace(/\.gge$/i,"");
       workspaceStore.setProject({id:null,name:data.name||file.name.replace(/\.gge$/i,""),revision:0,dirty:false});
@@ -311,7 +431,10 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
           const gltf=await new GLTFLoader().loadAsync(url);
           const object=gltf.scene||gltf.scenes[0];
           object.name=file.name.replace(/\.[^.]+$/,"");
-          if(scene)scene.add(object);
+          if(scene){
+            scene.add(object);
+            engine?.syncSceneGeometry?.();
+          }
           item.object=object;
         }catch(error){item.status="FAILED";item.error=error.message;logConsole("Could not import "+file.name+": "+error.message,"error");}
       }else{
@@ -396,28 +519,74 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
     if(picker)picker.hidden=true;
     trigger?.setAttribute("aria-expanded","false");
   }
+  function bindGizmo(camera){
+    gizmo=new TransformControls(camera,engine.renderer.domElement);
+    gizmo.getHelper().traverse(object=>{object.userData.ggeEnvironment=true;});
+    gizmo.addEventListener("dragging-changed",event=>{if(engine.controls)engine.controls.enabled=!event.value;});
+    gizmo.addEventListener("objectChange",refreshInspectorValues);
+  }
   function activateSceneDocument(doc){
     if(!doc?.scene?.isScene)return;
-    if(gizmo){gizmo.detach();const helper=gizmo.getHelper?.();if(helper?.parent)helper.parent.remove(helper);}
+    const nextCamera=doc.camera||engine?.camera||null;
+    const cameraChanged=!!(engine&&nextCamera&&engine.camera!==nextCamera);
+    if(gizmo){
+      gizmo.detach();
+      const helper=gizmo.getHelper?.();
+      if(helper?.parent)helper.parent.remove(helper);
+      if(cameraChanged){gizmo.dispose?.();gizmo=null;}
+    }
     scene=doc.scene;
-    if(engine){if(activeBackend==="WEBGL2")engine.setScene(scene,engine.camera,{update:doc.update||null});else engine.setScene(scene,engine.camera);}
+    if(engine){
+      const camera=nextCamera||engine.camera;
+      doc.camera ||= camera;
+      if(activeBackend==="WEBGL2")engine.setScene(scene,camera,{update:doc.update||null});
+      else engine.setScene(scene,camera);
+      doc.controlsFactory ||= element=>createSceneOrbitControls(camera,element);
+      engine.setControls(doc.controlsFactory(engine.renderer.domElement));
+      if(cameraChanged||!gizmo)bindGizmo(camera);
+    }
     if(gizmo)scene.add(gizmo.getHelper());
     select(null);
   }
   function switchScene(id){if(!sceneWorkspace||!engine)return;const doc=sceneWorkspace.activate(id);activateSceneDocument(doc);drawSceneSelector();drawTree();drawProjectTree();}
   function createScene(){if(!sceneWorkspace||!engine){notify("The engine is still initializing.");return;}const doc=sceneWorkspace.create("New Scene");switchScene(doc.id);}
-  function attachEngine(e,s,{update=null}={}){
+  function attachEngine(e,s,{update=null,controlsFactory=null}={}){
     if(gizmo){
       gizmo.detach?.();
       const previousHelper=gizmo.getHelper?.();
       if(previousHelper?.parent)previousHelper.parent.remove(previousHelper);
       gizmo.dispose?.();
+      gizmo=null;
     }
-    engine=e;const statusOverlay=$("#viewport-status-overlay");if(statusOverlay)statusOverlay.hidden=true;if(!sceneWorkspace){scene=s;sceneWorkspace=new SceneWorkspace(s);sceneWorkspace.active.update=update;}else{scene=sceneWorkspace.active.scene;if(scene!==s){if(activeBackend==="WEBGL2")engine.setScene(scene,engine.camera,{update:sceneWorkspace.active.update||null});else engine.setScene(scene,engine.camera);}}gizmo=new TransformControls(engine.camera,engine.renderer.domElement);
-    gizmo.addEventListener("dragging-changed",ev=>{if(engine.controls)engine.controls.enabled=!ev.value;});
-    gizmo.addEventListener("objectChange",refreshInspectorValues);scene.add(gizmo.getHelper());
-    if(pendingProject){scene.children.filter(o=>!o.isLight&&!o.isCamera&&o!==gizmo.getHelper()).slice().forEach(o=>scene.remove(o));pendingProject.children.filter(o=>!o.isLight&&!o.isCamera).forEach(o=>scene.add(o));pendingProject=null;}
+    engine=e;
+    const statusOverlay=$("#viewport-status-overlay");
+    if(statusOverlay)statusOverlay.hidden=true;
+    if(!sceneWorkspace){
+      scene=s;
+      sceneWorkspace=new SceneWorkspace(s,{
+        camera:engine.camera,
+        controlsFactory:controlsFactory||((element)=>createSceneOrbitControls(engine.camera,element)),
+        update
+      });
+    }else{
+      sceneWorkspace.active.camera ||= engine.camera;
+      sceneWorkspace.active.controlsFactory ||= element=>createSceneOrbitControls(sceneWorkspace.active.camera,element);
+      scene=sceneWorkspace.active.scene;
+      const camera=sceneWorkspace.active.camera||engine.camera;
+      if(scene!==s||camera!==engine.camera){
+        if(activeBackend==="WEBGL2")engine.setScene(scene,camera,{update:sceneWorkspace.active.update||null});
+        else engine.setScene(scene,camera);
+        if(sceneWorkspace.active.controlsFactory)engine.setControls(sceneWorkspace.active.controlsFactory(engine.renderer.domElement));
+      }
+    }
+    bindGizmo(engine.camera);
+    scene.add(gizmo.getHelper());
+    const restoredPendingProject=Boolean(pendingProject);
+    const restorePendingNightSky=pendingProject?.userData?.ggeNightSkyEnabled!==false;
+    if(pendingProject){scene.children.filter(o=>!o.isLight&&!o.isCamera&&o!==gizmo.getHelper()).slice().forEach(o=>scene.remove(o));pendingProject.children.filter(o=>!o.isLight&&!o.isCamera).forEach(o=>scene.add(o));scene.userData.ggeNightSkyEnabled=restorePendingNightSky;pendingProject=null;}
     for(const asset of assets)if(asset.object&&!asset.object.parent)scene.add(asset.object);
+    engine?.syncSceneGeometry?.();
+    if(restoredPendingProject&&restorePendingNightSky)void sceneWorkspace.enableNightSky().catch(error=>logConsole("Night sky restoration failed: "+error.message,"warn"));
     scene.traverse(o=>{if(o.children.length)expandedNodes.add(o.uuid);});
     if(mode!=="select")gizmo.setMode(mode==="translate"?"translate":mode==="rotate"?"rotate":"scale");
     if(selected&&selected.parent&&mode!=="select"&&!isObjectLocked(selected))gizmo.attach(selected);else gizmo.detach();
@@ -490,7 +659,7 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
     split.addEventListener("lostpointercapture",end);
     window.addEventListener("blur",end,{once:true});
   }
-  const menus={project:[["New project","new"],["Open project…","open"],["Save project","save"],["Import assets…","import"]],edit:[["Duplicate","duplicate"],["Delete","delete"]],view:[["Toggle Hierarchy","collapse:Hierarchy"],["Toggle Project","collapse:Project"],["Toggle Inspector","collapse:Inspector"],["Toggle Assets","collapse:Asset Browser"],["Toggle Console","collapse:Console"],["Reset layout","reset"]],help:[["Keyboard shortcuts","shortcuts"]]};
+  const menus={project:[["New project","new"],["Open project…","open"],["Save project","save"],["Import assets…","import"],["Open Graphics Showcase","showcase"]],edit:[["Duplicate","duplicate"],["Delete","delete"]],view:[["Toggle Hierarchy","collapse:Hierarchy"],["Toggle Project","collapse:Project"],["Toggle Inspector","collapse:Inspector"],["Toggle Assets","collapse:Asset Browser"],["Toggle Console","collapse:Console"],["Reset layout","reset"]],help:[["Keyboard shortcuts","shortcuts"]]};
   let activeMenuTrigger=null;
   function closeMenu(restoreFocus=false){
     const el=$("#menu-popover");el.hidden=true;delete el.dataset.menuName;
@@ -600,6 +769,7 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
       const document=sceneWorkspace.get(id);if(document?.locked)throw new Error("Unlock this scene before deleting it.");
       const result=sceneWorkspace.remove(id);
       if(result.removed.scene===scene)activateSceneDocument(result.active);
+      sceneWorkspace.disposeRemoved(result.removed);
       drawSceneSelector();drawProjectTree();drawTree();notify("Scene removed");
     }catch(error){notify(error.message);}
   }
@@ -720,8 +890,9 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
       else if(name==="toggle-scene-fullscreen")setSceneFullscreen(!viewport.classList.contains("is-fullscreen"));
       else if(name==="exit-scene-fullscreen")setSceneFullscreen(false);
       else if(name==="demo")void toggleDemo();
+      else if(name==="showcase")void openGraphicsShowcase();
       else if(name.startsWith("collapse:"))togglePanel(name.slice(9));
-      else if(name==="new"){if(demoGroup?.parent)toggleDemo();const fresh=new Scene();fresh.name="Main Scene";fresh.background=new Color("#080b11");sceneWorkspace=new SceneWorkspace(fresh);pendingProject=null;activateSceneDocument(sceneWorkspace.active);assets=[];$("#project-name").textContent="Untitled Project";drawAssets();drawSceneSelector();drawTree();drawProjectTree();notify("New project created");}
+      else if(name==="new"){if(demoGroup?.parent)toggleDemo();const fresh=createDefaultEditorScene({name:"Main Scene"});sceneWorkspace=new SceneWorkspace(fresh.scene,{camera:fresh.camera,controlsFactory:fresh.controlsFactory});pendingProject=null;activateSceneDocument(sceneWorkspace.active);assets=[];$("#project-name").textContent="Untitled Project";drawAssets();drawSceneSelector();drawTree();drawProjectTree();notify("New project created");}
       else if(name==="reset"){for(const property of ["--left-width","--right-width","--bottom-height","--project-width","--console-width"])root.style.removeProperty(property);root.querySelectorAll(".editor-panel").forEach(p=>p.classList.remove("collapsed"));syncPanelControls();try{localStorage.removeItem(LAYOUT_KEY);}catch{}}
       else if(name==="shortcuts")notify("Q / W / E / R: tools · Ctrl / Cmd + S: Save · Ctrl / Cmd + D: Duplicate · Long press: item actions");
       return;
@@ -788,7 +959,7 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
       }
       saveLayout();
     });
-  });restoreLayout();drawTree();drawAssets();drawProjectTree();drawInspector();drawSceneSelector();setMobilePanel("Graph");setMobilePanel("Project");logConsole("Editor ready.");
+  });restoreLayout();drawTree();drawAssets();drawProjectTree();drawInspector();drawSceneSelector();setMobilePanel(window.matchMedia("(max-width: 900px)").matches?"Preview":"Graph");setMobilePanel("Project");logConsole("Editor ready.");
   return {
     viewport,
     attachEngine,
@@ -800,6 +971,20 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
     setStatus(message,state="busy") {
       status.textContent=message;
       dot.dataset.state=state==="error"?"error":state==="ready"||message.includes("READY")?"ready":"busy";
+    },
+    onFrame(backend, stats) {
+      if (stats?.frame !== 1) return;
+      const draws = Number(stats.drawCalls);
+      if (Number.isFinite(draws) && draws === 0) {
+        this.showError(new Error(backend + " completed its first frame without issuing a draw call."));
+        return;
+      }
+      status.textContent = backend + " READY";
+      dot.dataset.state = "ready";
+      const detail = Number.isFinite(draws)
+        ? draws + " draw calls, " + Number(stats.triangles || 0).toLocaleString() + " triangles"
+        : "frame submitted";
+      logConsole("First " + backend + " frame verified: " + detail + ".");
     },
     log(message,level="info") { logConsole(message,level); },
     showError(error) {
@@ -814,8 +999,8 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
     },
     setCapabilities(capabilities) {
       const overlay=$("#viewport-status-overlay");if(overlay)overlay.hidden=true;
-      status.textContent=activeBackend+" READY";
-      dot.dataset.state="ready";
+      status.textContent=activeBackend+" INITIALIZED";
+      dot.dataset.state="busy";
       if(capabilities?.api){
         logConsole("Active graphics API: "+capabilities.api);
         if(capabilities.isWebGL2===true)logConsole("Verified WebGL 2 context.");

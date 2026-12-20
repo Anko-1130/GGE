@@ -83,6 +83,10 @@ export function configureWebGLBloomSource(object, intensity = 1, {
     const previousRenderHook = object.onBeforeRender;
     object.onBeforeRender = function (renderer, scene, camera, geometry, material, group) {
       previousRenderHook.call(this, renderer, scene, camera, geometry, material, group);
+      if (scene?.isScene && this.userData.ggeBloomSceneUuid !== scene.uuid) {
+        scene.userData.ggeBloomSourceCount = (scene.userData.ggeBloomSourceCount || 0) + 1;
+        this.userData.ggeBloomSceneUuid = scene.uuid;
+      }
       const shaderSet = BLOOM_MATERIAL_SHADERS.get(material);
       if (!shaderSet) return;
       const bloomCameraMask = 1 << this.userData.ggeBloomLayer;
@@ -94,6 +98,14 @@ export function configureWebGLBloomSource(object, intensity = 1, {
       }
     };
     BLOOM_OBJECT_INSTALLS.add(object);
+    // Keep scene-level bloom metadata so the HDR pipeline can bypass the
+    // complete auxiliary render chain when a scene has no selective sources.
+    let root = object;
+    while (root.parent) root = root.parent;
+    if (root.isScene) {
+      root.userData.ggeBloomSourceCount = (root.userData.ggeBloomSourceCount || 0) + 1;
+      object.userData.ggeBloomSceneUuid = root.uuid;
+    }
   }
   return object;
 }

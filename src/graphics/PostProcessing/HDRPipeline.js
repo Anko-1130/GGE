@@ -15,6 +15,16 @@ import { createLensGhostTextures, createPhysicalLensGhostNode } from "../Optics/
 import { createHDRPipelineConfig } from "./HDRPipelineConfig.js";
 import { createACES2OutputNode } from "../Color/ACES2OutputNode.js";
 
+function sceneHasRenderableMeshes(scene) {
+  let found = false;
+  scene.traverse(object => {
+    if (!found && object.isMesh && object.geometry && object.visible && !object.userData?.ggeEnvironment) {
+      found = true;
+    }
+  });
+  return found;
+}
+
 const smoothHDRHighPass = Fn(({ input, threshold, smoothWidth }) => {
   const sceneLuminance = max(luminance(input.rgb), float(0));
   const knee = max(smoothWidth, float(1e-4));
@@ -45,6 +55,9 @@ export class HDRPipeline {
     };
     this.scene = scene;
     this.camera = camera;
+    this.contactAOEnabled = typeof scene.userData?.ggeContactAOEnabled === "boolean"
+      ? scene.userData.ggeContactAOEnabled
+      : sceneHasRenderableMeshes(scene);
     this.ddgiMaterialBridge = ddgiMaterialBridge;
     this.froxelBinding = froxelBinding;
     this.pathTracingBinding = pathTracingBinding;
@@ -77,22 +90,31 @@ export class HDRPipeline {
     this.renderer.outputColorSpace = LinearSRGBColorSpace;
     // GTAO supplies short-range screen-space contact occlusion. CSM remains the
     // directional shadow system; AO is applied only to indirect lighting.
-    this.depthNormalPass = pass(this.scene, this.camera);
-    this.depthNormalPass.setMRT(mrt({ output: normalView }));
-    this.contactShadowPass = ao(
-      this.depthNormalPass.getTextureNode("depth"),
-      this.depthNormalPass.getTextureNode("output"),
-      this.camera
-    );
-    this.contactShadowPass.resolutionScale = 1;
-    this.contactShadowPass.samples.value = 16;
-    this.contactShadowPass.radius.value = 0.22;
-    this.contactShadowPass.thickness.value = 1;
-    this.contactShadowPass.scale.value = 1;
+    // A mesh-free editor startup scene has no occluders, so do not allocate or
+    // execute a depth/normal prepass and 16-sample AO kernel until geometry exists.
+    this.depthNormalPass = null;
+    this.contactShadowPass = null;
+    if (this.contactAOEnabled) {
+      this.depthNormalPass = pass(this.scene, this.camera);
+      this.depthNormalPass.setMRT(mrt({ output: normalView }));
+      this.contactShadowPass = ao(
+        this.depthNormalPass.getTextureNode("depth"),
+        this.depthNormalPass.getTextureNode("output"),
+        this.camera
+      );
+      this.contactShadowPass.resolutionScale = 1;
+      this.contactShadowPass.samples.value = 16;
+      this.contactShadowPass.radius.value = 0.22;
+      this.contactShadowPass.thickness.value = 1;
+      this.contactShadowPass.scale.value = 1;
+    }
 
     this.scenePass = pass(this.scene, this.camera);
+    const aoContext = this.contactShadowPass
+      ? builtinAOContext(this.contactShadowPass.getTextureNode().sample(screenUV).r).value
+      : builtinAOContext(float(1)).value;
     this.scenePass.contextNode = context({
-      ...builtinAOContext(this.contactShadowPass.getTextureNode().sample(screenUV).r).value,
+      ...aoContext,
       getGI: (inputNode, frameContext) =>
         this.ddgiMaterialBridge?.getGI(inputNode, frameContext) ?? inputNode
     });
@@ -254,7 +276,8 @@ export class HDRPipeline {
     }
 
     const flareEnabled = this.config.optics.lensFlare.enabled;
-    if (this.config.bloom.enabled || flareEnabled) {
+    const hasBloomSources = (this.scene.userData?.ggeBloomSourceCount || 0) > 0;
+    if ((this.config.bloom.enabled || flareEnabled) && hasBloomSources) {
       const bloomMask = this.pathTracingBinding ? float(1) : bloomIntensity;
       const bloomSource = vec4(outputNode.rgb.mul(bloomMask), float(0));
       this.bloomPass = bloom(
@@ -277,7 +300,7 @@ export class HDRPipeline {
       }
     }
 
-    if (flareEnabled) {
+    if (flareEnabled && hasBloomSources) {
       this.lensFlarePass = lensflare(this.bloomPass, {
         ghostTint: vec3(...this.config.optics.lensFlare.ghostTint),
         threshold: this.config.optics.lensFlare.threshold,

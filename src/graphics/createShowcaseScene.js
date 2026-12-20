@@ -127,6 +127,7 @@ export function createShowcaseScene(renderer, skyBackgroundTexture = null, optio
   for (const source of opticalShowcase.bloomSources) {
     source.object.material.mrtNode = mrt({ bloomIntensity: float(source.intensity) });
   }
+  scene.userData.ggeBloomSourceCount = opticalShowcase.bloomSources.length;
   const animatedObject = opticalShowcase.animatedObject;
 
   const left = new Mesh(

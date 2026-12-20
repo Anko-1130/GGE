@@ -549,10 +549,50 @@ export class Engine {
     this.#rebuildHDRPipeline();
   }
 
+  syncSceneGeometry() {
+    if (!this.scene?.isScene) throw new Error("The GGE Engine has no active scene.");
+    let hasRenderableMeshes = false;
+    this.scene.traverse(object => {
+      if (!hasRenderableMeshes && object.isMesh && object.geometry &&
+          object.visible && !object.userData?.ggeEnvironment) {
+        hasRenderableMeshes = true;
+      }
+    });
+    const alreadyConfigured = this.hdrPipeline?.contactAOEnabled === hasRenderableMeshes;
+    this.scene.userData.ggeContactAOEnabled = hasRenderableMeshes;
+    if (!alreadyConfigured && this.renderer) this.#rebuildHDRPipeline();
+    return hasRenderableMeshes;
+  }
+
+  notifySceneGeometryAdded() {
+    if (!this.scene?.isScene) throw new Error("The GGE Engine has no active scene.");
+    const alreadyEnabled = this.hdrPipeline?.contactAOEnabled === true;
+    this.scene.userData.ggeContactAOEnabled = true;
+    if (!alreadyEnabled && this.renderer) this.#rebuildHDRPipeline();
+    return !alreadyEnabled;
+  }
+
+  notifySceneGeometryRemoved() {
+    return this.syncSceneGeometry();
+  }
+
   setControls(controls) {
     this.controls?.dispose?.();
     this.controls = controls;
     return controls;
+  }
+
+  async installGraphicsPlugin(plugin) {
+    if (!this.initialized || this.disposed) {
+      throw new Error("Initialize the GGE Engine before installing runtime graphics plugins.");
+    }
+    return this.plugins.install(plugin, {
+      engine: this,
+      device: this.device,
+      renderer: this.renderer,
+      resources: this.resources,
+      graph: this.renderGraph
+    });
   }
 
   _handleResize() {
@@ -561,14 +601,26 @@ export class Engine {
     const width = Math.max(1, Math.floor(rect.width));
     const headingHeight = this.viewport.querySelector(".viewport-heading")?.getBoundingClientRect().height || 0;
     const height = Math.max(1, Math.floor(rect.height - headingHeight));
-    this.renderer.setPixelRatio(getNativePixelRatio());
-    const changed = this.viewportWidth !== width || this.viewportHeight !== height;
+    const pixelRatio = getNativePixelRatio();
+    const currentPixelRatio = typeof this.renderer.getPixelRatio === "function"
+      ? this.renderer.getPixelRatio()
+      : (this.rendererPixelRatio ?? 0);
+    const pixelRatioChanged = Math.abs(currentPixelRatio - pixelRatio) > 1e-4;
+    const sizeChanged = this.viewportWidth !== width || this.viewportHeight !== height;
+    if (pixelRatioChanged) this.renderer.setPixelRatio(pixelRatio);
+    this.rendererPixelRatio = pixelRatio;
+    if (sizeChanged || pixelRatioChanged) this.renderer.setSize(width, height, false);
     this.viewportWidth = width;
     this.viewportHeight = height;
-    this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
-    if (changed && this.hdrPipeline) this.#rebuildHDRPipeline();
+
+    // Most HDR nodes derive their target size from the live renderer. Rebuild
+    // only when an explicitly enabled camera-space optical kernel captured
+    // viewport dimensions at construction time.
+    const optics = this.hdrOptions.optics;
+    const requiresSizedKernel = optics?.dof?.enabled || optics?.airy?.enabled || optics?.lensSystem?.enabled;
+    if (sizeChanged && requiresSizedKernel && this.hdrPipeline) this.#rebuildHDRPipeline();
   }
 
   start() {
@@ -593,6 +645,7 @@ export class Engine {
       device: this.device, deltaTime, time: now / 1000, frame: this.frameNumber
     };
     try {
+      this.renderer.info.reset();
       this.systems.update(this.world, deltaTime, now / 1000);
       this.plugins.update(context, deltaTime, now / 1000);
       this.controls?.update?.(deltaTime);
@@ -602,7 +655,8 @@ export class Engine {
           frame: this.frameNumber, deltaTime,
           fps: rawDelta > 0 ? 1 / rawDelta : 0,
           drawCalls: this.renderer.info.render.calls,
-          triangles: this.renderer.info.render.triangles
+          triangles: this.renderer.info.render.triangles,
+          backend: "webgpu"
         });
       }
     } catch (error) {

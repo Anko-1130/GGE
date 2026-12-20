@@ -58,6 +58,9 @@ export function createStrictWebGLRenderer({
     if (renderer.capabilities?.isWebGL2 !== true) {
       throw new Error("GGE requires a genuine WebGL 2 renderer context.");
     }
+    // Aggregate counters from all scene, bloom and output passes so the
+    // first real frame can be checked instead of reporting only the last pass.
+    renderer.info.autoReset = false;
     renderer.outputColorSpace = SRGBColorSpace;
     // The backend's HDR/output pipeline owns display rendering. Do not apply
     // a second renderer tone map before that pipeline.
