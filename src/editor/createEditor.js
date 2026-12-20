@@ -516,6 +516,7 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
   }
   function bindGizmo(camera){
     gizmo=new TransformControls(camera,engine.renderer.domElement);
+    gizmo.getHelper().traverse(object=>{object.userData.ggeEnvironment=true;});
     gizmo.addEventListener("dragging-changed",event=>{if(engine.controls)engine.controls.enabled=!event.value;});
     gizmo.addEventListener("objectChange",refreshInspectorValues);
   }
