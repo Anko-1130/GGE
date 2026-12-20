@@ -5,10 +5,10 @@ import { randomUUID } from "node:crypto";
 import { pipeline } from "node:stream/promises";
 
 function assertSafeKey(key) {
-  if (typeof key !== "string" || !key || key.includes("\\0")) throw new Error("Invalid artifact key.");
+  if (typeof key !== "string" || !key || key.includes("\\0")) throw new Error("Invalid artifact key: empty or malformed.");
   const normalized = path.posix.normalize(key.replaceAll("\\", "/"));
   if (normalized.startsWith("../") || normalized === ".." || normalized.startsWith("/")) {
-    throw new Error("Artifact key must stay inside the configured storage namespace.");
+    throw new Error("Invalid artifact key: path must stay inside the configured storage namespace.");
   }
   return normalized;
 }
