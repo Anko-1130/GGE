@@ -533,10 +533,11 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
     scene=doc.scene;
     if(engine){
       const camera=nextCamera||engine.camera;
+      doc.camera ||= camera;
       if(activeBackend==="WEBGL2")engine.setScene(scene,camera,{update:doc.update||null});
       else engine.setScene(scene,camera);
-      if(doc.controlsFactory)engine.setControls(doc.controlsFactory(engine.renderer.domElement));
-      else if(cameraChanged)engine.setControls(createSceneOrbitControls(camera,engine.renderer.domElement));
+      doc.controlsFactory ||= element=>createSceneOrbitControls(camera,element);
+      engine.setControls(doc.controlsFactory(engine.renderer.domElement));
       if(cameraChanged||!gizmo)bindGizmo(camera);
     }
     if(gizmo)scene.add(gizmo.getHelper());
