@@ -146,9 +146,16 @@ export async function detectGraphicsBackends({
 
 export function formatGraphicsBackendReport(report) {
   const state = value => value.available ? "available" : "unavailable";
+  const webgl2Detail = report.webgl2.available
+    ? `version=${report.webgl2.version}, maxSamples=${report.webgl2.maxSamples}, EXT_color_buffer_float=${report.webgl2.extensions.colorBufferFloat ? "yes" : "no"}`
+    : report.webgl2.reason;
+  const webgl1Detail = report.webgl1.available
+    ? `version=${report.webgl1.version}`
+    : report.webgl1.reason;
   return [
     `WebGPU: API ${report.webgpu.apiAvailable ? "available" : "unavailable"}, adapter ${state({ available: report.webgpu.adapterAvailable })}`,
-    `WebGL 2: ${state(report.webgl2)}, GGE HDR ${report.webgl2.engineCompatible ? "compatible" : "incompatible"}`,
-    `WebGL 1: ${state(report.webgl1)}`
+    `WebGL 2: ${state(report.webgl2)}, GGE HDR ${report.webgl2.engineCompatible ? "compatible" : "incompatible"} (${webgl2Detail})`,
+    `WebGL 1: ${state(report.webgl1)} (${webgl1Detail})`,
+    `Selected backend: ${report.preferredBackend}`
   ].join(" | ");
 }
