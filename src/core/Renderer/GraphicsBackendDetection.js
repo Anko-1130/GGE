@@ -1,7 +1,7 @@
 const WEBGL2_REQUIRED_SAMPLES = 4;
 const WEBGL2_REQUIRED_EXTENSION = "EXT_color_buffer_float";
 
-function probeContext(documentObject, names, attributes = {}) {
+function probeContext(documentObject, names, attributes = {}, requiredSamples = WEBGL2_REQUIRED_SAMPLES) {
   if (!documentObject?.createElement) {
     return { available: false, reason: "document-unavailable" };
   }
@@ -51,10 +51,48 @@ function probeContext(documentObject, names, attributes = {}) {
     const maxSamples = isWebGL2
       ? Number(context.getParameter(context.MAX_SAMPLES)) || 0
       : 0;
+    let rgba16fSampleCounts = [];
+    if (
+      isWebGL2 &&
+      extensions.colorBufferFloat &&
+      typeof context.getInternalformatParameter === "function" &&
+      Number.isFinite(context.RENDERBUFFER) &&
+      Number.isFinite(context.RGBA16F) &&
+      Number.isFinite(context.SAMPLES)
+    ) {
+      try {
+        const supported = context.getInternalformatParameter(
+          context.RENDERBUFFER,
+          context.RGBA16F,
+          context.SAMPLES
+        );
+        if (supported && typeof supported[Symbol.iterator] === "function") {
+          rgba16fSampleCounts = [...supported]
+            .map(Number)
+            .filter(value => Number.isSafeInteger(value) && value > 0);
+        }
+      } catch {
+        // Keep the unsupported/unknown state explicit; never infer RGBA16F
+        // multisample support from the context-wide MAX_SAMPLES limit.
+      }
+    }
+    const hasRequiredRGBA16FSamples = rgba16fSampleCounts.includes(requiredSamples);
     const engineCompatible = isWebGL2 &&
       extensions.colorBufferFloat &&
-      maxSamples >= WEBGL2_REQUIRED_SAMPLES &&
+      maxSamples >= requiredSamples &&
+      hasRequiredRGBA16FSamples &&
       maxTextureSize > 0;
+    const reason = !isWebGL2
+      ? "webgl1-runtime-not-implemented"
+      : !extensions.colorBufferFloat
+        ? "missing-ext-color-buffer-float"
+        : maxSamples < requiredSamples
+          ? "insufficient-context-multisample-limit"
+          : !hasRequiredRGBA16FSamples
+            ? `rgba16f-${requiredSamples}x-msaa-unavailable`
+            : maxTextureSize <= 0
+              ? "invalid-max-texture-size"
+              : null;
 
     return {
       available: true,
@@ -64,13 +102,10 @@ function probeContext(documentObject, names, attributes = {}) {
       shadingLanguageVersion,
       maxTextureSize,
       maxSamples,
+      rgba16fSampleCounts,
       extensions: Object.freeze(extensions),
       engineCompatible,
-      reason: engineCompatible
-        ? null
-        : isWebGL2
-          ? "missing-required-hdr-capabilities"
-          : "webgl1-runtime-not-implemented"
+      reason
     };
   } finally {
     const lose = context?.getExtension?.("WEBGL_lose_context");
@@ -122,15 +157,7 @@ export async function detectGraphicsBackends({
     webgpu.reason = "webgpu-api-unavailable";
   }
 
-  const webgl2 = probeContext(documentObject, ["webgl2"]);
-  if (webgl2.available) {
-    webgl2.engineCompatible =
-      webgl2.extensions.colorBufferFloat &&
-      webgl2.maxSamples >= requiredWebGLSamples &&
-      webgl2.maxTextureSize > 0;
-    if (!webgl2.engineCompatible) webgl2.reason = "missing-required-hdr-capabilities";
-  }
-
+  const webgl2 = probeContext(documentObject, ["webgl2"], {}, requiredWebGLSamples);
   const webgl1 = probeContext(documentObject, ["webgl", "experimental-webgl"]);
   return Object.freeze({
     webgpu: Object.freeze(webgpu),
@@ -147,7 +174,7 @@ export async function detectGraphicsBackends({
 export function formatGraphicsBackendReport(report) {
   const state = value => value.available ? "available" : "unavailable";
   const webgl2Detail = report.webgl2.available
-    ? `version=${report.webgl2.version}, maxSamples=${report.webgl2.maxSamples}, EXT_color_buffer_float=${report.webgl2.extensions.colorBufferFloat ? "yes" : "no"}`
+    ? `version=${report.webgl2.version}, maxSamples=${report.webgl2.maxSamples}, RGBA16F samples=[${report.webgl2.rgba16fSampleCounts.join(",")}], EXT_color_buffer_float=${report.webgl2.extensions.colorBufferFloat ? "yes" : "no"}`
     : report.webgl2.reason;
   const webgl1Detail = report.webgl1.available
     ? `version=${report.webgl1.version}`

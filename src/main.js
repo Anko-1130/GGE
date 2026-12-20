@@ -159,8 +159,12 @@ async function boot() {
 
   if (report.webgl1.available) {
     editor.setBackend("WEBGL1");
+    const webgl2Detail = report.webgl2.available
+      ? `WebGL 2 capability check: ${report.webgl2.reason || "incompatible"}; RGBA16F supported sample counts: [${report.webgl2.rgba16fSampleCounts.join(",")}]; context MAX_SAMPLES: ${report.webgl2.maxSamples}.`
+      : `WebGL 2 context creation: ${report.webgl2.reason}.`;
     editor.showError(new Error(
       "This device supports WebGL 1, but not the WebGL 2 HDR capabilities required by the current GGE renderer. " +
+      webgl2Detail + " " +
       "GGE will not mislabel a WebGL 1 context as WebGL 2 or silently lower the graphics pipeline."
     ));
     return;
