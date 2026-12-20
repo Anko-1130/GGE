@@ -94,6 +94,13 @@ export function configureWebGLBloomSource(object, intensity = 1, {
       }
     };
     BLOOM_OBJECT_INSTALLS.add(object);
+    // Keep scene-level bloom metadata so the HDR pipeline can bypass the
+    // complete auxiliary render chain when a scene has no selective sources.
+    let root = object;
+    while (root.parent) root = root.parent;
+    if (root.isScene) {
+      root.userData.ggeBloomSourceCount = (root.userData.ggeBloomSourceCount || 0) + 1;
+    }
   }
   return object;
 }
