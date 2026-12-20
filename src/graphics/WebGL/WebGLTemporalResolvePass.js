@@ -54,12 +54,14 @@ void main() {
   float historyWeight = 0.0;
   vec4 history = current;
   if (uHistoryValid != 0) {
-    vec2 motion = texelFetch(tMotionVectors, pixel, 0).xy;
+    vec4 motionRecord = texelFetch(tMotionVectors, pixel, 0);
+    bool motionValid = motionRecord.z > 0.5;
+    vec2 motion = motionRecord.xy;
     ivec2 previousPixel = ivec2(round(vec2(pixel) - motion));
     bool insideHistory =
       all(greaterThanEqual(previousPixel, ivec2(0))) &&
       all(lessThan(previousPixel, size));
-    if (insideHistory) {
+    if (motionValid && insideHistory) {
       history = texelFetch(tHistoryColor, previousPixel, 0);
       history.rgb = clamp(history.rgb, neighborhoodMin, neighborhoodMax);
       historyWeight = clamp(uHistoryWeight, 0.0, 0.97);
