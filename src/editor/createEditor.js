@@ -313,13 +313,13 @@ export function createEditor(root) {
     const group=(key,title,items,type)=>{
       if(!items.length)return "";
       const expanded=projectExpanded.has(key)||!!query;
-      const rows=items.map(({asset,index})=>'<button class="project-item" data-project-asset="'+index+'" data-context-asset="'+index+'">'+icon(type==="MODEL"?"cube":"image","project-icon")+'<span title="'+esc(asset.name)+'">'+esc(asset.name)+'</span>'+(asset.locked?icon("lock","tree-lock"):"")+"</button>").join("");
+      const rows=items.map(({asset,index})=>'<button class="project-item" aria-pressed="'+selectedAssets.has(index)+'" data-project-asset="'+index+'" data-context-asset="'+index+'">'+icon(type==="MODEL"?"cube":"image","project-icon")+'<span title="'+esc(asset.name)+'">'+esc(asset.name)+'</span>'+(asset.locked?icon("lock","tree-lock"):"")+"</button>").join("");
       return '<div class="project-subfolder">'+toggle(key,title,"folder",items.length)+(expanded?'<div class="project-folder-items">'+(rows||'<div class="project-empty">No matching files</div>')+'</div>':"")+'</div>';
     };
     const scenesExpanded=projectExpanded.has("scenes")||!!query;
     const assetsExpanded=projectExpanded.has("assets")||!!query;
     const sceneDocuments=sceneWorkspace?.scenes||[];
-     const sceneRows=sceneDocuments.filter(doc=>!query||doc.name.toLowerCase().includes(query)).map(doc=>'<button class="project-item '+(doc.id===sceneWorkspace.activeId?"project-current":"") + '" data-scene-id="'+esc(doc.id)+'" data-context-scene="'+esc(doc.id)+'">'+icon("object","project-icon")+'<span>'+esc(doc.name)+'</span>'+(doc.locked?icon("lock","tree-lock"):"")+"</button>").join("")||(!hasScene&&!query?'<div class="project-empty">No scenes yet</div>':"");
+     const sceneRows=sceneDocuments.filter(doc=>!query||doc.name.toLowerCase().includes(query)).map(doc=>'<button class="project-item '+(doc.id===sceneWorkspace.activeId?"project-current":"") + '" aria-current="'+String(doc.id===sceneWorkspace.activeId)+'" data-scene-id="'+esc(doc.id)+'" data-context-scene="'+esc(doc.id)+'">'+icon("object","project-icon")+'<span>'+esc(doc.name)+'</span>'+(doc.locked?icon("lock","tree-lock"):"")+"</button>").join("")||(!hasScene&&!query?'<div class="project-empty">No scenes yet</div>':"");
     const assetRows=assetsExpanded?(group("models","Models",models,"MODEL")+group("textures","Textures",textures,"TEXTURE")+(!models.length&&!textures.length&&!query?'<div class="project-empty">No assets imported</div>':"")):"";
     const hasMatches=sceneDocuments.some(doc=>!query||doc.name.toLowerCase().includes(query))||models.length||textures.length;
     const empty=query&&!hasMatches?'<div class="project-empty">No matching files</div>':"";
@@ -521,7 +521,12 @@ export function createEditor(root) {
       });
       item.texture.dispose();
     }
-    assets.splice(index,1);drawAssets();drawProjectTree();drawTree();notify("Asset deleted");
+    assets.splice(index,1);
+    selectedAssets.delete(index);
+    const adjusted=[...selectedAssets].map(value=>value>index?value-1:value);
+    selectedAssets.clear();adjusted.forEach(value=>selectedAssets.add(value));
+    if(assetRangeAnchor!==null){if(assetRangeAnchor===index)assetRangeAnchor=null;else if(assetRangeAnchor>index)assetRangeAnchor--;}
+    drawAssets();drawProjectTree();drawTree();notify("Asset deleted");
   }
   function toggleAssetLock(index){
     const item=assets[index];if(!item)return;
@@ -662,6 +667,7 @@ export function createEditor(root) {
     if(assetButton){
       const index=Number(assetButton.dataset.asset??assetButton.dataset.projectAsset);
       const item=assets[index];
+      if(assetButton.dataset.projectAsset!==undefined){selectedAssets.clear();selectedAssets.add(index);assetRangeAnchor=index;drawAssets();drawProjectTree();}
       if(assetButton.dataset.asset!==undefined){if(e.shiftKey)selectAssetRange(assetButton);else if(e.ctrlKey||e.metaKey){if(selectedAssets.has(index))selectedAssets.delete(index);else selectedAssets.add(index);assetRangeAnchor=index;drawAssets();}else{selectedAssets.clear();selectedAssets.add(index);assetRangeAnchor=index;drawAssets();}}
       if(item?.object)select(item.object);
       else if(item?.texture&&selected?.material&&!item.locked&&!isObjectLocked(selected)){const materials=Array.isArray(selected.material)?selected.material:[selected.material];for(const material of materials){material.map=item.texture;material.needsUpdate=true;}notify("Texture assigned");}
