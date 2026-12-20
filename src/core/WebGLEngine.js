@@ -148,7 +148,7 @@ export class WebGLEngine {
     const pixelRatio = getNativePixelRatio();
     const currentPixelRatio = typeof this.renderer.getPixelRatio === "function"
       ? this.renderer.getPixelRatio()
-      : this.rendererPixelRatio;
+      : (this.rendererPixelRatio ?? 0);
     const pixelRatioChanged = Math.abs(currentPixelRatio - pixelRatio) > 1e-4;
     const sizeChanged = this.viewportWidth !== width || this.viewportHeight !== height;
     if (pixelRatioChanged) this.renderer.setPixelRatio(pixelRatio);
