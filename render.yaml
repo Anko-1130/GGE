@@ -14,3 +14,39 @@ services:
         generateValue: true
       - key: DATABASE_URL
         sync: false
+      - key: GGE_S3_BUCKET
+        sync: false
+      - key: GGE_S3_REGION
+        value: auto
+      - key: GGE_S3_ENDPOINT
+        sync: false
+      - key: GGE_S3_ACCESS_KEY_ID
+        sync: false
+      - key: GGE_S3_SECRET_ACCESS_KEY
+        sync: false
+      - key: GGE_MAX_ASSET_BYTES
+        value: "2147483648"
+
+  - type: worker
+    name: graphics-game-engine-cpu-worker
+    runtime: node
+    region: singapore
+    plan: starter
+    buildCommand: npm install --include=dev --no-audit --no-fund
+    startCommand: npm run worker:cpu
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: GGE_S3_BUCKET
+        sync: false
+      - key: GGE_S3_REGION
+        value: auto
+      - key: GGE_S3_ENDPOINT
+        sync: false
+      - key: GGE_S3_ACCESS_KEY_ID
+        sync: false
+      - key: GGE_S3_SECRET_ACCESS_KEY
+        sync: false
