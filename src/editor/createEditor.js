@@ -249,7 +249,7 @@ export function createEditor(root) {
     const scenesExpanded=projectExpanded.has("scenes")||!!query;
     const assetsExpanded=projectExpanded.has("assets")||!!query;
     const sceneDocuments=sceneWorkspace?.scenes||[];
-     const sceneRows=sceneDocuments.filter(doc=>!query||doc.name.toLowerCase().includes(query)).map(doc=>'<button class="project-item '+(doc.id===sceneWorkspace.activeId?"project-current":"")'" data-scene-id="'+esc(doc.id)+'" data-context-scene="'+esc(doc.id)+'">'+icon("object","project-icon")+'<span>'+esc(doc.name)+'</span>'+(doc.locked?icon("lock","tree-lock"):"")+"</button>").join("")||(!hasScene&&!query?'<div class="project-empty">No scenes yet</div>':"");
+     const sceneRows=sceneDocuments.filter(doc=>!query||doc.name.toLowerCase().includes(query)).map(doc=>'<button class="project-item '+(doc.id===sceneWorkspace.activeId?"project-current":"") + '" data-scene-id="'+esc(doc.id)+'" data-context-scene="'+esc(doc.id)+'">'+icon("object","project-icon")+'<span>'+esc(doc.name)+'</span>'+(doc.locked?icon("lock","tree-lock"):"")+"</button>").join("")||(!hasScene&&!query?'<div class="project-empty">No scenes yet</div>':"");
     const assetRows=assetsExpanded?(group("models","Models",models,"MODEL")+group("textures","Textures",textures,"TEXTURE")+(!models.length&&!textures.length&&!query?'<div class="project-empty">No assets imported</div>':"")):"";
     const hasMatches=sceneDocuments.some(doc=>!query||doc.name.toLowerCase().includes(query))||models.length||textures.length;
     const empty=query&&!hasMatches?'<div class="project-empty">No matching files</div>':"";
