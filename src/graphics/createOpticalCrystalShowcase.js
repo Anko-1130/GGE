@@ -1,10 +1,12 @@
 import {
   AdditiveBlending,
+  BufferGeometry,
   Color,
   DataTexture,
   DoubleSide,
   EdgesGeometry,
   Float32BufferAttribute,
+  Group,
   IcosahedronGeometry,
   LinearFilter,
   LinearMipmapLinearFilter,
@@ -15,6 +17,7 @@ import {
   MeshBasicMaterial,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
+  PlaneGeometry,
   PointLight,
   RGBAFormat,
   TorusGeometry,
@@ -57,20 +60,13 @@ function createFacetedCrystalGeometry(segments = CRYSTAL_SEGMENTS) {
 
   for (let index = 0; index < segments; index += 1) {
     const angle = (index / segments) * TAU - Math.PI / 2;
-    const nextAngle = angle + TAU / segments;
     const outerZ = Math.sin(angle * 2 + 0.35) * 0.16 + Math.cos(angle * 3) * 0.08;
     const innerZ = Math.cos(angle * 2.1 + 0.8) * 0.27 + Math.sin(angle * 3) * 0.06;
-    const nextOuterZ = Math.sin(nextAngle * 2 + 0.35) * 0.16 + Math.cos(nextAngle * 3) * 0.08;
-    const nextInnerZ = Math.cos(nextAngle * 2.1 + 0.8) * 0.27 + Math.sin(nextAngle * 3) * 0.06;
 
     outerFront.push(new Vector3(Math.cos(angle) * 1.04, Math.sin(angle) * 1.04, outerZ + 0.12));
     innerFront.push(new Vector3(Math.cos(angle + 0.055) * 0.54, Math.sin(angle + 0.055) * 0.54, innerZ + 0.12));
     outerBack.push(new Vector3(Math.cos(angle) * 1.04, Math.sin(angle) * 1.04, outerZ - 0.12));
     innerBack.push(new Vector3(Math.cos(angle + 0.055) * 0.54, Math.sin(angle + 0.055) * 0.54, innerZ - 0.12));
-    // Keep the next-point values in the loop deterministic and avoid a second
-    // trigonometric evaluation when the adjacent facet is assembled.
-    void nextOuterZ;
-    void nextInnerZ;
   }
 
   for (let index = 0; index < segments; index += 1) {
@@ -79,35 +75,23 @@ function createFacetedCrystalGeometry(segments = CRYSTAL_SEGMENTS) {
     const front = [outerFront[index], outerFront[next], innerFront[index], innerFront[next]];
     const back = [outerBack[index], outerBack[next], innerBack[index], innerBack[next]];
 
-    // Front and rear optical facets.
     appendTriangle(positions, colors, front[0], front[1], front[2], tint);
     appendTriangle(positions, colors, front[1], front[3], front[2], tint);
     appendTriangle(positions, colors, back[2], back[1], back[0], tint);
     appendTriangle(positions, colors, back[2], back[3], back[1], tint);
 
-    // Closed outer and inner walls give the shell real volume.
     appendTriangle(positions, colors, front[0], back[0], front[1], tint);
     appendTriangle(positions, colors, front[1], back[0], back[1], tint);
     appendTriangle(positions, colors, front[3], back[3], front[2], tint);
     appendTriangle(positions, colors, front[2], back[3], back[2], tint);
   }
 
-  const geometry = new (awaitBufferGeometry())();
+  const geometry = new BufferGeometry();
   geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
   geometry.setAttribute("color", new Float32BufferAttribute(colors, 3));
   geometry.computeVertexNormals();
   geometry.computeBoundingSphere();
   return geometry;
-}
-
-// Resolve BufferGeometry from the shared Three.js package without depending on
-// either backend's renderer-specific entry point.
-function awaitBufferGeometry() {
-  return class extends Object {
-    constructor() {
-      return new globalThis.__GGEBufferGeometry();
-    }
-  };
 }
 
 function createRadialGlowTexture() {
@@ -140,11 +124,7 @@ function createRadialGlowTexture() {
  * WebGPU uses Three.js' native WebGPU material path.
  */
 export function createOpticalCrystalShowcase({ createPhysicalMaterial = null } = {}) {
-  const root = new (class extends Object {
-    constructor() {
-      return new (awaitGroup())();
-    }
-  })();
+  const root = new Group();
   root.name = "GGE Optical Crystal Showcase";
   root.userData.ggeDemo = "optical-crystal";
 
@@ -225,7 +205,7 @@ export function createOpticalCrystalShowcase({ createPhysicalMaterial = null } =
   const rim = new Mesh(new TorusGeometry(1.08, 0.018, 12, 144), rimMaterial);
   rim.name = "Precision Blue Titanium Rim";
   rim.rotation.x = Math.PI / 2;
-  rim.position.y = -0.86;
+  rim.position.y = -0.88;
   rim.castShadow = true;
   rim.receiveShadow = true;
   root.add(rim);
@@ -240,7 +220,7 @@ export function createOpticalCrystalShowcase({ createPhysicalMaterial = null } =
   const halo = new Mesh(new TorusGeometry(1.26, 0.022, 12, 192), haloMaterial);
   halo.name = "Cyan Optical Halo";
   halo.rotation.x = Math.PI / 2;
-  halo.position.y = -0.865;
+  halo.position.y = -0.885;
   halo.castShadow = false;
   halo.receiveShadow = false;
   root.add(halo);
@@ -255,28 +235,26 @@ export function createOpticalCrystalShowcase({ createPhysicalMaterial = null } =
     depthWrite: false,
     toneMapped: false
   });
-  const floorGlow = new Mesh(new (awaitPlaneGeometry())(5.4, 3.2), glowMaterial);
+  const floorGlow = new Mesh(new PlaneGeometry(5.4, 3.2), glowMaterial);
   floorGlow.name = "Soft Cyan Ground Light";
   floorGlow.rotation.x = -Math.PI / 2;
-  floorGlow.position.set(0, -0.885, 0.34);
+  floorGlow.position.set(0, -0.895, 0.34);
   floorGlow.renderOrder = 1;
   root.add(floorGlow);
 
-  const secondaryGlow = new Mesh(
-    new (awaitPlaneGeometry())(3.2, 1.55),
-    new MeshBasicMaterial({
-      color: 0x075fc0,
-      map: glowTexture,
-      transparent: true,
-      opacity: 0.52,
-      blending: AdditiveBlending,
-      depthWrite: false,
-      toneMapped: false
-    })
-  );
+  const secondaryGlowMaterial = new MeshBasicMaterial({
+    color: 0x075fc0,
+    map: glowTexture,
+    transparent: true,
+    opacity: 0.52,
+    blending: AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false
+  });
+  const secondaryGlow = new Mesh(new PlaneGeometry(3.2, 1.55), secondaryGlowMaterial);
   secondaryGlow.name = "Blue Reflected Light Spill";
   secondaryGlow.rotation.x = -Math.PI / 2;
-  secondaryGlow.position.set(0.1, -0.884, 0.55);
+  secondaryGlow.position.set(0.1, -0.894, 0.55);
   secondaryGlow.renderOrder = 1;
   root.add(secondaryGlow);
 
@@ -295,7 +273,6 @@ export function createOpticalCrystalShowcase({ createPhysicalMaterial = null } =
   rearLight.position.set(0.4, 1.8, -2.2);
   root.add(rearLight);
 
-  root.position.y = 0.12;
   root.userData.ggeGraphicsShowcase = Object.freeze({
     material: "dielectric spectral glass with transmission, dispersion, clearcoat and iridescence",
     geometry: "closed, thick, triangulated annular crystal shell",
@@ -315,22 +292,9 @@ export function createOpticalCrystalShowcase({ createPhysicalMaterial = null } =
     group: root,
     animatedObject: shell,
     bloomObjects: [halo],
-    update
-  };
-}
-
-// These factories keep this scene module backend-neutral while using the
-// common Three.js scene-object classes already imported above.
-function awaitGroup() {
-  return class {
-    constructor() {
-      return new (awaitGroupValue())();
+    update,
+    dispose() {
+      glowTexture.dispose();
     }
   };
-}
-function awaitGroupValue() {
-  return globalThis.__GGEGroup;
-}
-function awaitPlaneGeometry() {
-  return globalThis.__GGEPlaneGeometry;
 }
