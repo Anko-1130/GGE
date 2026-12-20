@@ -45,6 +45,7 @@ export async function runCpuJob(job, { pool, artifacts, reportProgress = async (
 
   if (job.kind === "asset.inspect") {
     const assetId = job.payload?.assetId;
+    if (!artifacts) throw Object.assign(new Error("Asset object storage is not configured on this worker."), { retryable: false });
     if (typeof assetId !== "string") throw new Error("Asset identifier is required.");
     const { rows } = await pool.query(
       "SELECT id,owner_id,project_id,name,mime_type,byte_size,object_key FROM gge_assets WHERE id=$1",

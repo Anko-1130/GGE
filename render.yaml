@@ -34,7 +34,7 @@ services:
     plan: starter
     buildCommand: npm install --include=dev --no-audit --no-fund
     startCommand: npm run worker:cpu
-    autoDeploy: true
+    autoDeployTrigger: checksPass
     envVars:
       - key: NODE_ENV
         value: production

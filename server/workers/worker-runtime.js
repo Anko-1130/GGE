@@ -148,7 +148,8 @@ export async function startWorker() {
   await pool.query("SELECT 1");
   const { rows } = await pool.query("SELECT to_regclass('public.gge_jobs') AS jobs");
   if (!rows[0]?.jobs) throw new Error("GGE schema is not initialized. Run npm run db:migrate before starting workers.");
-  artifacts = await createArtifactStore();
+  try { artifacts = await createArtifactStore(); }
+  catch (error) { console.warn("GGE artifact storage is not configured; asset jobs will remain unavailable:", error.message); }
   await recoverExpiredJobs();
   await updateHeartbeat("ready");
   console.log("GGE distributed worker online:", workerId, queues.join(","));
@@ -157,14 +158,19 @@ export async function startWorker() {
   process.once("SIGTERM", shutdown);
   process.once("SIGINT", shutdown);
 
+  const heartbeatTimer = setInterval(() => updateHeartbeat(activeJob ? "busy" : "ready").catch(error => console.error("GGE worker heartbeat failed:", error)), 15000);
+  const recoveryTimer = setInterval(() => recoverExpiredJobs().catch(error => console.error("GGE expired job recovery failed:", error)), 60000);
+  heartbeatTimer.unref?.();
+  recoveryTimer.unref?.();
   try {
     while (!stopping) {
-      await updateHeartbeat(activeJob ? "busy" : "ready");
       const job = await claimJob();
       if (job) await processJob(job);
       else await delay(750);
     }
   } finally {
+    clearInterval(heartbeatTimer);
+    clearInterval(recoveryTimer);
     await updateHeartbeat("draining").catch(() => {});
     await pool.query("DELETE FROM gge_workers WHERE id=$1", [workerId]).catch(() => {});
     await pool.end();

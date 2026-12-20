@@ -95,7 +95,7 @@ async function readJson(request) {
 function unavailable(response, capability) {
   sendJson(response, 503, {
     error: capability + " is not configured.",
-    hint: "Set DATABASE_URL to enable durable PostgreSQL storage and background processing."
+    hint: capability.includes("Asset") ? "Configure an S3-compatible bucket and GGE_S3_* credentials to enable asset storage." : "Set DATABASE_URL to enable durable PostgreSQL storage and background processing."
   });
 }
 
@@ -120,7 +120,7 @@ async function handleApi(request, response) {
     if (pool) {
       try {
         const { rows } = await pool.query(
-          "SELECT queue, count(*)::integer AS count FROM gge_workers CROSS JOIN LATERAL unnest(queues) AS queue WHERE last_seen > now() - interval '45 seconds' AND status IN ('ready','busy') GROUP BY queue"
+          "SELECT q.queue, count(*)::integer AS count FROM gge_workers w CROSS JOIN LATERAL unnest(w.queues) AS q(queue) WHERE w.last_seen > now() - interval '45 seconds' AND w.status IN ('ready','busy') GROUP BY q.queue"
         );
         for (const row of rows) if (row.queue === "cpu" || row.queue === "gpu") workers[row.queue] = row.count;
       } catch {}
@@ -215,7 +215,7 @@ async function handleApi(request, response) {
     }
   }
 
-  const assetCollectionMatch = pathname.match(/^\\/api\\/projects\\/([0-9a-f-]+)\\/assets$/i);
+  const assetCollectionMatch = pathname.match(/^\/api\/projects\/([0-9a-f-]+)\/assets$/i);
   if (assetCollectionMatch && UUID_PATTERN.test(assetCollectionMatch[1])) {
     const projectId = assetCollectionMatch[1];
     if (!pool || !artifacts) return unavailable(response, "Asset object storage");
@@ -237,11 +237,11 @@ async function handleApi(request, response) {
       const name = typeof input.name === "string" ? path.basename(input.name.trim()).slice(0, 255) : "";
       const mimeType = typeof input.mimeType === "string" ? input.mimeType.slice(0, 160) : "application/octet-stream";
       const size = Number(input.size);
-      if (!name || /[\\x00-\\x1f]/.test(name)) return sendJson(response, 400, { error: "A valid asset name is required." });
+      if (!name || /[\x00-\x1f]/.test(name)) return sendJson(response, 400, { error: "A valid asset name is required." });
       if (!Number.isSafeInteger(size) || size < 1 || size > MAX_ASSET_BYTES) {
         return sendJson(response, 413, { error: "Asset size must be between 1 byte and " + MAX_ASSET_BYTES + " bytes." });
       }
-      if (!/^[a-zA-Z0-9!#$&^_.+-]+\\/[a-zA-Z0-9!#$&^_.+-]+$/.test(mimeType)) {
+      if (!/^[a-zA-Z0-9!#$&^_.+-]+\/[a-zA-Z0-9!#$&^_.+-]+$/.test(mimeType)) {
         return sendJson(response, 400, { error: "A valid MIME type is required." });
       }
       const id = randomUUID();
@@ -258,7 +258,7 @@ async function handleApi(request, response) {
     }
   }
 
-  const assetContentMatch = pathname.match(/^\\/api\\/assets\\/([0-9a-f-]+)\\/content$/i);
+  const assetContentMatch = pathname.match(/^\/api\/assets\/([0-9a-f-]+)\/content$/i);
   if (assetContentMatch && UUID_PATTERN.test(assetContentMatch[1])) {
     const assetId = assetContentMatch[1];
     if (!pool || !artifacts) return unavailable(response, "Asset object storage");
