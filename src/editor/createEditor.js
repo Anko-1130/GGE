@@ -207,7 +207,7 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
   }
   function setMode(v){mode=v;root.querySelectorAll("[data-tool]").forEach(b=>{const active=b.dataset.tool===v;b.classList.toggle("is-active",active);b.setAttribute("aria-pressed",String(active));});if(gizmo){gizmo.setMode(v==="translate"?"translate":v==="rotate"?"rotate":"scale");if(selected&&v!=="select"&&!isObjectLocked(selected))gizmo.attach(selected);else gizmo.detach();}}
   function duplicate(){if(!selected?.parent)return;if(isObjectLocked(selected)){notify("Unlock this object or scene before editing.");return;}if(selected===demoGroup){notify("The Material Lab demo is already a complete scene group.");return;}const copy=selected.clone(true);copy.name=label(selected)+" Copy";copy.position.x+=.35;selected.parent.add(copy);select(copy);notify("Object duplicated");}
-  function removeSelected(){if(!selected?.parent)return;if(isObjectLocked(selected)){notify("Unlock this object or scene before editing.");return;}if(selected===demoGroup){toggleDemo();return;}const o=selected;select(null);o.parent.remove(o);notify("Object removed");}
+  function removeSelected(){if(!selected?.parent)return;if(isObjectLocked(selected)){notify("Unlock this object or scene before editing.");return;}if(selected===demoGroup){toggleDemo();return;}const o=selected;select(null);o.parent.remove(o);engine?.notifySceneGeometryRemoved?.();notify("Object removed");}
   async function toggleDemo(){
     if(demoGroup?.parent){
       const removing=demoGroup;
@@ -215,6 +215,7 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
       const { disposeMaterialLabDemo } = await import("../graphics/createMaterialLabDemo.js");
       disposeMaterialLabDemo(removing);
       demoGroup=null;
+      engine?.notifySceneGeometryRemoved?.();
       if(demoRestore&&engine?.camera){
         engine.camera.position.copy(demoRestore.cameraPosition);
         if(engine.controls?.target&&demoRestore.target)engine.controls.target.copy(demoRestore.target);
@@ -247,6 +248,7 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
     demoGroup=createMaterialLabDemo();
     demoGroup.position.copy(center);
     scene.add(demoGroup);
+    engine?.notifySceneGeometryAdded?.();
     if(engine.camera&&demoRestore.cameraPosition){
       const shift=center.clone().sub(originalTarget);
       engine.camera.position.add(shift);
@@ -373,7 +375,12 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
       }else{
         const parsed=new ObjectLoader().parse(data.scene);
         if(!scene)pendingProject=parsed;
-        else{scene.children.filter(o=>!o.isLight&&!o.isCamera&&o!==gizmo?.getHelper()).slice().forEach(o=>scene.remove(o));parsed.children.filter(o=>!o.isLight&&!o.isCamera).forEach(o=>scene.add(o));}
+        else{
+          scene.children.filter(o=>!o.isLight&&!o.isCamera&&o!==gizmo?.getHelper()).slice().forEach(o=>scene.remove(o));
+          parsed.children.filter(o=>!o.isLight&&!o.isCamera).forEach(o=>scene.add(o));
+          engine?.syncSceneGeometry?.();
+          if(sceneWorkspace)await sceneWorkspace.enableNightSky().catch(error=>logConsole("Night sky restoration failed: "+error.message,"warn"));
+        }
       }
       $("#project-name").textContent=(data.name||file.name).replace(/\.gge$/i,"");
       workspaceStore.setProject({id:null,name:data.name||file.name.replace(/\.gge$/i,""),revision:0,dirty:false});
@@ -569,6 +576,8 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
     scene.add(gizmo.getHelper());
     if(pendingProject){scene.children.filter(o=>!o.isLight&&!o.isCamera&&o!==gizmo.getHelper()).slice().forEach(o=>scene.remove(o));pendingProject.children.filter(o=>!o.isLight&&!o.isCamera).forEach(o=>scene.add(o));pendingProject=null;}
     for(const asset of assets)if(asset.object&&!asset.object.parent)scene.add(asset.object);
+    engine?.syncSceneGeometry?.();
+    if(pendingProject)void sceneWorkspace.enableNightSky().catch(error=>logConsole("Night sky restoration failed: "+error.message,"warn"));
     scene.traverse(o=>{if(o.children.length)expandedNodes.add(o.uuid);});
     if(mode!=="select")gizmo.setMode(mode==="translate"?"translate":mode==="rotate"?"rotate":"scale");
     if(selected&&selected.parent&&mode!=="select"&&!isObjectLocked(selected))gizmo.attach(selected);else gizmo.detach();
