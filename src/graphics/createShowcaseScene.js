@@ -124,8 +124,8 @@ export function createShowcaseScene(renderer, skyBackgroundTexture = null, optio
 
   const opticalShowcase = createOpticalCrystalShowcase();
   scene.add(opticalShowcase.group);
-  for (const object of opticalShowcase.bloomObjects) {
-    object.material.mrtNode = mrt({ bloomIntensity: float(0.92) });
+  for (const source of opticalShowcase.bloomSources) {
+    source.object.material.mrtNode = mrt({ bloomIntensity: float(source.intensity) });
   }
   const animatedObject = opticalShowcase.animatedObject;
 
