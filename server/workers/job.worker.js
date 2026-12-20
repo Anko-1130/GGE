@@ -57,13 +57,18 @@ async function claimJob() {
 
 async function processJob(job) {
   const client = await pool.connect();
+  const lease = setInterval(() => {
+    pool.query("UPDATE gge_jobs SET locked_at=now(),updated_at=now() WHERE id=$1 AND status='running'", [job.id])
+      .catch(error => console.error("GGE job lease refresh failed:", error));
+  }, 30000);
+  lease.unref?.();
   try {
     await client.query("SELECT pg_notify('gge_events',$1)", [JSON.stringify({
       type: "job.updated", ownerId: job.owner_id, projectId: job.project_id,
       job: { id: job.id, status: "running", progress: 5 }
     })]);
     const result = await runJob(job);
-    await client.query("UPDATE gge_jobs SET status='succeeded',progress=100,result=$2::jsonb,updated_at=now(),finished_at=now() WHERE id=$1",
+    await client.query("UPDATE gge_jobs SET status='succeeded',progress=100,result=$2::jsonb,updated_at=now(),finished_at=now(),locked_at=NULL WHERE id=$1",
       [job.id, JSON.stringify(result)]);
     await client.query("SELECT pg_notify('gge_events',$1)", [JSON.stringify({
       type: "job.updated", ownerId: job.owner_id, projectId: job.project_id,
@@ -71,19 +76,19 @@ async function processJob(job) {
     })]);
   } catch (error) {
     const message = String(error?.message ?? error).slice(0, 2000);
-    await client.query("UPDATE gge_jobs SET status='failed',error=$2,updated_at=now(),finished_at=now() WHERE id=$1", [job.id, message]);
+    await client.query("UPDATE gge_jobs SET status='failed',error=$2,updated_at=now(),finished_at=now(),locked_at=NULL WHERE id=$1", [job.id, message]);
     await client.query("SELECT pg_notify('gge_events',$1)", [JSON.stringify({
       type: "job.updated", ownerId: job.owner_id, projectId: job.project_id,
       job: { id: job.id, status: "failed", error: message }
     })]);
-  } finally { client.release(); }
+  } finally { clearInterval(lease); client.release(); }
 }
 
 async function main() {
   const { Pool } = await import("pg");
   pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 2, connectionTimeoutMillis: 8000, idleTimeoutMillis: 30000 });
   await pool.query("SELECT 1");
-  await pool.query("UPDATE gge_jobs SET status='queued',progress=0,updated_at=now() WHERE status='running'");
+  await pool.query("UPDATE gge_jobs SET status='queued',progress=0,locked_at=NULL,updated_at=now() WHERE status='running' AND (locked_at IS NULL OR locked_at < now() - interval '2 minutes')");
   parentPort?.postMessage({ type: "ready" });
   while (!stopping) {
     const job = await claimJob();
