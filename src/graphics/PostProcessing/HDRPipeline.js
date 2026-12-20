@@ -300,7 +300,7 @@ export class HDRPipeline {
       }
     }
 
-    if (flareEnabled) {
+    if (flareEnabled && hasBloomSources) {
       this.lensFlarePass = lensflare(this.bloomPass, {
         ghostTint: vec3(...this.config.optics.lensFlare.ghostTint),
         threshold: this.config.optics.lensFlare.threshold,
