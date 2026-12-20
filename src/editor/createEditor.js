@@ -123,8 +123,8 @@ export function createEditor(root) {
   function filterInspector(){const query=$("#inspector-search").value.trim().toLowerCase();inspector.querySelectorAll(".property-section").forEach(section=>{section.hidden=!!query&&!section.textContent.toLowerCase().includes(query);});}
   function select(o){selected=o&&isPickable(o)?o:null;if(gizmo){if(selected&&mode!=="select")gizmo.attach(selected);else gizmo.detach();}$("#selection-label").textContent=selected?label(selected):"No selection";drawTree();drawInspector();}
   function setMode(v){mode=v;root.querySelectorAll("[data-tool]").forEach(b=>b.classList.toggle("is-active",b.dataset.tool===v));if(gizmo){gizmo.setMode(v==="translate"?"translate":v==="rotate"?"rotate":"scale");if(selected&&v!=="select")gizmo.attach(selected);else gizmo.detach();}}
-  function duplicate(){if(!selected?.parent)return;const copy=selected.clone(true);copy.name=label(selected)+" Copy";copy.position.x+=.35;selected.parent.add(copy);select(copy);notify("Object duplicated");}
-  function removeSelected(){if(!selected?.parent)return;const o=selected;select(null);o.parent.remove(o);notify("Object removed");}
+  function duplicate(){if(!selected?.parent)return;if(selected===demoGroup){notify("The Material Lab demo is already a complete scene group.");return;}const copy=selected.clone(true);copy.name=label(selected)+" Copy";copy.position.x+=.35;selected.parent.add(copy);select(copy);notify("Object duplicated");}
+  function removeSelected(){if(!selected?.parent)return;if(selected===demoGroup){toggleDemo();return;}const o=selected;select(null);o.parent.remove(o);notify("Object removed");}
   function toggleDemo(){
     if(demoGroup?.parent){
       const removing=demoGroup;
@@ -180,6 +180,7 @@ export function createEditor(root) {
     try{
       const data=JSON.parse(await file.text());
       if(data.format!=="GGE_PROJECT"||!data.scene)throw Error("Invalid GGE project file");
+      if(demoGroup?.parent)toggleDemo();
       const parsed=new ObjectLoader().parse(data.scene);
       if(!scene)pendingProject=parsed;
       else{
@@ -298,7 +299,7 @@ export function createEditor(root) {
       else if(name==="frame"&&selected&&engine?.controls){engine.controls.target.copy(selected.getWorldPosition(new Vector3()));engine.controls.update();}
       else if(name==="demo")toggleDemo();
       else if(name.startsWith("collapse:"))togglePanel(name.slice(9));
-      else if(name==="new"){const activeScene=scene||pendingProject;if(activeScene)activeScene.children.filter(o=>!o.isLight&&!o.isCamera&&o!==gizmo?.getHelper()).slice().forEach(o=>activeScene.remove(o));select(null);pendingProject=scene?null:new Group();if(pendingProject)pendingProject.name="Scene";assets=[];$("#project-name").textContent="Untitled Project";drawAssets();drawTree();notify("New project created");}
+      else if(name==="new"){if(demoGroup?.parent)toggleDemo();const activeScene=scene||pendingProject;if(activeScene)activeScene.children.filter(o=>!o.isLight&&!o.isCamera&&o!==gizmo?.getHelper()).slice().forEach(o=>activeScene.remove(o));select(null);pendingProject=scene?null:new Group();if(pendingProject)pendingProject.name="Scene";assets=[];$("#project-name").textContent="Untitled Project";drawAssets();drawTree();notify("New project created");}
       else if(name==="reset"){for(const property of ["--left-width","--right-width","--bottom-height","--project-width","--console-width"])root.style.removeProperty(property);root.querySelectorAll(".editor-panel").forEach(p=>p.classList.remove("collapsed"));try{localStorage.removeItem(LAYOUT_KEY);}catch{}}
       else if(name==="shortcuts")notify("Q / W / E / R: tools    Ctrl / Cmd + S: Save    Ctrl / Cmd + D: Duplicate");
       return;
