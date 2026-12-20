@@ -934,7 +934,7 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
       }
       saveLayout();
     });
-  });restoreLayout();drawTree();drawAssets();drawProjectTree();drawInspector();drawSceneSelector();setMobilePanel("Graph");setMobilePanel("Project");logConsole("Editor ready.");
+  });restoreLayout();drawTree();drawAssets();drawProjectTree();drawInspector();drawSceneSelector();setMobilePanel(window.matchMedia("(max-width: 900px)").matches?"Preview":"Graph");setMobilePanel("Project");logConsole("Editor ready.");
   return {
     viewport,
     attachEngine,
