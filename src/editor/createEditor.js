@@ -294,9 +294,13 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
           ShaderValidationPlugin,
           AtmosphereValidationPlugin
         ]){
-          await engine.installGraphicsPlugin(new Plugin());
+          const plugin=new Plugin();
+          if(!engine.plugins.plugins.has(plugin.name))await engine.installGraphicsPlugin(plugin);
         }
         showcase=createShowcaseScene(engine.renderer,engine.atmosphereBackgroundTexture||null);
+        engine.atmosphereLighting=showcase.lighting;
+        engine.atmosphereRefreshEnvironment=showcase.refreshEnvironment;
+        engine.updateAtmosphereLighting?.();
       }
       const doc=sceneWorkspace.addExisting(showcase.scene,"Graphics Showcase",{
         camera:showcase.camera,
@@ -315,6 +319,10 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
         });
         doc.dispose=()=>{
           engine.systems.remove(systemName);
+          if(engine.atmosphereLighting===showcase.lighting){
+            engine.atmosphereLighting=null;
+            engine.atmosphereRefreshEnvironment=null;
+          }
           showcase.dispose?.();
         };
       }
