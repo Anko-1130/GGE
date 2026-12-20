@@ -93,10 +93,13 @@ uniform vec2 uGGEResolution;
   shader.fragmentShader = shader.fragmentShader.replace(
     outputMarker,
     `
-if (vGGEMotionValid < 0.5) {
+if (vGGEMotionValid < 0.5 || abs(vGGEPreviousClipPosition.w) < 1e-6) {
   gl_FragColor = vec4(0.0);
 } else {
-  vec2 velocityPixels = vGGEVelocityNDC * uGGEResolution * 0.5;
+  vec2 currentNDC = (gl_FragCoord.xy / uGGEResolution) * 2.0 - 1.0;
+  vec2 previousNDC =
+    vGGEPreviousClipPosition.xy / vGGEPreviousClipPosition.w;
+  vec2 velocityPixels = (currentNDC - previousNDC) * uGGEResolution * 0.5;
   gl_FragColor = vec4(velocityPixels, 1.0, 1.0);
 }
 `
