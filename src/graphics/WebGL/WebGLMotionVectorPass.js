@@ -169,7 +169,7 @@ export class WebGLMotionVectorPass {
   #isSupportedObject(object) {
     if (!object?.isObject3D || !object.geometry) return false;
     if (object.isSkinnedMesh || object.isInstancedMesh || object.isBatchedMesh) return false;
-    if (object.morphTargetInfluences?.some(value => Math.abs(value) > 1e-6)) return false;
+    if (object.morphTargetInfluences) return false;
     return true;
   }
 
