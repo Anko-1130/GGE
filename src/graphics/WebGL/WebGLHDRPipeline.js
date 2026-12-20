@@ -107,7 +107,11 @@ export class WebGLHDRPipeline {
     } catch (error) {
       replacement.dispose();
       renderer.setRenderTarget(previous);
-      throw new Error("GGE WebGL RGBA16F HDR framebuffer allocation failed.", { cause: error });
+      const detail = error instanceof Error ? error.message : String(error);
+      throw new Error(
+        "GGE WebGL RGBA16F HDR framebuffer allocation failed: " + detail,
+        { cause: error }
+      );
     }
     renderer.setRenderTarget(previous);
     if (status !== renderer.getContext().FRAMEBUFFER_COMPLETE) {
