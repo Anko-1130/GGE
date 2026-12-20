@@ -9,6 +9,7 @@ import {
   Scene,
   ShaderMaterial,
   Mesh,
+  Vector4,
   WebGLRenderTarget
 } from "three";
 export function getWebGLDepthPyramidMipCount(width, height) {
@@ -203,19 +204,28 @@ export class WebGLDepthPyramidGenerator {
     if (this.disposed) throw new Error("WebGLDepthPyramidGenerator has been disposed.");
   }
 
-  #render(material, target, mipLevel = 0) {
+  #render(material, target, mipLevel = 0, {
+    viewportWidth = null,
+    viewportHeight = null,
+    clear = true
+  } = {}) {
     const renderer = this.renderer;
     const previousTarget = renderer.getRenderTarget();
+    const previousViewport = renderer.getViewport(new Vector4());
     const previousAutoClear = renderer.autoClear;
     this.mesh.material = material;
     try {
       renderer.autoClear = false;
       renderer.setRenderTarget(target, 0, mipLevel);
-      renderer.clear(true, false, false);
+      if (viewportWidth !== null && viewportHeight !== null) {
+        renderer.setViewport(0, 0, viewportWidth, viewportHeight);
+      }
+      if (clear) renderer.clear(true, false, false);
       renderer.render(this.scene, this.camera);
     } finally {
       renderer.autoClear = previousAutoClear;
       renderer.setRenderTarget(previousTarget);
+      renderer.setViewport(previousViewport);
     }
   }
 
@@ -302,7 +312,6 @@ export class WebGLDepthPyramidGenerator {
     for (let level = 1; level < this.levels.length; level += 1) {
       const source = this.levels[level - 1];
       const destination = this.levels[level];
-      this.scratchTarget.setSize(destination.width, destination.height);
       this.reduceMaterial.uniforms.tSourcePyramid.value = this.textureTarget.texture;
       this.reduceMaterial.uniforms.uSourceMip.value = source.level;
       this.reduceMaterial.uniforms.uSourceSize.value = [source.width, source.height];
@@ -310,7 +319,11 @@ export class WebGLDepthPyramidGenerator {
         destination.width,
         destination.height
       ];
-      this.#render(this.reduceMaterial, this.scratchTarget);
+      this.#render(this.reduceMaterial, this.scratchTarget, 0, {
+        viewportWidth: destination.width,
+        viewportHeight: destination.height,
+        clear: false
+      });
 
       this.copyMipMaterial.uniforms.tSource.value = this.scratchTarget.texture;
       this.copyMipMaterial.uniforms.uSize.value = [
