@@ -15,6 +15,8 @@ let stopping = false;
 let activeJob = null;
 const queues = (process.env.GGE_WORKER_QUEUES || process.env.GGE_WORKER_QUEUE || "cpu")
   .split(",").map(value => value.trim()).filter(Boolean);
+const GPU_JOB_KINDS = Object.freeze(["mesh.optimize", "texture.generate", "environment.bake", "lightmap.bake"]);
+let supportedGpuJobKinds = [...GPU_JOB_KINDS];
 
 function publish(client, payload) {
   return client.query("SELECT pg_notify('gge_events',$1)", [JSON.stringify(payload)]);
@@ -48,16 +50,18 @@ async function claimJob() {
   const { rows } = await pool.query(
     `WITH candidate AS (
        SELECT id FROM gge_jobs
-       WHERE status='queued' AND queue=ANY($1::text[]) AND available_at <= now()
+       WHERE status='queued' AND queue=ANY($1::text[])
+         AND (queue <> 'gpu' OR kind=ANY($2::text[]))
+         AND available_at <= now()
        ORDER BY priority DESC,created_at
        FOR UPDATE SKIP LOCKED LIMIT 1
      )
      UPDATE gge_jobs AS job
      SET status='running',progress=1,attempts=attempts+1,
-         started_at=COALESCE(started_at,now()),locked_at=now(),locked_by=$2,updated_at=now()
+         started_at=COALESCE(started_at,now()),locked_at=now(),locked_by=$3,updated_at=now()
      FROM candidate WHERE job.id=candidate.id
      RETURNING job.*`,
-    [queues, workerId]
+    [queues, supportedGpuJobKinds, workerId]
   );
   return rows[0] ?? null;
 }
@@ -138,7 +142,26 @@ async function loadGpuAdapter() {
   if (typeof factory !== "function") throw new Error("GPU adapter must export createGpuWorkerAdapter() or a default factory.");
   gpuAdapter = await factory({ env: process.env });
   if (!gpuAdapter || typeof gpuAdapter !== "object") throw new Error("GPU adapter factory returned an invalid adapter.");
-  console.log("GGE GPU worker adapter capabilities:", JSON.stringify(gpuAdapter.capabilities ?? {}));
+  const advertisedKinds = gpuAdapter.capabilities?.jobKinds;
+  if (advertisedKinds != null) {
+    if (!Array.isArray(advertisedKinds) || advertisedKinds.some(kind => !GPU_JOB_KINDS.includes(kind))) {
+      throw new Error("GPU adapter capabilities.jobKinds must contain supported GPU job kinds only.");
+    }
+    supportedGpuJobKinds = [...new Set(advertisedKinds)];
+  } else if (typeof gpuAdapter.processJob === "function") {
+    supportedGpuJobKinds = [...GPU_JOB_KINDS];
+  } else if (gpuAdapter.handlers && typeof gpuAdapter.handlers === "object") {
+    supportedGpuJobKinds = Object.entries(gpuAdapter.handlers)
+      .filter(([, handler]) => typeof handler === "function")
+      .map(([kind]) => kind)
+      .filter(kind => GPU_JOB_KINDS.includes(kind));
+  } else {
+    throw new Error("GPU adapter must expose processJob() or per-kind handlers.");
+  }
+  if (!supportedGpuJobKinds.length) throw new Error("GPU adapter does not advertise any supported job kinds.");
+  console.log("GGE GPU worker adapter capabilities:", JSON.stringify({
+    ...gpuAdapter.capabilities, jobKinds: supportedGpuJobKinds
+  }));
 }
 
 export async function startWorker() {
