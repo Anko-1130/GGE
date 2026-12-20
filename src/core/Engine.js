@@ -549,6 +549,14 @@ export class Engine {
     this.#rebuildHDRPipeline();
   }
 
+  notifySceneGeometryAdded() {
+    if (!this.scene?.isScene) throw new Error("The GGE Engine has no active scene.");
+    const alreadyEnabled = this.hdrPipeline?.contactAOEnabled === true;
+    this.scene.userData.ggeContactAOEnabled = true;
+    if (!alreadyEnabled && this.renderer) this.#rebuildHDRPipeline();
+    return !alreadyEnabled;
+  }
+
   setControls(controls) {
     this.controls?.dispose?.();
     this.controls = controls;
