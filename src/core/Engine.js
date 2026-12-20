@@ -578,7 +578,7 @@ export class Engine {
     this.running = true;
     this.lastFrameTime = performance.now();
     this.frameHandle = requestAnimationFrame(this._frame);
-    this.onStatus("REAL-TIME RENDERING");
+    this.onStatus("WEBGPU REAL-TIME RENDERING");
   }
 
   _frame(now) {
