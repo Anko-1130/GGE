@@ -9,6 +9,7 @@ import { createLighting } from "./Lighting/createLighting.js";
 import { createSnowMaterial, createIceMaterial } from "./Materials/CryosphereMaterials.js";
 import { createSnowCrystalGeometry, createIceCrystalGeometry } from "./Materials/SnowCrystalGeometry.js";
 import { createOpticalCrystalShowcase } from "./createOpticalCrystalShowcase.js";
+import { configureIdleAutoOrbit } from "./ShowcaseControls.js";
 
 function disposeSceneResources(scene) {
   const geometries = new Set();
@@ -238,7 +239,7 @@ export function createShowcaseScene(renderer, skyBackgroundTexture = null, optio
     controls.minPolarAngle = 0.12;
     controls.maxPolarAngle = Math.PI * 0.49;
     controls.update();
-    return controls;
+    return configureIdleAutoOrbit(controls);
   };
 
   return {
