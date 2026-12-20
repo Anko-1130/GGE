@@ -651,3 +651,55 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 }
 .tool-button { gap: 6px; }
 .menu-actions button { gap: 6px; }
+
+/* Interaction polish: touch devices must not retain hover/active splitter colors. */
+:root { --interaction-ease: cubic-bezier(.2,.75,.25,1); }
+button, select, input { -webkit-tap-highlight-color: transparent; }
+button:focus:not(:focus-visible), select:focus:not(:focus-visible), input:focus:not(:focus-visible) { outline: none; }
+.panel-splitter:hover, .panel-splitter:active,
+.bottom-splitter:hover, .bottom-splitter:active { background: #1c1c1c; }
+@media (hover: hover) and (pointer: fine) {
+  .panel-splitter:hover, .bottom-splitter:hover { background: #454545; }
+}
+.panel-splitter.is-resizing, .bottom-splitter.is-resizing { background: #666; }
+.editor-panel, .viewport { contain: layout paint; }
+.hierarchy-tree, .project-tree, .asset-grid, .inspector-content, .console-output {
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  -webkit-overflow-scrolling: touch;
+}
+.tree-row, .project-item, .asset-card, .tool-button, .small-action {
+  touch-action: manipulation;
+}
+.tree-row, .project-item, .asset-card, .tool-button, .small-action, .panel-collapse {
+  transition: background-color .12s var(--interaction-ease), border-color .12s var(--interaction-ease), color .12s var(--interaction-ease);
+}
+.tree-lock { width: 11px; height: 11px; flex: 0 0 11px; color: #d2b77e; }
+.scene-switcher { display:flex; align-items:center; gap:5px; min-width:0; margin-left:auto; }
+.scene-switcher select {
+  width:min(220px,42vw); min-width:90px; height:27px; padding:3px 7px;
+  border:1px solid #484848; border-radius:4px; background:#202020; color:#e6e6e6;
+  font-size:10px;
+}
+.scene-switcher .small-action { min-width:28px; min-height:27px; border-color:#484848; background:#333; }
+.viewport-heading { justify-content:space-between; padding-right:8px; }
+.editor-context-menu {
+  position:fixed; z-index:100; display:grid; min-width:176px; padding:5px;
+  border:1px solid #505050; border-radius:6px; background:#252525;
+  box-shadow:0 12px 32px #0009;
+}
+.editor-context-menu[hidden] { display:none; }
+.editor-context-menu button {
+  display:flex; align-items:center; min-height:38px; padding:0 11px;
+  border:0; border-radius:4px; background:transparent; color:#e5e5e5;
+  text-align:left; font-size:12px;
+}
+.editor-context-menu button:hover { background:#3a3a3a; }
+.editor-context-menu button.danger { color:#e59a9a; }
+@media (max-width:900px) {
+  .scene-switcher select { width:min(190px,44vw); height:32px; font-size:12px; }
+  .scene-switcher .small-action { min-width:36px; min-height:34px; }
+  .editor-context-menu { min-width:210px; padding:7px; }
+  .editor-context-menu button { min-height:46px; font-size:14px; }
+  .tree-lock { width:14px; height:14px; flex-basis:14px; }
+}
