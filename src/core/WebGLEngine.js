@@ -157,7 +157,7 @@ export class WebGLEngine {
         Math.max(1, this.renderer.domElement.height)
       );
     }
-    if (changed) this.onFrame({ resized: true, width, height });
+    if (changed && this.onFrame) this.onFrame({ resized: true, width, height });
   }
 
   setScene(scene, camera, { update = null } = {}) {
