@@ -50,3 +50,5 @@ services:
         sync: false
       - key: GGE_S3_SECRET_ACCESS_KEY
         sync: false
+      - key: GGE_S3_FORCE_PATH_STYLE
+        value: "false"

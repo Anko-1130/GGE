@@ -56,7 +56,7 @@ Production jobs are durable even when a worker is offline. A worker claims work 
 
 ## Asset storage
 
-Local development stores binary assets beneath .data/objects. Production requires an S3-compatible bucket:
+Local development stores binary assets beneath .data/objects. The asset HTTP API and durable inspection jobs additionally require PostgreSQL; the local JSON project store alone does not provide the metadata/queue required by the asset endpoints. Production requires an S3-compatible bucket:
 
 - GGE_S3_BUCKET
 - GGE_S3_REGION

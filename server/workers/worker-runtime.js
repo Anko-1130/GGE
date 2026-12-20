@@ -74,11 +74,13 @@ async function processJob(job) {
   const reportProgress = async (value, message) => {
     const next = Math.max(progress, Math.min(99, Math.round(Number(value) || 0)));
     progress = next;
-    await client.query(
-      "UPDATE gge_jobs SET progress=$2,locked_at=now(),updated_at=now() WHERE id=$1 AND locked_by=$3",
+    const updated = await client.query(
+      "UPDATE gge_jobs SET progress=$2,locked_at=now(),updated_at=now() WHERE id=$1 AND locked_by=$3 AND status='running'",
       [job.id, next, workerId]
     );
-    await notify({ status: "running", progress: next, message: message ? String(message).slice(0, 160) : undefined });
+    if (updated.rowCount === 1) {
+      await notify({ status: "running", progress: next, message: message ? String(message).slice(0, 160) : undefined });
+    }
   };
   leaseTimer = setInterval(() => {
     Promise.all([
@@ -94,25 +96,27 @@ async function processJob(job) {
     const result = job.queue === "gpu"
       ? await runGpuJob(job, { ...context, gpuAdapter })
       : await runCpuJob(job, context);
-    await client.query(
+    const completed = await client.query(
       `UPDATE gge_jobs SET status='succeeded',progress=100,result=$2::jsonb,error=NULL,
          finished_at=now(),locked_at=NULL,locked_by=NULL,updated_at=now()
-       WHERE id=$1 AND locked_by=$3`,
+       WHERE id=$1 AND locked_by=$3 AND status='running'`,
       [job.id, JSON.stringify(result), workerId]
     );
-    await notify({ status: "succeeded", progress: 100, result });
+    if (completed.rowCount === 1) await notify({ status: "succeeded", progress: 100, result });
+    else console.warn("GGE worker discarded a result after losing its job lease:", job.id);
   } catch (error) {
     const message = String(error?.message ?? error).slice(0, 2000);
     const retryable = error?.retryable !== false && Number(job.attempts) < Number(job.max_attempts ?? 3);
     const retryDelay = Math.min(300, 5 * (2 ** Math.max(0, Number(job.attempts) - 1)));
-    await client.query(
+    const failed = await client.query(
       `UPDATE gge_jobs SET status=$2,error=$3,available_at=now()+($4::integer * interval '1 second'),
          finished_at=CASE WHEN $2='failed' THEN now() ELSE NULL END,
          locked_at=NULL,locked_by=NULL,updated_at=now()
-       WHERE id=$1 AND locked_by=$5`,
+       WHERE id=$1 AND locked_by=$5 AND status='running'`,
       [job.id, retryable ? "queued" : "failed", message, retryDelay, workerId]
     );
-    await notify({ status: retryable ? "queued" : "failed", error: message });
+    if (failed.rowCount === 1) await notify({ status: retryable ? "queued" : "failed", error: message });
+    else console.warn("GGE worker ignored a failure after losing its job lease:", job.id);
     if (retryable) console.error("GGE job will be retried:", job.id, message);
     else console.error("GGE job failed:", job.id, message);
   } finally {

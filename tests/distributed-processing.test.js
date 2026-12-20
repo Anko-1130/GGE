@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { LocalArtifactStore } from "../server/storage/artifact-store.js";
 import { queueForJob, normalizeJob } from "../server/jobs/job-queue.js";
-import { runCpuJob } from "../server/jobs/handlers.js";
+import { runCpuJob, runGpuJob } from "../server/jobs/handlers.js";
 
 test("job routing keeps interactive renderer separate from async CPU and GPU queues", () => {
   assert.equal(queueForJob("project.validate"), "cpu");
@@ -57,4 +57,54 @@ test("CPU project validation reports scene and object counts", async () => {
     payload: { document: { format: "GGE_PROJECT", scenes: [{ scene: { children: [{}, {}] } }] } }
   }, {});
   assert.deepEqual(result, { valid: true, format: "GGE_PROJECT", sceneCount: 1, objectCount: 3 });
+});
+
+test("CPU asset inspection validates uploaded GLB headers from artifact storage", async () => {
+  const glb = Buffer.alloc(12);
+  glb.write("glTF", 0, "ascii");
+  glb.writeUInt32LE(2, 4);
+  glb.writeUInt32LE(12, 8);
+  const progress = [];
+  const result = await runCpuJob({
+    id: "job", owner_id: "owner", project_id: "project",
+    kind: "asset.inspect", payload: { assetId: "asset" }
+  }, {
+    pool: { query: async () => ({ rows: [{
+      id: "asset", owner_id: "owner", project_id: "project",
+      name: "scene.glb", mime_type: "model/gltf-binary", byte_size: "12",
+      object_key: "projects/project/assets/asset"
+    }] }) },
+    artifacts: { get: async () => Readable.from([glb]) },
+    reportProgress: async value => progress.push(value)
+  });
+  assert.equal(result.format, "glb");
+  assert.equal(result.validation, "header-valid");
+  assert.deepEqual(progress, [35, 90]);
+});
+
+test("GPU job adapter receives an explicit job context and reports its result", async () => {
+  let received = null;
+  const result = await runGpuJob(
+    { kind: "texture.generate", id: "job" },
+    {
+      gpuAdapter: {
+        capabilities: { runtime: "test-gpu" },
+        processJob: async context => {
+          received = context;
+          await context.reportProgress(50, "processing");
+          return { artifact: "generated/texture.ktx2" };
+        }
+      },
+      artifacts: {}, reportProgress: async () => {}, signal: undefined
+    }
+  );
+  assert.equal(received.capabilities.runtime, "test-gpu");
+  assert.deepEqual(result, { artifact: "generated/texture.ktx2" });
+});
+
+test("GPU work does not silently run on an unconfigured worker", async () => {
+  await assert.rejects(
+    () => runGpuJob({ kind: "lightmap.bake" }, { gpuAdapter: null }),
+    error => error.retryable === false && /No GPU execution adapter/.test(error.message)
+  );
 });
