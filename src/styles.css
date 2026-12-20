@@ -954,3 +954,269 @@ button:disabled { pointer-events: none; }
   .viewport.is-fullscreen .viewport-heading { height: 48px; }
   .viewport.is-fullscreen .viewport__canvas { inset: 48px 0 0; height: calc(100% - 48px); }
 }
+
+
+/* Scene-first navigation and native-free pickers. */
+.menubar .menu-group { gap: 4px; }
+.menubar .scene-menu-button {
+  min-width: 58px;
+  min-height: 30px;
+  border-color: #666;
+  background: #3a3a3a;
+  color: #fff;
+  font-weight: 650;
+  letter-spacing: .035em;
+}
+.menubar .scene-menu-button:hover,
+.menubar .scene-menu-button[aria-pressed="true"] {
+  border-color: #8a8a8a;
+  background: #505050;
+  color: #fff;
+}
+.scene-picker { position: relative; min-width: 0; }
+.scene-picker-trigger,
+.panel-picker-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 142px;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid #565656;
+  border-radius: 5px;
+  background: #202020;
+  color: #f0f0f0;
+  font-size: 12px;
+  font-weight: 550;
+  text-align: left;
+}
+.scene-picker-trigger .picker-label,
+.panel-picker-trigger .picker-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.scene-picker-trigger .icon,
+.panel-picker-trigger .icon {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 15px;
+  color: #c7c7c7;
+}
+.scene-picker-trigger:hover,
+.panel-picker-trigger:hover {
+  border-color: #858585;
+  background: #303030;
+}
+.scene-picker-trigger:disabled { opacity: .55; cursor: default; }
+.picker-popover {
+  position: absolute;
+  z-index: 120;
+  top: calc(100% + 6px);
+  right: 0;
+  display: grid;
+  gap: 3px;
+  min-width: 208px;
+  max-width: min(300px, calc(100vw - 20px));
+  max-height: min(62vh, 420px);
+  overflow: auto;
+  padding: 6px;
+  border: 1px solid #565656;
+  border-radius: 7px;
+  background: #222;
+  box-shadow: 0 16px 42px rgba(0,0,0,.62);
+}
+.picker-popover[hidden] { display: none; }
+.picker-popover [role="option"],
+.picker-popover > button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 11px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #e7e7e7;
+  font-size: 12px;
+  text-align: left;
+}
+.picker-popover [role="option"]:hover,
+.picker-popover [role="option"][aria-selected="true"],
+.picker-popover > button:hover {
+  background: #3a3a3a;
+  color: #fff;
+}
+.picker-popover [role="option"][aria-selected="true"]::after {
+  content: "✓";
+  color: #d8d8d8;
+}
+.picker-popover small {
+  color: #a6a6a6;
+  font-size: 9px;
+  letter-spacing: .08em;
+}
+.picker-empty { margin: 0; padding: 12px; color: #aaa; font-size: 12px; }
+.mobile-panel-picker { display: none; position: relative; flex: 0 0 auto; }
+.mobile-panel-picker .panel-picker-trigger { min-width: 112px; width: 100%; }
+.panel-picker-popover { right: 0; min-width: 184px; }
+.viewport-heading { overflow: visible; }
+.viewport-title-button {
+  color: #e8e8e8;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .13em;
+}
+.viewport-status-overlay {
+  position: absolute;
+  z-index: 35;
+  inset: 39px 0 0;
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  padding: 18px;
+  background: rgba(3,4,6,.94);
+}
+.viewport-status-overlay[hidden] { display: none; }
+.viewport-status-card {
+  width: min(100%, 520px);
+  padding: 22px;
+  border: 1px solid #555;
+  border-radius: 8px;
+  background: #1b1b1b;
+  color: #e8e8e8;
+  box-shadow: 0 18px 50px rgba(0,0,0,.5);
+}
+.viewport-status-card > strong {
+  display: block;
+  color: #f0c3c3;
+  font-size: 12px;
+  letter-spacing: .1em;
+}
+.viewport-status-card p {
+  margin: 12px 0;
+  color: #c4c4c4;
+  font-size: 13px;
+  line-height: 1.65;
+}
+.viewport-status-card details { margin-top: 14px; border-top: 1px solid #414141; padding-top: 12px; }
+.viewport-status-card summary { color: #ddd; font-size: 12px; cursor: pointer; }
+.viewport-status-card pre {
+  max-height: 180px;
+  overflow: auto;
+  margin: 9px 0 0;
+  color: #d0a9a9;
+  font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.viewport.is-fullscreen {
+  position: fixed !important;
+  z-index: 1000 !important;
+  inset: 0 !important;
+  display: block !important;
+  width: 100vw !important;
+  height: 100dvh !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  border: 0;
+  background: #020307;
+}
+.viewport.is-fullscreen .viewport-heading {
+  position: absolute;
+  z-index: 8;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 0;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  background: transparent;
+  pointer-events: none;
+}
+.viewport.is-fullscreen .viewport-title-button,
+.viewport.is-fullscreen .scene-picker,
+.viewport.is-fullscreen .scene-switcher > [data-action="create-scene"],
+.viewport.is-fullscreen .scene-switcher > [data-action="scene-options"] { display: none; }
+.viewport.is-fullscreen .viewport__canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.viewport.is-fullscreen .scene-fullscreen-exit {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
+  border: 1px solid rgba(220,220,220,.35);
+  border-radius: 50%;
+  background: rgba(20,20,20,.78);
+  color: #fff;
+  font-size: 24px;
+  line-height: 1;
+  pointer-events: auto;
+  backdrop-filter: blur(12px);
+}
+.viewport.is-fullscreen .viewport-status-overlay { inset: 0; }
+
+@media (max-width: 900px) {
+  .menubar { position: relative; z-index: 14; gap: 5px; }
+  .menubar .menu-group { min-width: 0; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+  .menubar .menu-group::-webkit-scrollbar { display: none; }
+  .menubar button { min-height: 32px; padding-inline: 8px; font-size: 11px; }
+  .menubar .scene-menu-button { min-width: 58px; }
+  .menu-context { max-width: 82px; }
+  .toolbar { position: relative; z-index: 13; min-height: 50px; }
+  .mobile-panel-picker { display: block; }
+  .mobile-panel-picker .panel-picker-trigger { min-height: 38px; font-size: 12px; }
+  .viewport-heading { height: 44px; }
+  .viewport__canvas { inset: 44px 0 0; height: calc(100% - 44px); }
+  .viewport-status-overlay { inset: 44px 0 0; padding: 14px; }
+  .viewport-status-card { padding: 18px; }
+  .tree-entry { height: 43px; }
+  .tree-expander, .tree-expander-spacer { width: 34px; flex-basis: 34px; height: 37px; }
+  .tree-expander .icon { width: 17px; height: 17px; }
+  .tree-row { min-height: 43px; font-size: 13px; }
+  .panel-heading { font-size: 12px; }
+  .empty-state { font-size: 13px; }
+  .property-field { font-size: 14px; }
+  .search-box input { font-size: 13px; }
+  .asset-name { font-size: 12px; }
+  .console-output { font-size: 12px; }
+  .viewport.is-fullscreen .viewport-heading { height: 0; }
+  .viewport.is-fullscreen .viewport__canvas { inset: 0; height: 100%; }
+}
+@media (max-width: 520px) {
+  .menubar { gap: 2px; padding-inline: 4px; }
+  .menubar .menu-group { flex: 1 1 auto; }
+  .menubar button { min-height: 32px; padding: 5px 6px; font-size: 10px; }
+  .menubar .scene-menu-button { min-width: 54px; padding-inline: 7px; }
+  .menubar .menu-context { display: none; }
+  .menu-actions { gap: 2px; }
+  .menu-actions button { min-width: 30px; width: 30px; min-height: 30px; padding: 5px; }
+  .menu-actions button span { display: none; }
+  .menu-actions button .icon { width: 15px; height: 15px; }
+  .toolbar { gap: 6px; padding-inline: 6px; }
+  .tool-button { min-width: 62px; min-height: 40px; font-size: 10px; }
+  .mobile-panel-picker .panel-picker-trigger { min-width: 106px; }
+  .scene-picker-trigger { min-width: 118px; }
+  .scene-switcher { gap: 4px; }
+  .scene-switcher .small-action { min-width: 34px; min-height: 34px; }
+  .viewport-status-card p { font-size: 12px; }
+}
+
+/* Keep the fullscreen exit reachable even while renderer diagnostics are visible. */
+.viewport.is-fullscreen .scene-fullscreen-exit { z-index: 50; }
