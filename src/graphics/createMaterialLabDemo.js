@@ -191,7 +191,10 @@ export function createMaterialLabDemo() {
 
 export function disposeMaterialLabDemo(root) {
   if (!root?.userData?.ggeDemo || typeof root.userData.ggeDispose !== "function") return false;
+  const dispose = root.userData.ggeDispose;
+  delete root.userData.ggeDispose;
+  delete root.userData.ggeDemo;
   root.removeFromParent();
-  root.userData.ggeDispose();
+  dispose();
   return true;
 }
