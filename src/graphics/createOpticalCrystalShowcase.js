@@ -226,6 +226,7 @@ export function createOpticalCrystalShowcase({ createPhysicalMaterial = null } =
   root.add(halo);
 
   const glowTexture = createRadialGlowTexture();
+  let disposed = false;
   const glowMaterial = new MeshBasicMaterial({
     color: 0x168ed5,
     map: glowTexture,
@@ -294,6 +295,8 @@ export function createOpticalCrystalShowcase({ createPhysicalMaterial = null } =
     bloomObjects: [halo],
     update,
     dispose() {
+      if (disposed) return;
+      disposed = true;
       glowTexture.dispose();
     }
   };
