@@ -55,22 +55,9 @@ export function createEditor(root) {
         </div>
       </div>
       <span class="toolbar-hint" id="selection-label">No selection</span>
-      <div class="mobile-panel-picker" id="mobile-panel-picker">
-        <button class="panel-picker-trigger" id="mobile-panel-trigger" type="button" aria-haspopup="listbox" aria-expanded="false">
-          <span class="picker-label">3D Scene</span>${icon("chevronDown")}
-        </button>
-        <div class="picker-popover panel-picker-popover" id="mobile-panel-popover" role="listbox" aria-label="Editor panels" hidden>
-          <button type="button" role="option" data-panel-option="Scene" aria-selected="true">3D Scene</button>
-          <button type="button" role="option" data-panel-option="Hierarchy" aria-selected="false">Hierarchy</button>
-          <button type="button" role="option" data-panel-option="Project" aria-selected="false">Project</button>
-          <button type="button" role="option" data-panel-option="Inspector" aria-selected="false">Inspector</button>
-          <button type="button" role="option" data-panel-option="Asset Browser" aria-selected="false">Assets</button>
-          <button type="button" role="option" data-panel-option="Console" aria-selected="false">Console</button>
-        </div>
       </div>
-    </div>
     <section class="editor-workspace" id="editor-workspace">
-      <aside class="editor-panel hierarchy-panel" data-panel="Hierarchy"><div class="panel-heading"><strong>HIERARCHY</strong><button class="panel-collapse" data-collapse="Hierarchy" title="Collapse Hierarchy" aria-label="Collapse Hierarchy" aria-expanded="true">${icon("minus")}</button></div><div class="panel-toolbar"><label class="search-box">${icon("search")}<input id="hierarchy-search" type="search" placeholder="Search objects" autocomplete="off"></label><button class="small-action" data-action="create-group" title="Create group">${icon("plus")}<span>Group</span></button></div><div class="hierarchy-tree" id="hierarchy-tree"></div></aside>
+      <aside class="editor-panel hierarchy-panel" data-panel="Hierarchy"><div class="panel-heading"><strong>GRAPH</strong><button class="panel-collapse" data-collapse="Hierarchy" title="Collapse Hierarchy" aria-label="Collapse Hierarchy" aria-expanded="true">${icon("minus")}</button></div><div class="panel-toolbar"><label class="search-box">${icon("search")}<input id="hierarchy-search" type="search" placeholder="Search objects" autocomplete="off"></label><button class="small-action" data-action="create-group" title="Create group">${icon("plus")}<span>Group</span></button></div><div class="hierarchy-tree" id="hierarchy-tree"></div></aside>
       <div class="panel-splitter splitter-left" data-split="left" role="separator" aria-label="Resize Hierarchy panel" aria-orientation="vertical" tabindex="0"></div>
       <main class="viewport" id="viewport" aria-label="3D scene viewport">
         <div class="viewport-heading">
@@ -96,12 +83,12 @@ export function createEditor(root) {
         </div>
       </main>
       <div class="panel-splitter splitter-right" data-split="right" role="separator" aria-label="Resize Inspector panel" aria-orientation="vertical" tabindex="0"></div>
-      <aside class="editor-panel inspector-panel" data-panel="Inspector"><div class="panel-heading"><strong>INSPECTOR</strong><button class="panel-collapse" data-collapse="Inspector" title="Collapse Inspector" aria-label="Collapse Inspector" aria-expanded="true">${icon("minus")}</button></div><div class="panel-toolbar inspector-toolbar"><label class="search-box">${icon("search")}<input id="inspector-search" type="search" placeholder="Search properties" autocomplete="off"></label></div><div class="inspector-content" id="inspector-content"><div class="empty-state">Select an object to inspect its properties.</div></div></aside>
+      <aside class="editor-panel inspector-panel" data-panel="Inspector"><div class="panel-heading"><strong>INSPECTOR</strong><button class="panel-collapse" data-collapse="Inspector" title="Collapse Inspector" aria-label="Collapse Inspector" aria-expanded="true">${icon("minus")}</button></div><div class="panel-toolbar inspector-toolbar"><label class="search-box">${icon("search")}<input id="inspector-search" type="search" placeholder="Search properties" autocomplete="off"></label></div><div class="inspector-content" id="inspector-content"><div class="empty-state">Select an object in Graph to inspect its properties.</div></div></aside>
       <div class="panel-splitter splitter-bottom" data-split="bottom" role="separator" aria-label="Resize bottom dock" aria-orientation="horizontal" tabindex="0"></div>
       <section class="bottom-dock">
         <section class="editor-panel project-panel" data-panel="Project">
-          <div class="panel-heading"><strong>PROJECT</strong><button class="panel-collapse" data-collapse="Project" title="Collapse Project" aria-label="Collapse Project" aria-expanded="true">${icon("minus")}</button></div>
-          <div class="panel-toolbar"><label class="search-box">${icon("search")}<input id="project-search" type="search" placeholder="Search project" autocomplete="off"></label></div>
+          <div class="panel-heading"><strong>ASSETS BROWSER</strong><button class="panel-collapse" data-collapse="Project" title="Collapse Project" aria-label="Collapse Project" aria-expanded="true">${icon("minus")}</button></div>
+          <div class="panel-toolbar"><label class="search-box">${icon("search")}<input id="project-search" type="search" placeholder="Search assets browser" autocomplete="off"></label></div>
           <div class="project-tree" id="project-tree"></div>
         </section>
         <div class="bottom-splitter project-splitter" data-split="project" role="separator" aria-label="Resize Project panel" aria-orientation="vertical" tabindex="0"></div>
@@ -116,13 +103,15 @@ export function createEditor(root) {
           <div class="console-output" id="console-output" aria-live="polite"></div>
         </section>
       </section>
-      <nav class="mobile-panel-nav" id="mobile-panel-nav" aria-label="Editor panels">
-        <button type="button" data-mobile-panel="Scene" aria-pressed="true">${icon("cube")}<span>Scene</span></button>
-        <button type="button" data-mobile-panel="Hierarchy" aria-pressed="false">${icon("object")}<span>Hierarchy</span></button>
-        <button type="button" data-mobile-panel="Project" aria-pressed="false">${icon("folder")}<span>Project</span></button>
-        <button type="button" data-mobile-panel="Inspector" aria-pressed="false">${icon("edit")}<span>Inspector</span></button>
-        <button type="button" data-mobile-panel="Asset Browser" aria-pressed="false">${icon("image")}<span>Assets</span></button>
-        <button type="button" data-mobile-panel="Console" aria-pressed="false">${icon("more")}<span>Console</span></button>
+      <nav class="mobile-main-nav" id="mobile-main-nav" aria-label="Main workspace">
+        <button type="button" data-main-panel="Graph" aria-selected="true">Graph</button>
+        <button type="button" data-main-panel="Preview" aria-selected="false">Preview</button>
+        <button type="button" data-main-panel="Inspector" aria-selected="false">Inspector</button>
+      </nav>
+      <nav class="mobile-dock-nav" id="mobile-dock-nav" aria-label="Workspace dock">
+        <button type="button" data-dock-panel="Project" aria-selected="true">Assets Browser</button>
+        <button type="button" data-dock-panel="Asset Browser" aria-selected="false">Assets</button>
+        <button type="button" data-dock-panel="Console" aria-selected="false">Console</button>
       </nav>
     </section>
     
@@ -130,7 +119,7 @@ export function createEditor(root) {
   </main>`;
   const $ = s => root.querySelector(s), viewport=$("#viewport"), status=$("#engine-status"), dot=$("#engine-status-dot");
   const hierarchy=$("#hierarchy-tree"), inspector=$("#inspector-content"), assetsEl=$("#asset-grid"), projectTree=$("#project-tree"), toast=$("#editor-toast"), contextMenu=$("#editor-context-menu");
-  let engine=null, scene=null, gizmo=null, selected=null, mode="select", assets=[], mobilePanel="Scene", toastTimer, pendingProject=null;
+  let engine=null, scene=null, gizmo=null, selected=null, mode="select", assets=[], toastTimer, pendingProject=null;
   let sceneWorkspace=null, contextTarget=null, longPressTimer=0, suppressClickUntil=0, suppressClickTarget=null, longPressOrigin=null;
   let activeBackend="WEBGPU";
   let demoGroup=null, demoRestore=null;
@@ -490,17 +479,48 @@ export function createEditor(root) {
     el.querySelector("button")?.focus({preventScroll:true});
   }
   function setMobilePanel(name){
-    mobilePanel=name;
-    root.querySelectorAll("[data-panel]").forEach(p=>p.classList.toggle("mobile-active",p.dataset.panel===name));
-    viewport.classList.toggle("mobile-active",name==="Scene");
-    const labels={"Scene":"3D Scene","Hierarchy":"Hierarchy","Project":"Project","Inspector":"Inspector","Asset Browser":"Assets","Console":"Console"};
-    const trigger=$("#mobile-panel-trigger");
-    const label=trigger?.querySelector(".picker-label");
-    if(label)label.textContent=labels[name]||name;
-    root.querySelectorAll("[data-panel-option]").forEach(option=>option.setAttribute("aria-selected",String(option.dataset.panelOption===name)));
-    root.querySelectorAll("[data-mobile-panel]").forEach(button=>button.setAttribute("aria-pressed",String(button.dataset.mobilePanel===name)));
-    closePanelPicker();
-    if(name==="Scene")requestAnimationFrame(()=>engine?._handleResize?.());
+    const mainPanels={
+      Graph:root.querySelector(".hierarchy-panel"),
+      Preview:viewport,
+      Scene:viewport,
+      Inspector:root.querySelector(".inspector-panel")
+    };
+    if(mainPanels[name]){
+      const activeName=name==="Scene"?"Preview":name;
+      for(const [panelName,panel] of Object.entries(mainPanels)){
+        if(panelName==="Scene")continue;
+        panel.classList.toggle("mobile-active",panelName===activeName);
+      }
+      root.querySelectorAll("[data-main-panel]").forEach(button=>{
+        button.setAttribute("aria-selected",String(button.dataset.mainPanel===activeName));
+      });
+      closePanelPicker();
+      if(activeName==="Preview"){
+        engine?._handleResize?.();
+        requestAnimationFrame(()=>engine?._handleResize?.());
+      }
+      return;
+    }
+    const dockAliases={
+      "Assets Browser":"Project",
+      "Project":"Project",
+      "Assets":"Asset Browser",
+      "Asset Browser":"Asset Browser",
+      "Console":"Console"
+    };
+    const dockName=dockAliases[name];
+    if(!dockName)return;
+    const dockPanels={
+      Project:root.querySelector(".project-panel"),
+      "Asset Browser":root.querySelector(".asset-panel"),
+      Console:root.querySelector(".console-panel")
+    };
+    for(const [panelName,panel] of Object.entries(dockPanels)){
+      panel.classList.toggle("mobile-active",panelName===dockName);
+    }
+    root.querySelectorAll("[data-dock-panel]").forEach(button=>{
+      button.setAttribute("aria-selected",String(button.dataset.dockPanel===dockName));
+    });
   }
   function setSceneFullscreen(enabled){
     const active=Boolean(enabled);
@@ -508,7 +528,7 @@ export function createEditor(root) {
     root.querySelectorAll(".scene-menu-button").forEach(button=>button.setAttribute("aria-pressed",String(active)));
     closeScenePicker();
     closePanelPicker();
-    if(active)setMobilePanel("Scene");
+    if(active)setMobilePanel("Preview");
     engine?._handleResize?.();
     requestAnimationFrame(()=>engine?._handleResize?.());
   }
@@ -650,8 +670,10 @@ export function createEditor(root) {
     if(panelPickerTrigger){togglePanelPicker();return;}
     const panelOption=e.target.closest("[data-panel-option]");
     if(panelOption){setMobilePanel(panelOption.dataset.panelOption);$("#mobile-panel-trigger").focus({preventScroll:true});return;}
-    const mobilePanelButton=e.target.closest("[data-mobile-panel]");
-    if(mobilePanelButton){setMobilePanel(mobilePanelButton.dataset.mobilePanel);return;}
+    const mainPanelButton=e.target.closest("[data-main-panel]");
+    if(mainPanelButton){setMobilePanel(mainPanelButton.dataset.mainPanel);return;}
+    const dockPanelButton=e.target.closest("[data-dock-panel]");
+    if(dockPanelButton){setMobilePanel(dockPanelButton.dataset.dockPanel);return;}
     const contextAction=e.target.closest("[data-context-action]");if(contextAction){handleContextAction(contextAction.dataset.contextAction);return;}
     if(Date.now()<suppressClickUntil&&suppressClickTarget&&e.target.closest("[data-context-asset],[data-context-object],[data-context-scene]")===suppressClickTarget){e.preventDefault();e.stopPropagation();suppressClickTarget=null;return;}
     if(!contextMenu.hidden&&!e.target.closest("#editor-context-menu"))closeContextMenu();
@@ -751,7 +773,7 @@ export function createEditor(root) {
       }
       saveLayout();
     });
-  });restoreLayout();drawTree();drawAssets();drawProjectTree();drawInspector();drawSceneSelector();setMobilePanel("Scene");logConsole("Editor ready.");
+  });restoreLayout();drawTree();drawAssets();drawProjectTree();drawInspector();drawSceneSelector();setMobilePanel("Graph");setMobilePanel("Project");logConsole("Editor ready.");
   return {
     viewport,
     attachEngine,
