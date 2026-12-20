@@ -50,6 +50,7 @@ function injectMotionShader(shader) {
   const outputMarker = "#include <opaque_fragment>";
   if (!shader.vertexShader.includes(commonMarker) ||
       !shader.vertexShader.includes(projectMarker) ||
+      !shader.fragmentShader.includes(commonMarker) ||
       !shader.fragmentShader.includes(outputMarker)) {
     throw new Error("WebGL motion vector shader could not locate required MeshBasicMaterial chunks.");
   }
@@ -129,6 +130,7 @@ export class WebGLMotionVectorPass {
     this.previousWorldMatrices = new WeakMap();
     this.shaderRefs = new Set();
     this.attachedObjects = new Set();
+    this.originalHooks = new Map();
     this.disposed = false;
     this.initialized = false;
 
@@ -174,7 +176,7 @@ export class WebGLMotionVectorPass {
     const previousAfter = object.onAfterRender;
     const pass = this;
     object.onBeforeRender = function (renderer, scene, camera, geometry, material, group) {
-      previousBefore.call(this, renderer, scene, camera, geometry, material, group);
+      previousBefore?.call(this, renderer, scene, camera, geometry, material, group);
       const previousWorld = pass.previousWorldMatrices.get(this);
       const motionValid = pass.valid && previousWorld && pass.#isSupportedObject(this);
       for (const shader of pass.shaderRefs) {
@@ -190,7 +192,7 @@ export class WebGLMotionVectorPass {
       }
     };
     object.onAfterRender = function (renderer, scene, camera, geometry, material, group) {
-      previousAfter.call(this, renderer, scene, camera, geometry, material, group);
+      previousAfter?.call(this, renderer, scene, camera, geometry, material, group);
       let previous = pass.previousWorldMatrices.get(this);
       if (!previous) {
         previous = new Matrix4();
@@ -199,6 +201,10 @@ export class WebGLMotionVectorPass {
       previous.copy(this.matrixWorld);
     };
     this.attachedObjects.add(object);
+    this.originalHooks.set(object, {
+      before: previousBefore,
+      after: previousAfter
+    });
     this.previousWorldMatrices.set(object, new Matrix4().copy(object.matrixWorld));
   }
 
@@ -212,11 +218,11 @@ export class WebGLMotionVectorPass {
     });
     for (const object of this.attachedObjects) {
       if (currentObjects.has(object)) continue;
-      const hooks = object.userData?.ggeMotionOriginalHooks;
+      const hooks = this.originalHooks.get(object);
       if (hooks) {
         object.onBeforeRender = hooks.before;
         object.onAfterRender = hooks.after;
-        delete object.userData.ggeMotionOriginalHooks;
+        this.originalHooks.delete(object);
       }
       this.attachedObjects.delete(object);
     }
@@ -342,14 +348,15 @@ export class WebGLMotionVectorPass {
   dispose() {
     if (this.disposed) return;
     for (const object of this.attachedObjects) {
-      const hooks = object.userData?.ggeMotionOriginalHooks;
+      const hooks = this.originalHooks.get(object);
       if (hooks) {
         object.onBeforeRender = hooks.before;
         object.onAfterRender = hooks.after;
-        delete object.userData.ggeMotionOriginalHooks;
+        this.originalHooks.delete(object);
       }
     }
     this.attachedObjects.clear();
+    this.originalHooks.clear();
     this.shaderRefs.clear();
     this.target?.dispose();
     this.material.dispose();
