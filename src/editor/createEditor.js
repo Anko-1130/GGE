@@ -620,7 +620,37 @@ export function createEditor(root) {
   root.addEventListener("keydown",e=>{const item=e.target.closest("#editor-context-menu button, #menu-popover button");if(item&&["ArrowDown","ArrowUp","Home","End"].includes(e.key)){e.preventDefault();const buttons=[...item.parentElement.querySelectorAll("button:not(:disabled)")],i=buttons.indexOf(item),next=e.key==="Home"?0:e.key==="End"?buttons.length-1:(i+(e.key==="ArrowDown"?1:-1)+buttons.length)%buttons.length;buttons[next]?.focus();return;}if(e.key==="Escape"&&!$("#scene-select-popover").hidden){closeScenePicker();return;}if(e.key==="Escape"&&!$("#mobile-panel-popover").hidden){closePanelPicker();return;}if(e.key==="Escape"&&viewport.classList.contains("is-fullscreen")){setSceneFullscreen(false);return;}if(e.key==="Escape"&&!contextMenu.hidden){closeContextMenu();return;}if(e.key==="Escape"&&!menuPopover.hidden){menuPopover.hidden=true;delete menuPopover.dataset.menuName;return;}if(["INPUT","TEXTAREA"].includes(e.target.tagName))return;if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="s"){e.preventDefault();saveProject();}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="d"){e.preventDefault();duplicate();}else if(["q","w","e","r"].includes(e.key.toLowerCase()))setMode(({q:"select",w:"translate",e:"rotate",r:"scale"})[e.key.toLowerCase()]);else if(e.key==="Delete"||e.key==="Backspace")removeSelected();else if(e.key.toLowerCase()==="f"&&selected&&engine?.controls){engine.controls.target.copy(selected.getWorldPosition(new Vector3()));engine.controls.update();}});
   $("#asset-input").addEventListener("change",e=>{void importFiles([...e.target.files]);e.target.value="";});$("#project-input").addEventListener("change",e=>{if(e.target.files[0])void loadProject(e.target.files[0]);e.target.value="";});
   const raycaster=new Raycaster(),pointer=new Vector2();let pointerStart=null;viewport.addEventListener("pointerdown",e=>{pointerStart={x:e.clientX,y:e.clientY};});viewport.addEventListener("pointerup",e=>{if(!pointerStart||!engine||!scene||!engine.renderer?.domElement)return;const moved=Math.hypot(e.clientX-pointerStart.x,e.clientY-pointerStart.y);pointerStart=null;if(moved>5||gizmo?.dragging)return;const rect=engine.renderer.domElement.getBoundingClientRect();pointer.set(((e.clientX-rect.left)/rect.width)*2-1,-((e.clientY-rect.top)/rect.height)*2+1);raycaster.setFromCamera(pointer,engine.camera);const hits=raycaster.intersectObjects(scene.children.filter(isPickable),true);const hit=hits.find(item=>isPickable(item.object));select(hit?.object||null);});viewport.addEventListener("dragover",e=>{e.preventDefault();viewport.classList.add("drop-target");});viewport.addEventListener("dragleave",()=>viewport.classList.remove("drop-target"));viewport.addEventListener("drop",e=>{e.preventDefault();viewport.classList.remove("drop-target");void importFiles([...e.dataTransfer.files]);});assetsEl.addEventListener("dragover",e=>e.preventDefault());assetsEl.addEventListener("drop",e=>{e.preventDefault();void importFiles([...e.dataTransfer.files]);});
-  root.querySelectorAll("[data-split]").forEach(s=>s.addEventListener("pointerdown",e=>resize(s,e)));restoreLayout();drawTree();drawAssets();drawProjectTree();drawInspector();drawSceneSelector();setMobilePanel("Scene");logConsole("Editor ready.");
+  root.querySelectorAll("[data-split]").forEach(split=>{
+    split.addEventListener("pointerdown",event=>resize(split,event));
+    split.addEventListener("keydown",event=>{
+      const horizontal=split.dataset.split==="bottom";
+      const negative=horizontal?event.key==="ArrowUp":event.key==="ArrowLeft";
+      const positive=horizontal?event.key==="ArrowDown":event.key==="ArrowRight";
+      if(!negative&&!positive)return;
+      event.preventDefault();
+      const direction=negative?-1:1,step=event.shiftKey?32:12;
+      const workspace=$("#editor-workspace").getBoundingClientRect();
+      const dock=$(".bottom-dock").getBoundingClientRect();
+      const value=(property,fallback)=>parseFloat(getComputedStyle(root).getPropertyValue(property))||fallback;
+      if(split.dataset.split==="left"){
+        const current=root.querySelector(".hierarchy-panel").getBoundingClientRect().width;
+        root.style.setProperty("--left-width",Math.max(190,Math.min(360,current+direction*step))+"px");
+      }else if(split.dataset.split==="right"){
+        const current=root.querySelector(".inspector-panel").getBoundingClientRect().width;
+        root.style.setProperty("--right-width",Math.max(240,Math.min(420,current-direction*step))+"px");
+      }else if(split.dataset.split==="bottom"){
+        const current=workspace.bottom-dock.top;
+        root.style.setProperty("--bottom-height",Math.max(150,Math.min(workspace.height*.45,current-direction*step))+"px");
+      }else if(split.dataset.split==="project"){
+        const current=root.querySelector(".project-panel").getBoundingClientRect().width;
+        root.style.setProperty("--project-width",Math.max(160,Math.min(320,current+direction*step))+"px");
+      }else if(split.dataset.split==="console"){
+        const current=root.querySelector(".console-panel").getBoundingClientRect().width;
+        root.style.setProperty("--console-width",Math.max(210,Math.min(420,current-direction*step))+"px");
+      }
+      saveLayout();
+    });
+  });restoreLayout();drawTree();drawAssets();drawProjectTree();drawInspector();drawSceneSelector();setMobilePanel("Scene");logConsole("Editor ready.");
   return {
     viewport,
     attachEngine,
