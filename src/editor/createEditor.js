@@ -211,7 +211,16 @@ export function createEditor(root) {
     if(button)button.textContent="Remove Demo";
     notify("Material Lab opened");
   }
-  function saveProject(){const activeScene=scene||pendingProject;if(!activeScene){notify("No project scene to save.");return;}const projectName=($("#project-name").textContent||"Untitled Project").trim()||"Untitled Project";const documents=sceneWorkspace?.scenes||[{id:"main",name:activeScene.name||"Main Scene",scene:activeScene,locked:false}];const serialized=documents.map(doc=>{const helper=gizmo?.getHelper();if(helper&&doc.scene===scene)doc.scene.remove(helper);const value=doc.scene.toJSON();if(helper&&doc.scene===scene)doc.scene.add(helper);return {id:doc.id,name:doc.name,locked:doc.locked,scene:value};});const data=JSON.stringify({format:"GGE_PROJECT",version:2,name:projectName,activeSceneId:sceneWorkspace?.activeId||documents[0].id,scenes:serialized});const url=URL.createObjectURL(new Blob([data],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download=(projectName.replace(/[\\:*?"<>|]/g,"_").replace(/\//g,"_")||"Untitled Project")+".gge";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notify("Project saved");}
+  function saveProject(){const activeScene=scene||pendingProject;if(!activeScene){notify("No project scene to save.");return;}const projectName=($("#project-name").textContent||"Untitled Project").trim()||"Untitled Project";const documents=sceneWorkspace?.scenes||[{id:"main",name:activeScene.name||"Main Scene",scene:activeScene,locked:false}];const serialized=documents.map(doc=>{
+      const helper=gizmo?.getHelper();
+      const environment=doc.scene.children.filter(object=>object.userData?.ggeEnvironment);
+      if(helper&&doc.scene===scene)doc.scene.remove(helper);
+      for(const object of environment)doc.scene.remove(object);
+      const value=doc.scene.toJSON();
+      for(const object of environment)doc.scene.add(object);
+      if(helper&&doc.scene===scene)doc.scene.add(helper);
+      return {id:doc.id,name:doc.name,locked:doc.locked,scene:value};
+    });const data=JSON.stringify({format:"GGE_PROJECT",version:2,name:projectName,activeSceneId:sceneWorkspace?.activeId||documents[0].id,scenes:serialized});const url=URL.createObjectURL(new Blob([data],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download=(projectName.replace(/[\\:*?"<>|]/g,"_").replace(/\//g,"_")||"Untitled Project")+".gge";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notify("Project saved");}
   async function loadProject(file){
     try{
       const data=JSON.parse(await file.text());
