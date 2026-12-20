@@ -1,8 +1,25 @@
 import { createWriteStream } from "node:fs";
+import { Transform } from "node:stream";
 import { mkdir, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { pipeline } from "node:stream/promises";
+
+function enforceStreamSize(body, expectedBytes) {
+  if (!Number.isSafeInteger(expectedBytes) || expectedBytes < 0) return body;
+  let total = 0;
+  return new Transform({
+    transform(chunk, encoding, callback) {
+      total += chunk.length;
+      if (total > expectedBytes) return callback(new Error("Artifact upload exceeds the declared size."));
+      callback(null, chunk);
+    },
+    flush(callback) {
+      if (total !== expectedBytes) return callback(new Error("Artifact upload size does not match the declared size."));
+      callback();
+    }
+  });
+}
 
 function assertSafeKey(key) {
   if (typeof key !== "string" || !key || key.includes("\0")) throw new Error("Invalid artifact key: empty or malformed.");
@@ -26,11 +43,8 @@ export class LocalArtifactStore {
     await mkdir(path.dirname(target), { recursive: true });
     const temporary = target + "." + randomUUID() + ".upload";
     try {
-      await pipeline(body, createWriteStream(temporary, { flags: "wx", mode: 0o600 }));
+      await pipeline(enforceStreamSize(body, contentLength), createWriteStream(temporary, { flags: "wx", mode: 0o600 }));
       const info = await stat(temporary);
-      if (Number.isSafeInteger(contentLength) && info.size !== contentLength) {
-        throw new Error("Uploaded artifact size does not match the declared size.");
-      }
       await rename(temporary, target);
       return { size: info.size };
     } catch (error) {
@@ -55,7 +69,7 @@ export class S3ArtifactStore {
   async put(key, body, { contentLength, contentType = "application/octet-stream" } = {}) {
     const { PutObjectCommand } = this.commands;
     const result = await this.client.send(new PutObjectCommand({
-      Bucket: this.bucket, Key: assertSafeKey(key), Body: body,
+      Bucket: this.bucket, Key: assertSafeKey(key), Body: enforceStreamSize(body, contentLength),
       ContentLength: contentLength, ContentType: contentType
     }));
     return { etag: result.ETag ?? null, size: contentLength ?? null };
