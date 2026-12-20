@@ -1,3 +1,5 @@
+import { inspectAssetInBackground } from "./asset-preparation.js";
+
 async function request(path, options = {}) {
   const response = await fetch(path, {
     credentials: "same-origin", ...options,
@@ -30,7 +32,8 @@ export const ggeApi = Object.freeze({
   getJob: id => request("/api/jobs/" + encodeURIComponent(id)),
   listAssets: projectId => request("/api/projects/" + encodeURIComponent(projectId) + "/assets"),
   async uploadAsset(projectId, file) {
-    if (!(file instanceof Blob)) throw new TypeError("uploadAsset expects a File or Blob.");
+    if (typeof Blob === "undefined" || !(file instanceof Blob)) throw new TypeError("uploadAsset expects a File or Blob.");
+    const inspection = await inspectAssetInBackground(file);
     const created = await request("/api/projects/" + encodeURIComponent(projectId) + "/assets", {
       method: "POST",
       body: JSON.stringify({ name: file.name || "asset.bin", mimeType: file.type || "application/octet-stream", size: file.size })
@@ -47,7 +50,7 @@ export const ggeApi = Object.freeze({
       error.payload = payload;
       throw error;
     }
-    return payload;
+    return { ...payload, inspection };
   },
   downloadAsset: id => "/api/assets/" + encodeURIComponent(id) + "/content"
 });

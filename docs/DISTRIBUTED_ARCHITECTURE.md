@@ -8,7 +8,7 @@ GGE is split into independent runtime roles. The browser editor, interactive gra
 |---|---|---|
 | Editor application | Workspace, UI, input, project and asset management | Browser main thread |
 | Interactive graphics | Input-coupled viewport rendering | Local device GPU |
-| Browser preparation | Lightweight parsing, previews and non-blocking CPU tasks | Web Workers |
+| Browser preparation | Lightweight asset-header inspection before upload | Dedicated module Web Worker |
 | Application API | Sessions, projects, authorization, job admission and SSE | Node web service |
 | Durable queue | Retryable, leased jobs and worker heartbeats | PostgreSQL |
 | CPU workers | Validation, inspection, indexing, import preparation and CPU transformations | Independent Node worker processes |
@@ -43,11 +43,11 @@ A GPU worker adapter is an independently deployed Node module that exports creat
 ## Asset lifecycle
 
 1. The editor registers asset metadata with POST /api/projects/:projectId/assets.
-2. The API returns a same-origin upload endpoint. The browser streams the binary body without base64 encoding and without loading the complete file into JavaScript memory.
-3. The API streams the body to the configured artifact store and verifies the stored size.
+3. The API returns a same-origin upload endpoint. The browser streams the binary body without base64 encoding and without loading the complete file into JavaScript memory.
+4. The API streams the body to the configured artifact store and enforces the declared size while streaming.
 4. Metadata is marked ready and an asset.inspect CPU job is queued.
-5. Workers read source and generated objects from artifact storage. PostgreSQL stores identity, ownership, state and metadata—not binary asset payloads.
-6. Generated artifacts use stable object keys and are referenced by job results and asset records.
+6. Workers read source and generated objects from artifact storage. PostgreSQL stores identity, ownership, state and metadata—not binary asset payloads.
+7. Generated artifacts use stable object keys and are referenced by job results and asset records.
 
 Local development uses .data/objects. Production requires an S3-compatible bucket (GGE_S3_BUCKET, region, endpoint and credentials). The current upload route is same-origin and streams through the API, so bucket CORS is not required.
 
