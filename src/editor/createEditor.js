@@ -414,11 +414,30 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
     if(picker)picker.hidden=true;
     trigger?.setAttribute("aria-expanded","false");
   }
+  function bindGizmo(camera){
+    gizmo=new TransformControls(camera,engine.renderer.domElement);
+    gizmo.addEventListener("dragging-changed",event=>{if(engine.controls)engine.controls.enabled=!event.value;});
+    gizmo.addEventListener("objectChange",refreshInspectorValues);
+  }
   function activateSceneDocument(doc){
     if(!doc?.scene?.isScene)return;
-    if(gizmo){gizmo.detach();const helper=gizmo.getHelper?.();if(helper?.parent)helper.parent.remove(helper);}
+    const nextCamera=doc.camera||engine?.camera||null;
+    const cameraChanged=!!(engine&&nextCamera&&engine.camera!==nextCamera);
+    if(gizmo){
+      gizmo.detach();
+      const helper=gizmo.getHelper?.();
+      if(helper?.parent)helper.parent.remove(helper);
+      if(cameraChanged){gizmo.dispose?.();gizmo=null;}
+    }
     scene=doc.scene;
-    if(engine){if(activeBackend==="WEBGL2")engine.setScene(scene,engine.camera,{update:doc.update||null});else engine.setScene(scene,engine.camera);}
+    if(engine){
+      const camera=nextCamera||engine.camera;
+      if(activeBackend==="WEBGL2")engine.setScene(scene,camera,{update:doc.update||null});
+      else engine.setScene(scene,camera);
+      if(doc.controlsFactory)engine.setControls(doc.controlsFactory(engine.renderer.domElement));
+      else if(cameraChanged)engine.setControls(createSceneOrbitControls(camera,engine.renderer.domElement));
+      if(cameraChanged||!gizmo)bindGizmo(camera);
+    }
     if(gizmo)scene.add(gizmo.getHelper());
     select(null);
   }
@@ -430,10 +449,31 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
       const previousHelper=gizmo.getHelper?.();
       if(previousHelper?.parent)previousHelper.parent.remove(previousHelper);
       gizmo.dispose?.();
+      gizmo=null;
     }
-    engine=e;const statusOverlay=$("#viewport-status-overlay");if(statusOverlay)statusOverlay.hidden=true;if(!sceneWorkspace){scene=s;sceneWorkspace=new SceneWorkspace(s);sceneWorkspace.active.update=update;}else{scene=sceneWorkspace.active.scene;if(scene!==s){if(activeBackend==="WEBGL2")engine.setScene(scene,engine.camera,{update:sceneWorkspace.active.update||null});else engine.setScene(scene,engine.camera);}}gizmo=new TransformControls(engine.camera,engine.renderer.domElement);
-    gizmo.addEventListener("dragging-changed",ev=>{if(engine.controls)engine.controls.enabled=!ev.value;});
-    gizmo.addEventListener("objectChange",refreshInspectorValues);scene.add(gizmo.getHelper());
+    engine=e;
+    const statusOverlay=$("#viewport-status-overlay");
+    if(statusOverlay)statusOverlay.hidden=true;
+    if(!sceneWorkspace){
+      scene=s;
+      sceneWorkspace=new SceneWorkspace(s,{
+        camera:engine.camera,
+        controlsFactory:element=>createSceneOrbitControls(engine.camera,element),
+        update
+      });
+    }else{
+      sceneWorkspace.active.camera ||= engine.camera;
+      sceneWorkspace.active.controlsFactory ||= element=>createSceneOrbitControls(sceneWorkspace.active.camera,element);
+      scene=sceneWorkspace.active.scene;
+      const camera=sceneWorkspace.active.camera||engine.camera;
+      if(scene!==s||camera!==engine.camera){
+        if(activeBackend==="WEBGL2")engine.setScene(scene,camera,{update:sceneWorkspace.active.update||null});
+        else engine.setScene(scene,camera);
+        if(sceneWorkspace.active.controlsFactory)engine.setControls(sceneWorkspace.active.controlsFactory(engine.renderer.domElement));
+      }
+    }
+    bindGizmo(engine.camera);
+    scene.add(gizmo.getHelper());
     if(pendingProject){scene.children.filter(o=>!o.isLight&&!o.isCamera&&o!==gizmo.getHelper()).slice().forEach(o=>scene.remove(o));pendingProject.children.filter(o=>!o.isLight&&!o.isCamera).forEach(o=>scene.add(o));pendingProject=null;}
     for(const asset of assets)if(asset.object&&!asset.object.parent)scene.add(asset.object);
     scene.traverse(o=>{if(o.children.length)expandedNodes.add(o.uuid);});
