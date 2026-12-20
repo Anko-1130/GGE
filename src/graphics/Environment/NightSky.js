@@ -51,8 +51,11 @@ function smooth(value) {
 }
 
 function hash2(x, y) {
-  const value = Math.sin(x * 127.1 + y * 311.7 + 41.73) * 43758.5453123;
-  return value - Math.floor(value);
+  let value = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + 41) | 0;
+  value ^= value >>> 13;
+  value = Math.imul(value, 1274126177);
+  value ^= value >>> 16;
+  return (value >>> 0) / 4294967295;
 }
 
 function noise2(x, y) {
@@ -269,6 +272,15 @@ function createSkyRoot() {
 export function ensureNightSky(scene) {
   if (!scene?.isScene) throw new TypeError("Night sky requires a Three.js Scene.");
   scene.background = new Color("#020307");
+  for (const legacy of scene.children.filter(object =>
+    object.userData?.ggeEnvironment && object.name === "GGE Night Sky"
+  )) {
+    scene.remove(legacy);
+    legacy.geometry?.dispose?.();
+    for (const material of Array.isArray(legacy.material) ? legacy.material : [legacy.material]) {
+      material?.dispose?.();
+    }
+  }
   let sky = scene.children.find(object => object.userData?.ggeEnvironment && object.name === ROOT_NAME);
   if (!sky) {
     sky = createSkyRoot();
