@@ -1692,6 +1692,10 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 /* Dedicated mobile workspace: a primary editor surface, a separate lower
    dock, and two persistent navigation rows. Never squeeze the desktop grid. */
 @media (max-width: 900px) {
+  .app-shell {
+    grid-template-rows: 48px 34px 46px minmax(0, 1fr) !important;
+  }
+  .toolbar { display: flex !important; }
   .editor-workspace {
     display: block !important;
     position: relative;
