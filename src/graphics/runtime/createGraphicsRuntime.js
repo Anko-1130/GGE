@@ -34,9 +34,9 @@ export function createGraphicsRuntime({
     ] = await Promise.all([
       import("../../core/Engine.js"),
       import("../createShowcaseScene.js"),
-      import("../../core/Renderer/WebGPU/VisibilityCullingPlugin.js"),
-      import("../../core/Renderer/WebGPU/ClusteredLightingValidationPlugin.js"),
-      import("../../core/Renderer/WebGPU/ShaderValidationPlugin.js"),
+      import("../../graphics/WebGPU/VisibilityCullingPlugin.js"),
+      import("../../graphics/WebGPU/ClusteredLightingValidationPlugin.js"),
+      import("../../graphics/WebGPU/ShaderValidationPlugin.js"),
       import("../Environment/AtmosphereValidationPlugin.js")
     ]);
 
