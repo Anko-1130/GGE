@@ -27,6 +27,9 @@ const ICON_PATHS = {
   save: '<path d="M5 3h12l4 4v14H3V3h2Z"/><path d="M7 3v6h10V3M7 21v-8h10v8"/>',
   open: '<path d="M3 7h7l2 2h9v10H3V7Z"/><path d="M3 7V5a2 2 0 0 1 2-2h5l2 2"/>',
   lock: '<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/>',
+  edit: '<path d="m14 5 5 5M4 20l4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10L4 20Z"/>',
+  more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+  copy: '<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>',
 };
 function icon(name, className = "icon") { return '<svg class="' + className + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICON_PATHS[name] || ICON_PATHS.object) + '</svg>'; }
 export function createEditor(root) {
@@ -68,7 +71,7 @@ export function createEditor(root) {
     </div>
     <section class="editor-workspace" id="editor-workspace">
       <aside class="editor-panel hierarchy-panel" data-panel="Hierarchy"><div class="panel-heading"><strong>HIERARCHY</strong><button class="panel-collapse" data-collapse="Hierarchy" title="Collapse Hierarchy" aria-label="Collapse Hierarchy">${icon("minus")}</button></div><div class="panel-toolbar"><label class="search-box">${icon("search")}<input id="hierarchy-search" type="search" placeholder="Search objects" autocomplete="off"></label><button class="small-action" data-action="create-group" title="Create group">${icon("plus")}<span>Group</span></button></div><div class="hierarchy-tree" id="hierarchy-tree"></div></aside>
-      <div class="panel-splitter splitter-left" data-split="left"></div>
+      <div class="panel-splitter splitter-left" data-split="left" role="separator" aria-label="Resize Hierarchy panel" aria-orientation="vertical" tabindex="0"></div>
       <main class="viewport" id="viewport" aria-label="3D scene viewport">
         <div class="viewport-heading">
           <span class="viewport-title-button">3D VIEWPORT</span>
@@ -80,7 +83,7 @@ export function createEditor(root) {
               <div class="picker-popover scene-picker-popover" id="scene-select-popover" role="listbox" aria-label="Select scene" hidden></div>
             </div>
             <button class="small-action" data-action="create-scene" title="Create scene" aria-label="Create scene">+</button>
-            <button class="small-action" data-action="scene-options" title="Scene options" aria-label="Scene options">•••</button>
+            <button class="small-action" data-action="scene-options" title="Scene options" aria-label="Scene options">${icon("more")}</button>
             <button class="small-action scene-fullscreen-exit" data-action="exit-scene-fullscreen" title="Exit full screen" aria-label="Exit full screen">×</button>
           </div>
         </div>
@@ -92,22 +95,22 @@ export function createEditor(root) {
           </section>
         </div>
       </main>
-      <div class="panel-splitter splitter-right" data-split="right"></div>
+      <div class="panel-splitter splitter-right" data-split="right" role="separator" aria-label="Resize Inspector panel" aria-orientation="vertical" tabindex="0"></div>
       <aside class="editor-panel inspector-panel" data-panel="Inspector"><div class="panel-heading"><strong>INSPECTOR</strong><button class="panel-collapse" data-collapse="Inspector" title="Collapse Inspector" aria-label="Collapse Inspector">${icon("minus")}</button></div><div class="panel-toolbar inspector-toolbar"><label class="search-box">${icon("search")}<input id="inspector-search" type="search" placeholder="Search properties" autocomplete="off"></label></div><div class="inspector-content" id="inspector-content"><div class="empty-state">Select an object to inspect its properties.</div></div></aside>
-      <div class="panel-splitter splitter-bottom" data-split="bottom"></div>
+      <div class="panel-splitter splitter-bottom" data-split="bottom" role="separator" aria-label="Resize bottom dock" aria-orientation="horizontal" tabindex="0"></div>
       <section class="bottom-dock">
         <section class="editor-panel project-panel" data-panel="Project">
           <div class="panel-heading"><strong>PROJECT</strong><button class="panel-collapse" data-collapse="Project" title="Collapse Project" aria-label="Collapse Project">${icon("minus")}</button></div>
           <div class="panel-toolbar"><label class="search-box">${icon("search")}<input id="project-search" type="search" placeholder="Search project" autocomplete="off"></label></div>
           <div class="project-tree" id="project-tree"></div>
         </section>
-        <div class="bottom-splitter project-splitter" data-split="project" role="separator" aria-label="Resize Project panel"></div>
+        <div class="bottom-splitter project-splitter" data-split="project" role="separator" aria-label="Resize Project panel" aria-orientation="vertical" tabindex="0"></div>
         <section class="editor-panel asset-panel" data-panel="Asset Browser">
           <div class="panel-heading"><strong>ASSETS</strong><div class="panel-heading-actions"><button class="small-action" data-action="import" title="Import assets">${icon("plus")}<span>Import</span></button><button class="panel-collapse" data-collapse="Asset Browser" title="Collapse Assets" aria-label="Collapse Assets">${icon("minus")}</button></div></div>
           <div class="asset-toolbar"><label class="search-box">${icon("search")}<input id="asset-search" type="search" placeholder="Search assets" autocomplete="off"></label><span id="asset-count">0 assets</span></div>
           <div class="asset-grid" id="asset-grid"></div>
         </section>
-        <div class="bottom-splitter console-splitter" data-split="console" role="separator" aria-label="Resize Console panel"></div>
+        <div class="bottom-splitter console-splitter" data-split="console" role="separator" aria-label="Resize Console panel" aria-orientation="vertical" tabindex="0"></div>
         <section class="editor-panel console-panel" data-panel="Console">
           <div class="panel-heading"><strong>CONSOLE</strong><div class="panel-heading-actions"><button class="small-action" data-action="clear-console">Clear</button><button class="panel-collapse" data-collapse="Console" title="Collapse Console" aria-label="Collapse Console">${icon("minus")}</button></div></div>
           <div class="console-output" id="console-output" aria-live="polite"></div>
@@ -415,7 +418,18 @@ export function createEditor(root) {
     window.addEventListener("blur",end,{once:true});
   }
   const menus={project:[["New project","new"],["Open project…","open"],["Save project","save"],["Import assets…","import"]],edit:[["Duplicate","duplicate"],["Delete","delete"]],view:[["Toggle Hierarchy","collapse:Hierarchy"],["Toggle Project","collapse:Project"],["Toggle Inspector","collapse:Inspector"],["Toggle Assets","collapse:Asset Browser"],["Toggle Console","collapse:Console"],["Reset layout","reset"]],help:[["Keyboard shortcuts","shortcuts"]]};
-  function menu(name,button){const el=$("#menu-popover");if(!el.hidden&&el.dataset.menuName===name){el.hidden=true;delete el.dataset.menuName;return;}const r=button.getBoundingClientRect();el.innerHTML=(menus[name]||[]).map(([t,a])=>`<button data-action="${a}">${t}</button>`).join("");el.style.left=Math.max(6,Math.min(r.left,window.innerWidth-el.offsetWidth-6))+"px";el.style.top=r.bottom+4+"px";el.dataset.menuName=name;el.hidden=false;}
+  function menu(name,button){
+    const el=$("#menu-popover");
+    if(!el.hidden&&el.dataset.menuName===name){el.hidden=true;delete el.dataset.menuName;button.setAttribute("aria-expanded","false");return;}
+    root.querySelectorAll("[data-menu]").forEach(item=>item.setAttribute("aria-expanded",String(item===button)));
+    const r=button.getBoundingClientRect();
+    el.innerHTML=(menus[name]||[]).map(([t,a])=>`<button role="menuitem" data-action="${a}"><span>${t}</span><kbd>${({open:"Ctrl/⌘ O",save:"Ctrl/⌘ S",duplicate:"Ctrl/⌘ D",delete:"Del"})[a]||""}</kbd></button>`).join("");
+    el.dataset.menuName=name;el.hidden=false;
+    const width=el.offsetWidth,height=el.offsetHeight;
+    el.style.left=Math.max(6,Math.min(r.left,window.innerWidth-width-6))+"px";
+    el.style.top=Math.max(6,Math.min(r.bottom+4,window.innerHeight-height-6))+"px";
+    el.querySelector("button")?.focus({preventScroll:true});
+  }
   function setMobilePanel(name){
     mobilePanel=name;
     root.querySelectorAll("[data-panel]").forEach(p=>p.classList.toggle("mobile-active",p.dataset.panel===name));
@@ -442,11 +456,14 @@ export function createEditor(root) {
   function openContextMenu(target,x,y){
     contextTarget=target;
     const locked=target.type==="asset"?!!assets[target.index]?.locked:target.type==="scene"?!!sceneWorkspace?.get(target.id)?.locked:!!scene?.getObjectByProperty("uuid",target.uuid)?.userData?.ggeLocked;
-    contextMenu.innerHTML=(target.type==="scene"?'<button data-context-action="rename">Rename</button>':"")+
-      '<button data-context-action="lock">'+(locked?"Unlock":"Lock")+"</button>"+
-      '<button class="danger" data-context-action="delete">Delete</button>';
+    const rows=target.type==="scene"
+      ? [["edit","Rename","rename"],["lock",locked?"Unlock":"Lock","lock"],["trash","Delete","delete"]]
+      : target.type==="object"
+        ? [["copy","Duplicate","duplicate"],["edit","Rename","rename"],["lock",locked?"Unlock":"Lock","lock"],["trash","Delete","delete"]]
+        : [["lock",locked?"Unlock":"Lock","lock"],["trash","Delete","delete"]];
+    contextMenu.innerHTML=rows.map(([glyph,label,action],index)=>`${index===rows.length-1?'<div class="context-menu-divider" role="separator"></div>':""}<button role="menuitem" data-context-action="${action}"${action==="delete"?' class="danger"':""}>${icon(glyph)}<span>${label}</span></button>`).join("");
     contextMenu.hidden=false;
-    const width=190,height=contextMenu.offsetHeight||100;
+    const width=contextMenu.offsetWidth||196,height=contextMenu.offsetHeight||120;
     contextMenu.style.left=Math.max(8,Math.min(x,window.innerWidth-width-8))+"px";
     contextMenu.style.top=Math.max(8,Math.min(y,window.innerHeight-height-8))+"px";
     contextMenu.querySelector("button")?.focus({preventScroll:true});
@@ -497,6 +514,8 @@ export function createEditor(root) {
     if(target.type==="object"){
       const object=scene?.getObjectByProperty("uuid",target.uuid);if(!object)return;
       if(action==="lock"){object.userData.ggeLocked=!object.userData.ggeLocked;if(selected===object)select(object);else drawTree();notify(object.userData.ggeLocked?"Object locked":"Object unlocked");}
+      else if(action==="duplicate"){select(object);duplicate();}
+      else if(action==="rename"){const next=window.prompt("Object name",label(object));if(next!==null&&next.trim()){object.name=next.trim();if(selected===object)drawInspector();drawTree();notify("Object renamed");}}
       else if(action==="delete"){select(object);removeSelected();}
     }
   }
@@ -598,7 +617,7 @@ export function createEditor(root) {
   $("#asset-search").addEventListener("input",drawAssets);
   $("#project-search").addEventListener("input",drawProjectTree);
   $("#inspector-search").addEventListener("input",filterInspector);
-  root.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("#scene-select-popover").hidden){closeScenePicker();return;}if(e.key==="Escape"&&!$("#mobile-panel-popover").hidden){closePanelPicker();return;}if(e.key==="Escape"&&viewport.classList.contains("is-fullscreen")){setSceneFullscreen(false);return;}if(e.key==="Escape"&&!contextMenu.hidden){closeContextMenu();return;}if(e.key==="Escape"&&!menuPopover.hidden){menuPopover.hidden=true;delete menuPopover.dataset.menuName;return;}if(["INPUT","TEXTAREA"].includes(e.target.tagName))return;if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="s"){e.preventDefault();saveProject();}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="d"){e.preventDefault();duplicate();}else if(["q","w","e","r"].includes(e.key.toLowerCase()))setMode(({q:"select",w:"translate",e:"rotate",r:"scale"})[e.key.toLowerCase()]);else if(e.key==="Delete"||e.key==="Backspace")removeSelected();else if(e.key.toLowerCase()==="f"&&selected&&engine?.controls){engine.controls.target.copy(selected.getWorldPosition(new Vector3()));engine.controls.update();}});
+  root.addEventListener("keydown",e=>{const item=e.target.closest("#editor-context-menu button, #menu-popover button");if(item&&["ArrowDown","ArrowUp","Home","End"].includes(e.key)){e.preventDefault();const buttons=[...item.parentElement.querySelectorAll("button:not(:disabled)")],i=buttons.indexOf(item),next=e.key==="Home"?0:e.key==="End"?buttons.length-1:(i+(e.key==="ArrowDown"?1:-1)+buttons.length)%buttons.length;buttons[next]?.focus();return;}if(e.key==="Escape"&&!$("#scene-select-popover").hidden){closeScenePicker();return;}if(e.key==="Escape"&&!$("#mobile-panel-popover").hidden){closePanelPicker();return;}if(e.key==="Escape"&&viewport.classList.contains("is-fullscreen")){setSceneFullscreen(false);return;}if(e.key==="Escape"&&!contextMenu.hidden){closeContextMenu();return;}if(e.key==="Escape"&&!menuPopover.hidden){menuPopover.hidden=true;delete menuPopover.dataset.menuName;return;}if(["INPUT","TEXTAREA"].includes(e.target.tagName))return;if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="s"){e.preventDefault();saveProject();}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="d"){e.preventDefault();duplicate();}else if(["q","w","e","r"].includes(e.key.toLowerCase()))setMode(({q:"select",w:"translate",e:"rotate",r:"scale"})[e.key.toLowerCase()]);else if(e.key==="Delete"||e.key==="Backspace")removeSelected();else if(e.key.toLowerCase()==="f"&&selected&&engine?.controls){engine.controls.target.copy(selected.getWorldPosition(new Vector3()));engine.controls.update();}});
   $("#asset-input").addEventListener("change",e=>{void importFiles([...e.target.files]);e.target.value="";});$("#project-input").addEventListener("change",e=>{if(e.target.files[0])void loadProject(e.target.files[0]);e.target.value="";});
   const raycaster=new Raycaster(),pointer=new Vector2();let pointerStart=null;viewport.addEventListener("pointerdown",e=>{pointerStart={x:e.clientX,y:e.clientY};});viewport.addEventListener("pointerup",e=>{if(!pointerStart||!engine||!scene||!engine.renderer?.domElement)return;const moved=Math.hypot(e.clientX-pointerStart.x,e.clientY-pointerStart.y);pointerStart=null;if(moved>5||gizmo?.dragging)return;const rect=engine.renderer.domElement.getBoundingClientRect();pointer.set(((e.clientX-rect.left)/rect.width)*2-1,-((e.clientY-rect.top)/rect.height)*2+1);raycaster.setFromCamera(pointer,engine.camera);const hits=raycaster.intersectObjects(scene.children.filter(isPickable),true);const hit=hits.find(item=>isPickable(item.object));select(hit?.object||null);});viewport.addEventListener("dragover",e=>{e.preventDefault();viewport.classList.add("drop-target");});viewport.addEventListener("dragleave",()=>viewport.classList.remove("drop-target"));viewport.addEventListener("drop",e=>{e.preventDefault();viewport.classList.remove("drop-target");void importFiles([...e.dataTransfer.files]);});assetsEl.addEventListener("dragover",e=>e.preventDefault());assetsEl.addEventListener("drop",e=>{e.preventDefault();void importFiles([...e.dataTransfer.files]);});
   root.querySelectorAll("[data-split]").forEach(s=>s.addEventListener("pointerdown",e=>resize(s,e)));restoreLayout();drawTree();drawAssets();drawProjectTree();drawInspector();drawSceneSelector();setMobilePanel("Scene");logConsole("Editor ready.");
