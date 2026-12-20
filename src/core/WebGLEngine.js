@@ -219,6 +219,13 @@ export class WebGLEngine {
       time: elapsedTime,
       frame: this.frameNumber
     };
+    const firstFrameGL = this.frameNumber === 1 ? this.renderer.getContext() : null;
+    if (firstFrameGL) {
+      // Drain initialization noise before attributing GL errors to frame 1.
+      for (let index = 0; index < 16; index += 1) {
+        if (firstFrameGL.getError() === firstFrameGL.NO_ERROR) break;
+      }
+    }
 
     try {
       this.renderer.info.reset();
@@ -237,16 +244,21 @@ export class WebGLEngine {
         width: this.renderer.domElement.width,
         height: this.renderer.domElement.height
       };
-      if (this.frameNumber === 1) {
-        const gl = this.renderer.getContext();
-        const glError = gl.getError();
-        const framebufferStatus = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
-        frameStats.glError = glError;
-        frameStats.framebufferStatus = framebufferStatus;
-        if (glError !== gl.NO_ERROR) {
-          throw new Error("GGE WebGL2 first frame reported GL error 0x" + Number(glError).toString(16) + ".");
+      if (firstFrameGL) {
+        const glErrors = [];
+        for (let index = 0; index < 16; index += 1) {
+          const code = firstFrameGL.getError();
+          if (code === firstFrameGL.NO_ERROR) break;
+          glErrors.push(code);
         }
-        if (framebufferStatus !== gl.FRAMEBUFFER_COMPLETE) {
+        const framebufferStatus = firstFrameGL.checkFramebufferStatus(firstFrameGL.FRAMEBUFFER);
+        frameStats.glErrors = glErrors;
+        frameStats.framebufferStatus = framebufferStatus;
+        if (glErrors.length) {
+          throw new Error("GGE WebGL2 first frame reported GL error(s): " +
+            glErrors.map(code => "0x" + Number(code).toString(16)).join(", ") + ".");
+        }
+        if (framebufferStatus !== firstFrameGL.FRAMEBUFFER_COMPLETE) {
           throw new Error("GGE WebGL2 output framebuffer is incomplete (status 0x" + Number(framebufferStatus).toString(16) + ").");
         }
         if (frameStats.drawCalls === 0) {
