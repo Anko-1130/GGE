@@ -24,8 +24,8 @@ export function createDefaultEditorScene({ name = "Main Scene" } = {}) {
   const grid = new GridHelper(200, 200, 0x646b76, 0x373c44);
   grid.name = "Editor Grid";
   grid.position.y = -0.001;
-  grid.material = Array.isArray(grid.material) ? grid.material : [grid.material];
-  for (const material of grid.material) {
+  const gridMaterials = Array.isArray(grid.material) ? grid.material : [grid.material];
+  for (const material of gridMaterials) {
     material.transparent = true;
     material.opacity = 0.32;
     material.depthWrite = false;
