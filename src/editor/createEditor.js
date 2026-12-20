@@ -272,7 +272,30 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
         const { createWebGLShowcaseScene }=await import("../graphics/WebGL/createWebGLShowcaseScene.js");
         showcase=await createWebGLShowcaseScene(engine.renderer,null,{atmosphere:true});
       }else{
-        const { createShowcaseScene }=await import("../graphics/createShowcaseScene.js");
+        const [
+          { createShowcaseScene },
+          { VisibilityCullingPlugin },
+          { ClusteredLightingValidationPlugin },
+          { ShaderValidationPlugin },
+          { AtmosphereValidationPlugin }
+        ]=await Promise.all([
+          import("../graphics/createShowcaseScene.js"),
+          import("../graphics/WebGPU/VisibilityCullingPlugin.js"),
+          import("../graphics/WebGPU/ClusteredLightingValidationPlugin.js"),
+          import("../graphics/WebGPU/ShaderValidationPlugin.js"),
+          import("../graphics/Environment/AtmosphereValidationPlugin.js")
+        ]);
+        // Restore advanced WebGPU systems on demand, in dependency order.
+        // The ordinary editor launch no longer compiles dozens of WGSL
+        // pipelines or generates atmospheric LUTs before the user can edit.
+        for(const Plugin of [
+          VisibilityCullingPlugin,
+          ClusteredLightingValidationPlugin,
+          ShaderValidationPlugin,
+          AtmosphereValidationPlugin
+        ]){
+          await engine.installGraphicsPlugin(new Plugin());
+        }
         showcase=createShowcaseScene(engine.renderer,engine.atmosphereBackgroundTexture||null);
       }
       const doc=sceneWorkspace.addExisting(showcase.scene,"Graphics Showcase",{
