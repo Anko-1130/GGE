@@ -13,16 +13,19 @@ import {
 } from "three";
 
 export const WEBGL_MOTION_VECTOR_FRAGMENT = `precision highp float;
-in vec2 vGGEVelocityNDC;
+in vec4 vGGEPreviousClipPosition;
 in float vGGEMotionValid;
 uniform vec2 uGGEResolution;
 out vec4 fragColor;
 void main() {
-  if (vGGEMotionValid < 0.5) {
+  if (vGGEMotionValid < 0.5 || abs(vGGEPreviousClipPosition.w) < 1e-6) {
     fragColor = vec4(0.0);
     return;
   }
-  vec2 velocityPixels = vGGEVelocityNDC * uGGEResolution * 0.5;
+  vec2 currentNDC = (gl_FragCoord.xy / uGGEResolution) * 2.0 - 1.0;
+  vec2 previousNDC =
+    vGGEPreviousClipPosition.xy / vGGEPreviousClipPosition.w;
+  vec2 velocityPixels = (currentNDC - previousNDC) * uGGEResolution * 0.5;
   fragColor = vec4(velocityPixels, 1.0, 1.0);
 }`;
 
@@ -61,7 +64,7 @@ export function injectWebGLMotionVectorShader(shader) {
 uniform mat4 ggePreviousViewProjection;
 uniform mat4 ggePreviousModelMatrix;
 uniform float ggeMotionValid;
-varying vec2 vGGEVelocityNDC;
+varying vec4 vGGEPreviousClipPosition;
 varying float vGGEMotionValid;
 `
   );
@@ -74,10 +77,7 @@ vec4 ggePreviousClipPosition =
 bool ggeClipPositionsValid =
   abs(ggeCurrentClipPosition.w) > 1e-6 &&
   abs(ggePreviousClipPosition.w) > 1e-6;
-vGGEVelocityNDC = ggeClipPositionsValid
-  ? ggeCurrentClipPosition.xy / ggeCurrentClipPosition.w -
-    ggePreviousClipPosition.xy / ggePreviousClipPosition.w
-  : vec2(0.0);
+vGGEPreviousClipPosition = ggePreviousClipPosition;
 vGGEMotionValid = ggeMotionValid * float(ggeClipPositionsValid);
 `
   );
@@ -85,7 +85,7 @@ vGGEMotionValid = ggeMotionValid * float(ggeClipPositionsValid);
   shader.fragmentShader = shader.fragmentShader.replace(
     commonMarker,
     commonMarker + `
-varying vec2 vGGEVelocityNDC;
+varying vec4 vGGEPreviousClipPosition;
 varying float vGGEMotionValid;
 uniform vec2 uGGEResolution;
 `
