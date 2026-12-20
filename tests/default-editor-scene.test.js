@@ -9,6 +9,7 @@ test("default editor scene is a lightweight editable workspace, not a graphics d
   template.scene.traverse(object => objects.push(object));
 
   assert.equal(template.scene.userData.ggeEditorDefault, true);
+  assert.equal(template.scene.userData.ggeContactAOEnabled, false);
   assert.equal(template.scene.background.getHexString(), "202329");
   assert.equal(template.camera.isPerspectiveCamera, true);
   assert.equal(typeof template.controlsFactory, "function");
