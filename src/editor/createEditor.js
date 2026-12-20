@@ -801,6 +801,20 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
       status.textContent=message;
       dot.dataset.state=state==="error"?"error":state==="ready"||message.includes("READY")?"ready":"busy";
     },
+    onFrame(backend, stats) {
+      if (stats?.frame !== 1) return;
+      const draws = Number(stats.drawCalls);
+      if (Number.isFinite(draws) && draws === 0) {
+        this.showError(new Error(backend + " completed its first frame without issuing a draw call."));
+        return;
+      }
+      status.textContent = backend + " READY";
+      dot.dataset.state = "ready";
+      const detail = Number.isFinite(draws)
+        ? draws + " draw calls, " + Number(stats.triangles || 0).toLocaleString() + " triangles"
+        : "frame submitted";
+      logConsole("First " + backend + " frame verified: " + detail + ".");
+    },
     log(message,level="info") { logConsole(message,level); },
     showError(error) {
       const detail=error instanceof Error?error.message:String(error);
@@ -814,8 +828,8 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
     },
     setCapabilities(capabilities) {
       const overlay=$("#viewport-status-overlay");if(overlay)overlay.hidden=true;
-      status.textContent=activeBackend+" READY";
-      dot.dataset.state="ready";
+      status.textContent=activeBackend+" INITIALIZED";
+      dot.dataset.state="busy";
       if(capabilities?.api){
         logConsole("Active graphics API: "+capabilities.api);
         if(capabilities.isWebGL2===true)logConsole("Verified WebGL 2 context.");
