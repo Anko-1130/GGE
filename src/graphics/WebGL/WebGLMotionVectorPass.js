@@ -135,6 +135,9 @@ export class WebGLMotionVectorPass {
     this.attachedObjects = new Set();
     this.originalHooks = new Map();
     this.freshObjects = new Set();
+    this.sceneReference = null;
+    this.sceneRootChildCount = -1;
+    this.sceneStructureDirty = true;
     this.disposed = false;
     this.initialized = false;
 
@@ -210,6 +213,15 @@ export class WebGLMotionVectorPass {
   }
 
   #syncSceneObjects(scene) {
+    if (this.sceneReference !== scene) {
+      this.sceneReference = scene;
+      this.sceneRootChildCount = -1;
+      this.sceneStructureDirty = true;
+      this.valid = false;
+    }
+    if (!this.sceneStructureDirty && this.sceneRootChildCount === scene.children.length) {
+      return false;
+    }
     const currentObjects = new Set();
     scene.traverse(object => {
       if (object.isMesh || object.isLine || object.isPoints) {
@@ -225,8 +237,12 @@ export class WebGLMotionVectorPass {
         object.onAfterRender = hooks.after;
         this.originalHooks.delete(object);
       }
+      this.freshObjects.delete(object);
       this.attachedObjects.delete(object);
     }
+    this.sceneRootChildCount = scene.children.length;
+    this.sceneStructureDirty = false;
+    return true;
   }
 
   #allocate(width, height) {
@@ -273,6 +289,17 @@ export class WebGLMotionVectorPass {
     this.valid = false;
     this.previousWorldMatrices = new WeakMap();
     this.freshObjects = new Set(this.attachedObjects);
+  }
+
+  /**
+   * Notify the pass after nested scene-graph additions/removals. Root-level
+   * child-count changes are detected automatically; explicit notification
+   * avoids traversing the full scene graph on every rendered frame.
+   */
+  markSceneDirty() {
+    this.#assertActive();
+    this.sceneStructureDirty = true;
+    this.valid = false;
   }
 
   async initialize(scene, camera) {
@@ -374,6 +401,9 @@ export class WebGLMotionVectorPass {
     this.originalHooks.clear();
     this.freshObjects.clear();
     this.shaderRefs.clear();
+    this.sceneReference = null;
+    this.sceneRootChildCount = -1;
+    this.sceneStructureDirty = true;
     this.target?.dispose();
     this.material.dispose();
     this.renderer = null;
