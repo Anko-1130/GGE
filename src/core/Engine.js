@@ -561,14 +561,22 @@ export class Engine {
     const width = Math.max(1, Math.floor(rect.width));
     const headingHeight = this.viewport.querySelector(".viewport-heading")?.getBoundingClientRect().height || 0;
     const height = Math.max(1, Math.floor(rect.height - headingHeight));
-    this.renderer.setPixelRatio(getNativePixelRatio());
-    const changed = this.viewportWidth !== width || this.viewportHeight !== height;
+    const pixelRatio = getNativePixelRatio();
+    const pixelRatioChanged = Math.abs(this.renderer.getPixelRatio() - pixelRatio) > 1e-4;
+    const sizeChanged = this.viewportWidth !== width || this.viewportHeight !== height;
+    if (pixelRatioChanged) this.renderer.setPixelRatio(pixelRatio);
+    if (sizeChanged || pixelRatioChanged) this.renderer.setSize(width, height, false);
     this.viewportWidth = width;
     this.viewportHeight = height;
-    this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
-    if (changed && this.hdrPipeline) this.#rebuildHDRPipeline();
+
+    // Most HDR nodes derive their target size from the live renderer. Rebuild
+    // only when an explicitly enabled camera-space optical kernel captured
+    // viewport dimensions at construction time.
+    const optics = this.hdrOptions.optics;
+    const requiresSizedKernel = optics?.dof?.enabled || optics?.airy?.enabled || optics?.lensSystem?.enabled;
+    if (sizeChanged && requiresSizedKernel && this.hdrPipeline) this.#rebuildHDRPipeline();
   }
 
   start() {
@@ -593,6 +601,7 @@ export class Engine {
       device: this.device, deltaTime, time: now / 1000, frame: this.frameNumber
     };
     try {
+      this.renderer.info.reset();
       this.systems.update(this.world, deltaTime, now / 1000);
       this.plugins.update(context, deltaTime, now / 1000);
       this.controls?.update?.(deltaTime);
@@ -602,7 +611,8 @@ export class Engine {
           frame: this.frameNumber, deltaTime,
           fps: rawDelta > 0 ? 1 / rawDelta : 0,
           drawCalls: this.renderer.info.render.calls,
-          triangles: this.renderer.info.render.triangles
+          triangles: this.renderer.info.render.triangles,
+          backend: "webgpu"
         });
       }
     } catch (error) {
