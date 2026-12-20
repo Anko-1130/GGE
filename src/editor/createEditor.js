@@ -36,7 +36,7 @@ export function createEditor(root) {
   <main class="app-shell">
     <header class="topbar"><a class="wordmark" href="/" aria-label="Graphics Game Engine"><span class="wordmark__copy"><strong>GRAPHICS GAME ENGINE</strong></span></a>
       <div class="topbar__right"><i class="status-dot" id="engine-status-dot"></i><span id="engine-status">STARTING</span><span class="version-label">0.1.0</span></div></header>
-    <nav class="menubar"><div class="menu-group"><button data-menu="project">Project</button><button data-menu="edit">Edit</button><button data-menu="view">View</button><button data-menu="help">Help</button></div><span class="menu-context" id="project-name">UNTITLED PROJECT</span><div class="menu-actions"><button data-action="save" title="Save project">${icon("save")}<span>Save</span></button><button data-action="open-project" title="Open project">${icon("open")}<span>Open</span></button></div><div class="menu-popover" id="menu-popover" hidden></div></nav>
+    <nav class="menubar"><div class="menu-group"><button data-menu="project">Project</button><button data-menu="edit">Edit</button><button data-menu="view">View</button><button class="scene-menu-button" data-action="toggle-scene-fullscreen" aria-pressed="false">Scene</button><button data-menu="help">Help</button></div><span class="menu-context" id="project-name">UNTITLED PROJECT</span><div class="menu-actions"><button data-action="save" title="Save project">${icon("save")}<span>Save</span></button><button data-action="open-project" title="Open project">${icon("open")}<span>Open</span></button></div><div class="menu-popover" id="menu-popover" hidden></div></nav>
     <div class="toolbar">
       <div class="toolbar-scroll">
         <div class="tool-group" aria-label="Scene tools">
@@ -54,15 +54,46 @@ export function createEditor(root) {
         </div>
       </div>
       <span class="toolbar-hint" id="selection-label">No selection</span>
-      <label class="mobile-panel-label" for="mobile-panel-select">Panel</label>
-      <select class="mobile-panel-select" id="mobile-panel-select" aria-label="Choose editor panel">
-        <option value="Scene">3D Viewport</option><option value="Hierarchy">Hierarchy</option><option value="Project">Project</option><option value="Inspector">Inspector</option><option value="Asset Browser">Assets</option><option value="Console">Console</option>
-      </select>
+      <div class="mobile-panel-picker" id="mobile-panel-picker">
+        <button class="panel-picker-trigger" id="mobile-panel-trigger" type="button" aria-haspopup="listbox" aria-expanded="false">
+          <span class="picker-label">3D Scene</span>${icon("chevronDown")}
+        </button>
+        <div class="picker-popover panel-picker-popover" id="mobile-panel-popover" role="listbox" aria-label="Editor panels" hidden>
+          <button type="button" role="option" data-panel-option="Scene" aria-selected="true">3D Scene</button>
+          <button type="button" role="option" data-panel-option="Hierarchy" aria-selected="false">Hierarchy</button>
+          <button type="button" role="option" data-panel-option="Project" aria-selected="false">Project</button>
+          <button type="button" role="option" data-panel-option="Inspector" aria-selected="false">Inspector</button>
+          <button type="button" role="option" data-panel-option="Asset Browser" aria-selected="false">Assets</button>
+          <button type="button" role="option" data-panel-option="Console" aria-selected="false">Console</button>
+        </div>
+      </div>
     </div>
     <section class="editor-workspace" id="editor-workspace">
       <aside class="editor-panel hierarchy-panel" data-panel="Hierarchy"><div class="panel-heading"><strong>HIERARCHY</strong><button class="panel-collapse" data-collapse="Hierarchy" title="Collapse Hierarchy" aria-label="Collapse Hierarchy">${icon("minus")}</button></div><div class="panel-toolbar"><label class="search-box">${icon("search")}<input id="hierarchy-search" type="search" placeholder="Search objects" autocomplete="off"></label><button class="small-action" data-action="create-group" title="Create group">${icon("plus")}<span>Group</span></button></div><div class="hierarchy-tree" id="hierarchy-tree"></div></aside>
       <div class="panel-splitter splitter-left" data-split="left"></div>
-      <main class="viewport" id="viewport" aria-label="3D scene viewport"><div class="viewport-heading"><button class="viewport-title-button" data-action="toggle-scene-fullscreen" title="Open full-screen scene view" aria-label="Open full-screen scene view" aria-pressed="false">SCENE</button><div class="scene-switcher"><select id="scene-select" aria-label="Active scene"></select><button class="small-action" data-action="create-scene" title="Create scene" aria-label="Create scene">+</button><button class="small-action" data-action="scene-options" title="Scene options" aria-label="Scene options">•••</button><button class="small-action scene-fullscreen-exit" data-action="exit-scene-fullscreen" title="Exit full screen" aria-label="Exit full screen">×</button></div></div></main>
+      <main class="viewport" id="viewport" aria-label="3D scene viewport">
+        <div class="viewport-heading">
+          <span class="viewport-title-button">3D VIEWPORT</span>
+          <div class="scene-switcher">
+            <div class="scene-picker" id="scene-picker">
+              <button class="scene-picker-trigger" id="scene-select-trigger" type="button" aria-haspopup="listbox" aria-expanded="false">
+                <span class="picker-label">Loading scene…</span>${icon("chevronDown")}
+              </button>
+              <div class="picker-popover scene-picker-popover" id="scene-select-popover" role="listbox" aria-label="Select scene" hidden></div>
+            </div>
+            <button class="small-action" data-action="create-scene" title="Create scene" aria-label="Create scene">+</button>
+            <button class="small-action" data-action="scene-options" title="Scene options" aria-label="Scene options">•••</button>
+            <button class="small-action scene-fullscreen-exit" data-action="exit-scene-fullscreen" title="Exit full screen" aria-label="Exit full screen">×</button>
+          </div>
+        </div>
+        <div class="viewport-status-overlay" id="viewport-status-overlay" role="alert" hidden>
+          <section class="viewport-status-card">
+            <strong>3D RENDERER COULD NOT START</strong>
+            <p>The editor is open, but this device has not initialized a compatible GGE graphics backend. The scene cannot be drawn yet.</p>
+            <details><summary>Technical details</summary><pre id="viewport-status-detail"></pre></details>
+          </section>
+        </div>
+      </main>
       <div class="panel-splitter splitter-right" data-split="right"></div>
       <aside class="editor-panel inspector-panel" data-panel="Inspector"><div class="panel-heading"><strong>INSPECTOR</strong><button class="panel-collapse" data-collapse="Inspector" title="Collapse Inspector" aria-label="Collapse Inspector">${icon("minus")}</button></div><div class="panel-toolbar inspector-toolbar"><label class="search-box">${icon("search")}<input id="inspector-search" type="search" placeholder="Search properties" autocomplete="off"></label></div><div class="inspector-content" id="inspector-content"><div class="empty-state">Select an object to inspect its properties.</div></div></aside>
       <div class="panel-splitter splitter-bottom" data-split="bottom"></div>
@@ -255,7 +286,42 @@ export function createEditor(root) {
     const empty=query&&!hasMatches?'<div class="project-empty">No matching files</div>':"";
     projectTree.innerHTML='<div class="project-root">'+icon("folder","project-icon")+'<strong>'+esc(sceneName)+'</strong></div><div class="project-section">'+toggle("scenes","Scenes", "object",sceneDocuments.length)+(scenesExpanded?sceneRows:"")+'</div><div class="project-section">'+toggle("assets","Assets","folder",assets.length)+assetRows+'</div>'+empty;
   }
-  function drawSceneSelector(){const picker=$("#scene-select");if(!picker)return;picker.innerHTML=(sceneWorkspace?.scenes||[]).map(doc=>'<option value="'+esc(doc.id)+'">'+esc(doc.name)+(doc.locked?" · Locked":"")+"</option>").join("");if(sceneWorkspace)picker.value=sceneWorkspace.activeId;}
+  function drawSceneSelector(){
+    const picker=$("#scene-select-popover"),trigger=$("#scene-select-trigger");
+    if(!picker||!trigger)return;
+    const documents=sceneWorkspace?.scenes||[];
+    const active=sceneWorkspace?.active||null;
+    const label=trigger.querySelector(".picker-label");
+    if(label)label.textContent=active?.name||"No scene";
+    trigger.disabled=documents.length===0;
+    picker.innerHTML=documents.map(doc=>'<button type="button" role="option" data-scene-choice="'+esc(doc.id)+'" aria-selected="'+String(doc.id===sceneWorkspace.activeId)+'"><span>'+esc(doc.name)+'</span>'+(doc.locked?'<small>LOCKED</small>':"")+'</button>').join("")||'<p class="picker-empty">No scenes available</p>';
+  }
+  function toggleScenePicker(){
+    const picker=$("#scene-select-popover"),trigger=$("#scene-select-trigger");
+    if(!picker||!trigger||trigger.disabled)return;
+    const open=picker.hidden;
+    closePanelPicker();
+    picker.hidden=!open;
+    trigger.setAttribute("aria-expanded",String(open));
+  }
+  function closeScenePicker(){
+    const picker=$("#scene-select-popover"),trigger=$("#scene-select-trigger");
+    if(picker)picker.hidden=true;
+    trigger?.setAttribute("aria-expanded","false");
+  }
+  function togglePanelPicker(){
+    const picker=$("#mobile-panel-popover"),trigger=$("#mobile-panel-trigger");
+    if(!picker||!trigger)return;
+    const open=picker.hidden;
+    closeScenePicker();
+    picker.hidden=!open;
+    trigger.setAttribute("aria-expanded",String(open));
+  }
+  function closePanelPicker(){
+    const picker=$("#mobile-panel-popover"),trigger=$("#mobile-panel-trigger");
+    if(picker)picker.hidden=true;
+    trigger?.setAttribute("aria-expanded","false");
+  }
   function activateSceneDocument(doc){
     if(!doc?.scene?.isScene)return;
     if(gizmo){gizmo.detach();const helper=gizmo.getHelper?.();if(helper?.parent)helper.parent.remove(helper);}
@@ -273,7 +339,7 @@ export function createEditor(root) {
       if(previousHelper?.parent)previousHelper.parent.remove(previousHelper);
       gizmo.dispose?.();
     }
-    engine=e;if(!sceneWorkspace){scene=s;sceneWorkspace=new SceneWorkspace(s);sceneWorkspace.active.update=update;}else{scene=sceneWorkspace.active.scene;if(scene!==s){if(activeBackend==="WEBGL2")engine.setScene(scene,engine.camera,{update:sceneWorkspace.active.update||null});else engine.setScene(scene,engine.camera);}}gizmo=new TransformControls(engine.camera,engine.renderer.domElement);
+    engine=e;const statusOverlay=$("#viewport-status-overlay");if(statusOverlay)statusOverlay.hidden=true;if(!sceneWorkspace){scene=s;sceneWorkspace=new SceneWorkspace(s);sceneWorkspace.active.update=update;}else{scene=sceneWorkspace.active.scene;if(scene!==s){if(activeBackend==="WEBGL2")engine.setScene(scene,engine.camera,{update:sceneWorkspace.active.update||null});else engine.setScene(scene,engine.camera);}}gizmo=new TransformControls(engine.camera,engine.renderer.domElement);
     gizmo.addEventListener("dragging-changed",ev=>{if(engine.controls)engine.controls.enabled=!ev.value;});
     gizmo.addEventListener("objectChange",refreshInspectorValues);scene.add(gizmo.getHelper());
     if(pendingProject){scene.children.filter(o=>!o.isLight&&!o.isCamera&&o!==gizmo.getHelper()).slice().forEach(o=>scene.remove(o));pendingProject.children.filter(o=>!o.isLight&&!o.isCamera).forEach(o=>scene.add(o));pendingProject=null;}
@@ -340,13 +406,24 @@ export function createEditor(root) {
   }
   const menus={project:[["New project","new"],["Open project…","open"],["Save project","save"],["Import assets…","import"]],edit:[["Duplicate","duplicate"],["Delete","delete"]],view:[["Toggle Hierarchy","collapse:Hierarchy"],["Toggle Project","collapse:Project"],["Toggle Inspector","collapse:Inspector"],["Toggle Assets","collapse:Asset Browser"],["Toggle Console","collapse:Console"],["Reset layout","reset"]],help:[["Keyboard shortcuts","shortcuts"]]};
   function menu(name,button){const el=$("#menu-popover");if(!el.hidden&&el.dataset.menuName===name){el.hidden=true;delete el.dataset.menuName;return;}const r=button.getBoundingClientRect();el.innerHTML=(menus[name]||[]).map(([t,a])=>`<button data-action="${a}">${t}</button>`).join("");el.style.left=Math.max(6,Math.min(r.left,window.innerWidth-el.offsetWidth-6))+"px";el.style.top=r.bottom+4+"px";el.dataset.menuName=name;el.hidden=false;}
-  function setMobilePanel(name){mobilePanel=name;root.querySelectorAll("[data-panel]").forEach(p=>p.classList.toggle("mobile-active",p.dataset.panel===name));viewport.classList.toggle("mobile-active",name==="Scene");const picker=$("#mobile-panel-select");if(picker)picker.value=name;}
+  function setMobilePanel(name){
+    mobilePanel=name;
+    root.querySelectorAll("[data-panel]").forEach(p=>p.classList.toggle("mobile-active",p.dataset.panel===name));
+    viewport.classList.toggle("mobile-active",name==="Scene");
+    const labels={"Scene":"3D Scene","Hierarchy":"Hierarchy","Project":"Project","Inspector":"Inspector","Asset Browser":"Assets","Console":"Console"};
+    const trigger=$("#mobile-panel-trigger");
+    const label=trigger?.querySelector(".picker-label");
+    if(label)label.textContent=labels[name]||name;
+    root.querySelectorAll("[data-panel-option]").forEach(option=>option.setAttribute("aria-selected",String(option.dataset.panelOption===name)));
+    closePanelPicker();
+  }
   function setSceneFullscreen(enabled){
     const active=Boolean(enabled);
     viewport.classList.toggle("is-fullscreen",active);
-    const title=viewport.querySelector(".viewport-title-button");
-    if(title){title.setAttribute("aria-pressed",String(active));title.textContent=active?"SCENE · FULL SCREEN":"SCENE";}
-    if(active&&window.matchMedia("(max-width: 900px)").matches)setMobilePanel("Scene");
+    root.querySelectorAll(".scene-menu-button").forEach(button=>button.setAttribute("aria-pressed",String(active)));
+    closeScenePicker();
+    closePanelPicker();
+    if(active)setMobilePanel("Scene");
     engine?._handleResize?.();
     requestAnimationFrame(()=>engine?._handleResize?.());
   }
@@ -443,12 +520,22 @@ export function createEditor(root) {
   });
   document.addEventListener("pointerdown",e=>{
     if(!contextMenu.hidden&&!e.target.closest("#editor-context-menu"))closeContextMenu();
+    if(!e.target.closest("#scene-picker")&&!e.target.closest("#scene-select-popover"))closeScenePicker();
+    if(!e.target.closest("#mobile-panel-picker")&&!e.target.closest("#mobile-panel-popover"))closePanelPicker();
 
     if(menuPopover.hidden)return;
     if(e.target.closest("#menu-popover")||e.target.closest("[data-menu]"))return;
     menuPopover.hidden=true;delete menuPopover.dataset.menuName;
   },true);
   root.addEventListener("click",e=>{
+    const scenePickerTrigger=e.target.closest("#scene-select-trigger");
+    if(scenePickerTrigger){toggleScenePicker();return;}
+    const sceneChoice=e.target.closest("[data-scene-choice]");
+    if(sceneChoice){switchScene(sceneChoice.dataset.sceneChoice);closeScenePicker();return;}
+    const panelPickerTrigger=e.target.closest("#mobile-panel-trigger");
+    if(panelPickerTrigger){togglePanelPicker();return;}
+    const panelOption=e.target.closest("[data-panel-option]");
+    if(panelOption){setMobilePanel(panelOption.dataset.panelOption);return;}
     const contextAction=e.target.closest("[data-context-action]");if(contextAction){handleContextAction(contextAction.dataset.contextAction);return;}
     if(Date.now()<suppressClickUntil&&suppressClickTarget&&e.target.closest("[data-context-asset],[data-context-object],[data-context-scene]")===suppressClickTarget){e.preventDefault();e.stopPropagation();suppressClickTarget=null;return;}
     if(!contextMenu.hidden&&!e.target.closest("#editor-context-menu"))closeContextMenu();
@@ -496,12 +583,11 @@ export function createEditor(root) {
       else if(item?.texture&&selected?.material&&!item.locked&&!isObjectLocked(selected)){const materials=Array.isArray(selected.material)?selected.material:[selected.material];for(const material of materials){material.map=item.texture;material.needsUpdate=true;}notify("Texture assigned");}
     }
   },true);
-  root.addEventListener("change",e=>{if(e.target.matches("[data-prop]"))apply(e.target);if(e.target.id==="mobile-panel-select")setMobilePanel(e.target.value);});
+  root.addEventListener("change",e=>{if(e.target.matches("[data-prop]"))apply(e.target);});
   $("#hierarchy-search").addEventListener("input",drawTree);
   $("#asset-search").addEventListener("input",drawAssets);
   $("#project-search").addEventListener("input",drawProjectTree);
   $("#inspector-search").addEventListener("input",filterInspector);
-  $("#scene-select").addEventListener("change",e=>switchScene(e.target.value));
   root.addEventListener("keydown",e=>{if(e.key==="Escape"&&viewport.classList.contains("is-fullscreen")){setSceneFullscreen(false);return;}if(e.key==="Escape"&&!contextMenu.hidden){closeContextMenu();return;}if(e.key==="Escape"&&!menuPopover.hidden){menuPopover.hidden=true;delete menuPopover.dataset.menuName;return;}if(["INPUT","TEXTAREA"].includes(e.target.tagName))return;if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="s"){e.preventDefault();saveProject();}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="d"){e.preventDefault();duplicate();}else if(["q","w","e","r"].includes(e.key.toLowerCase()))setMode(({q:"select",w:"translate",e:"rotate",r:"scale"})[e.key.toLowerCase()]);else if(e.key==="Delete"||e.key==="Backspace")removeSelected();else if(e.key.toLowerCase()==="f"&&selected&&engine?.controls){engine.controls.target.copy(selected.getWorldPosition(new Vector3()));engine.controls.update();}});
   $("#asset-input").addEventListener("change",e=>{void importFiles([...e.target.files]);e.target.value="";});$("#project-input").addEventListener("change",e=>{if(e.target.files[0])void loadProject(e.target.files[0]);e.target.value="";});
   const raycaster=new Raycaster(),pointer=new Vector2();let pointerStart=null;viewport.addEventListener("pointerdown",e=>{pointerStart={x:e.clientX,y:e.clientY};});viewport.addEventListener("pointerup",e=>{if(!pointerStart||!engine||!scene||!engine.renderer?.domElement)return;const moved=Math.hypot(e.clientX-pointerStart.x,e.clientY-pointerStart.y);pointerStart=null;if(moved>5||gizmo?.dragging)return;const rect=engine.renderer.domElement.getBoundingClientRect();pointer.set(((e.clientX-rect.left)/rect.width)*2-1,-((e.clientY-rect.top)/rect.height)*2+1);raycaster.setFromCamera(pointer,engine.camera);const hits=raycaster.intersectObjects(scene.children.filter(isPickable),true);const hit=hits.find(item=>isPickable(item.object));select(hit?.object||null);});viewport.addEventListener("dragover",e=>{e.preventDefault();viewport.classList.add("drop-target");});viewport.addEventListener("dragleave",()=>viewport.classList.remove("drop-target"));viewport.addEventListener("drop",e=>{e.preventDefault();viewport.classList.remove("drop-target");void importFiles([...e.dataTransfer.files]);});assetsEl.addEventListener("dragover",e=>e.preventDefault());assetsEl.addEventListener("drop",e=>{e.preventDefault();void importFiles([...e.dataTransfer.files]);});
@@ -524,9 +610,13 @@ export function createEditor(root) {
       if(!scene&&!pendingProject){pendingProject=new Group();pendingProject.name="Scene";for(const asset of assets)if(asset.object&&!asset.object.parent)pendingProject.add(asset.object);}
       status.textContent=activeBackend+" UNAVAILABLE";
       dot.dataset.state="error";
+      const overlay=$("#viewport-status-overlay"),detailNode=$("#viewport-status-detail");
+      if(detailNode)detailNode.textContent=detail;
+      if(overlay)overlay.hidden=false;
       drawTree();drawProjectTree();logConsole(detail,"error");
     },
     setCapabilities(capabilities) {
+      const overlay=$("#viewport-status-overlay");if(overlay)overlay.hidden=true;
       status.textContent=activeBackend+" READY";
       dot.dataset.state="ready";
       if(capabilities?.api){
