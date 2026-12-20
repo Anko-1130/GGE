@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { LocalArtifactStore } from "../server/storage/artifact-store.js";
 import { queueForJob, normalizeJob } from "../server/jobs/job-queue.js";
+import { resolveGpuJobKinds } from "../server/jobs/gpu-job-support.js";
 import { runCpuJob, runGpuJob } from "../server/jobs/handlers.js";
 
 test("job routing keeps interactive renderer separate from async CPU and GPU queues", () => {
@@ -107,4 +108,18 @@ test("GPU work does not silently run on an unconfigured worker", async () => {
     () => runGpuJob({ kind: "lightmap.bake" }, { gpuAdapter: null }),
     error => error.retryable === false && /No GPU execution adapter/.test(error.message)
   );
+});
+
+test("GPU worker job support follows adapter-advertised capabilities", () => {
+  assert.deepEqual(resolveGpuJobKinds({
+    handlers: { "texture.generate": async () => ({}) }
+  }), ["texture.generate"]);
+  assert.deepEqual(resolveGpuJobKinds({
+    processJob: async () => ({}),
+    capabilities: { runtime: "generic" }
+  }), ["mesh.optimize", "texture.generate", "environment.bake", "lightmap.bake"]);
+  assert.throws(() => resolveGpuJobKinds({
+    capabilities: { jobKinds: ["lightmap.bake"] },
+    handlers: { "texture.generate": async () => ({}) }
+  }), /without implementing matching handlers/);
 });

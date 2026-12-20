@@ -6,6 +6,7 @@ import { createArtifactStore } from "../storage/artifact-store.js";
 import { PostgresStore } from "../data-store.js";
 import { initializePlatformSchema } from "../platform-schema.js";
 import { runCpuJob, runGpuJob } from "../jobs/handlers.js";
+import { GPU_JOB_KINDS, resolveGpuJobKinds } from "../jobs/gpu-job-support.js";
 
 const workerId = randomUUID();
 let pool;
@@ -15,7 +16,6 @@ let stopping = false;
 let activeJob = null;
 const queues = (process.env.GGE_WORKER_QUEUES || process.env.GGE_WORKER_QUEUE || "cpu")
   .split(",").map(value => value.trim()).filter(Boolean);
-const GPU_JOB_KINDS = Object.freeze(["mesh.optimize", "texture.generate", "environment.bake", "lightmap.bake"]);
 let supportedGpuJobKinds = [...GPU_JOB_KINDS];
 
 function publish(client, payload) {
@@ -142,23 +142,7 @@ async function loadGpuAdapter() {
   if (typeof factory !== "function") throw new Error("GPU adapter must export createGpuWorkerAdapter() or a default factory.");
   gpuAdapter = await factory({ env: process.env });
   if (!gpuAdapter || typeof gpuAdapter !== "object") throw new Error("GPU adapter factory returned an invalid adapter.");
-  const advertisedKinds = gpuAdapter.capabilities?.jobKinds;
-  if (advertisedKinds != null) {
-    if (!Array.isArray(advertisedKinds) || advertisedKinds.some(kind => !GPU_JOB_KINDS.includes(kind))) {
-      throw new Error("GPU adapter capabilities.jobKinds must contain supported GPU job kinds only.");
-    }
-    supportedGpuJobKinds = [...new Set(advertisedKinds)];
-  } else if (typeof gpuAdapter.processJob === "function") {
-    supportedGpuJobKinds = [...GPU_JOB_KINDS];
-  } else if (gpuAdapter.handlers && typeof gpuAdapter.handlers === "object") {
-    supportedGpuJobKinds = Object.entries(gpuAdapter.handlers)
-      .filter(([, handler]) => typeof handler === "function")
-      .map(([kind]) => kind)
-      .filter(kind => GPU_JOB_KINDS.includes(kind));
-  } else {
-    throw new Error("GPU adapter must expose processJob() or per-kind handlers.");
-  }
-  if (!supportedGpuJobKinds.length) throw new Error("GPU adapter does not advertise any supported job kinds.");
+  supportedGpuJobKinds = resolveGpuJobKinds(gpuAdapter);
   console.log("GGE GPU worker adapter capabilities:", JSON.stringify({
     ...gpuAdapter.capabilities, jobKinds: supportedGpuJobKinds
   }));
