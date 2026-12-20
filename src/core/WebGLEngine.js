@@ -124,6 +124,12 @@ export class WebGLEngine {
       this.renderer = null;
       this.backend = null;
       this.capabilities = null;
+      this.resizeObserver?.disconnect();
+      this.resizeObserver = null;
+      this.controls?.dispose?.();
+      this.controls = null;
+      this.world.dispose();
+      this.disposed = true;
       this.onStatus("WEBGL2 INITIALIZATION FAILED", "error");
       throw error;
     }
