@@ -116,6 +116,14 @@ export function createEditor(root) {
           <div class="console-output" id="console-output" aria-live="polite"></div>
         </section>
       </section>
+      <nav class="mobile-panel-nav" id="mobile-panel-nav" aria-label="Editor panels">
+        <button type="button" data-mobile-panel="Scene" aria-pressed="true">${icon("cube")}<span>Scene</span></button>
+        <button type="button" data-mobile-panel="Hierarchy" aria-pressed="false">${icon("object")}<span>Hierarchy</span></button>
+        <button type="button" data-mobile-panel="Project" aria-pressed="false">${icon("folder")}<span>Project</span></button>
+        <button type="button" data-mobile-panel="Inspector" aria-pressed="false">${icon("edit")}<span>Inspector</span></button>
+        <button type="button" data-mobile-panel="Asset Browser" aria-pressed="false">${icon("image")}<span>Assets</span></button>
+        <button type="button" data-mobile-panel="Console" aria-pressed="false">${icon("more")}<span>Console</span></button>
+      </nav>
     </section>
     
     <input id="asset-input" type="file" accept=".glb,.gltf,.png,.jpg,.jpeg,.webp" multiple hidden><input id="project-input" type="file" accept=".gge,.json" hidden><div class="editor-context-menu" id="editor-context-menu" role="menu" hidden></div><div class="toast" id="editor-toast" role="status"></div>
@@ -490,7 +498,9 @@ export function createEditor(root) {
     const label=trigger?.querySelector(".picker-label");
     if(label)label.textContent=labels[name]||name;
     root.querySelectorAll("[data-panel-option]").forEach(option=>option.setAttribute("aria-selected",String(option.dataset.panelOption===name)));
+    root.querySelectorAll("[data-mobile-panel]").forEach(button=>button.setAttribute("aria-pressed",String(button.dataset.mobilePanel===name)));
     closePanelPicker();
+    if(name==="Scene")requestAnimationFrame(()=>engine?._handleResize?.());
   }
   function setSceneFullscreen(enabled){
     const active=Boolean(enabled);
@@ -640,6 +650,8 @@ export function createEditor(root) {
     if(panelPickerTrigger){togglePanelPicker();return;}
     const panelOption=e.target.closest("[data-panel-option]");
     if(panelOption){setMobilePanel(panelOption.dataset.panelOption);$("#mobile-panel-trigger").focus({preventScroll:true});return;}
+    const mobilePanelButton=e.target.closest("[data-mobile-panel]");
+    if(mobilePanelButton){setMobilePanel(mobilePanelButton.dataset.mobilePanel);return;}
     const contextAction=e.target.closest("[data-context-action]");if(contextAction){handleContextAction(contextAction.dataset.contextAction);return;}
     if(Date.now()<suppressClickUntil&&suppressClickTarget&&e.target.closest("[data-context-asset],[data-context-object],[data-context-scene]")===suppressClickTarget){e.preventDefault();e.stopPropagation();suppressClickTarget=null;return;}
     if(!contextMenu.hidden&&!e.target.closest("#editor-context-menu"))closeContextMenu();
@@ -674,375 +686,6 @@ export function createEditor(root) {
       else if(name.startsWith("collapse:"))togglePanel(name.slice(9));
       else if(name==="new"){if(demoGroup?.parent)toggleDemo();const fresh=new Scene();fresh.name="Main Scene";fresh.background=new Color("#080b11");sceneWorkspace=new SceneWorkspace(fresh);pendingProject=null;activateSceneDocument(sceneWorkspace.active);assets=[];$("#project-name").textContent="Untitled Project";drawAssets();drawSceneSelector();drawTree();drawProjectTree();notify("New project created");}
       else if(name==="reset"){for(const property of ["--left-width","--right-width","--bottom-height","--project-width","--console-width"])root.style.removeProperty(property);root.querySelectorAll(".editor-panel").forEach(p=>p.classList.remove("collapsed"));syncPanelControls();try{localStorage.removeItem(LAYOUT_KEY);}catch{}}
-      else if(name==="shortcuts")notify("Q / W / E / R: tools · Ctrl / Cmd + S: Save · Ctrl / Cmd + D: Duplicate · Long press: item actions");
-      return;
-    }
-    const projectToggle=e.target.closest("[data-project-toggle]");
-    if(projectToggle){const key=projectToggle.dataset.projectToggle;if(projectExpanded.has(key))projectExpanded.delete(key);else projectExpanded.add(key);drawProjectTree();return;}
-    const assetButton=e.target.closest("[data-asset], [data-project-asset]");
-    if(assetButton){
-      const index=Number(assetButton.dataset.asset??assetButton.dataset.projectAsset);
-      const item=assets[index];
-      if(assetButton.dataset.projectAsset!==undefined){selectedAssets.clear();selectedAssets.add(index);assetRangeAnchor=index;drawAssets();drawProjectTree();}
-      if(assetButton.dataset.asset!==undefined){if(e.shiftKey)selectAssetRange(assetButton);else if(e.ctrlKey||e.metaKey){if(selectedAssets.has(index))selectedAssets.delete(index);else selectedAssets.add(index);assetRangeAnchor=index;drawAssets();}else{selectedAssets.clear();selectedAssets.add(index);assetRangeAnchor=index;drawAssets();}}
-      if(item?.object)select(item.object);
-      else if(item?.texture&&selected?.material&&!item.locked&&!isObjectLocked(selected)){const materials=Array.isArray(selected.material)?selected.material:[selected.material];for(const material of materials){material.map=item.texture;material.needsUpdate=true;}notify("Texture assigned");}
-    }
-  },true);
-  root.addEventListener("change",e=>{if(e.target.matches("[data-prop]"))apply(e.target);});
-  $("#hierarchy-search").addEventListener("input",drawTree);
-  $("#asset-search").addEventListener("input",drawAssets);
-  $("#project-search").addEventListener("input",drawProjectTree);
-  $("#inspector-search").addEventListener("input",filterInspector);
-  root.addEventListener("keydown",e=>{const item=e.target.closest("#editor-context-menu button, #menu-popover button, #scene-select-popover [role=option], #mobile-panel-popover [role=option]");if(item&&["ArrowDown","ArrowUp","Home","End"].includes(e.key)){e.preventDefault();const buttons=[...item.parentElement.querySelectorAll("button:not(:disabled)")],i=buttons.indexOf(item),next=e.key==="Home"?0:e.key==="End"?buttons.length-1:(i+(e.key==="ArrowDown"?1:-1)+buttons.length)%buttons.length;buttons[next]?.focus();return;}if(e.key==="Escape"&&!$("#scene-select-popover").hidden){closeScenePicker();$("#scene-select-trigger").focus({preventScroll:true});return;}if(e.key==="Escape"&&!$("#mobile-panel-popover").hidden){closePanelPicker();$("#mobile-panel-trigger").focus({preventScroll:true});return;}if(e.key==="Escape"&&viewport.classList.contains("is-fullscreen")){setSceneFullscreen(false);return;}if(e.key==="Escape"&&!contextMenu.hidden){closeContextMenu(true);return;}if(e.key==="Escape"&&!menuPopover.hidden){closeMenu(true);return;}if(["INPUT","TEXTAREA"].includes(e.target.tagName))return;
-    const treeRow=e.target.closest(".tree-row"),assetCard=e.target.closest(".asset-card");
-    if((e.key==="ArrowDown"||e.key==="ArrowUp")&&(treeRow||assetCard)){
-      const list=treeRow?hierarchy:assetsEl,selector=treeRow?"[data-uuid]":"[data-asset]",items=[...list.querySelectorAll(selector)],current=items.indexOf(treeRow||assetCard),next=items[Math.max(0,Math.min(items.length-1,current+(e.key==="ArrowDown"?1:-1)))];
-      if(next){e.preventDefault();next.focus();if(e.shiftKey){if(treeRow)selectObjectRange(next);else selectAssetRange(next);}else if(treeRow){select((scene||pendingProject)?.getObjectByProperty("uuid",next.dataset.uuid));objectRangeAnchor=next.dataset.uuid;}else{selectedAssets.clear();selectedAssets.add(Number(next.dataset.asset));assetRangeAnchor=Number(next.dataset.asset);drawAssets();}}
-      return;
-    }
-    if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="a"&&e.target.closest("#hierarchy-tree, #asset-grid")){
-      e.preventDefault();
-      if(e.target.closest("#hierarchy-tree")){const rows=[...hierarchy.querySelectorAll("[data-uuid]")];selectedObjects.clear();rows.forEach(row=>selectedObjects.add(row.dataset.uuid));selected=rows.length?(scene||pendingProject)?.getObjectByProperty("uuid",rows[rows.length-1].dataset.uuid)||null:null;objectRangeAnchor=rows[0]?.dataset.uuid||null;if(gizmo)gizmo.detach();$("#selection-label").textContent=selectedObjects.size+" objects selected";drawTree();drawInspector();}
-      else{selectedAssets.clear();assetsEl.querySelectorAll("[data-asset]").forEach(row=>selectedAssets.add(Number(row.dataset.asset)));assetRangeAnchor=[...selectedAssets][0]??null;drawAssets();}
-      return;
-    }
-    if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="s"){e.preventDefault();saveProject();}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="d"){e.preventDefault();duplicate();}else if(["q","w","e","r"].includes(e.key.toLowerCase()))setMode(({q:"select",w:"translate",e:"rotate",r:"scale"})[e.key.toLowerCase()]);else if(e.key==="Delete"||e.key==="Backspace")removeSelected();else if(e.key.toLowerCase()==="f"&&selected&&engine?.controls){engine.controls.target.copy(selected.getWorldPosition(new Vector3()));engine.controls.update();}});
-  $("#asset-input").addEventListener("change",e=>{void importFiles([...e.target.files]);e.target.value="";});$("#project-input").addEventListener("change",e=>{if(e.target.files[0])void loadProject(e.target.files[0]);e.target.value="";});
-  const raycaster=new Raycaster(),pointer=new Vector2();let pointerStart=null;viewport.addEventListener("pointerdown",e=>{pointerStart={x:e.clientX,y:e.clientY};});viewport.addEventListener("pointerup",e=>{if(!pointerStart||!engine||!scene||!engine.renderer?.domElement)return;const moved=Math.hypot(e.clientX-pointerStart.x,e.clientY-pointerStart.y);pointerStart=null;if(moved>5||gizmo?.dragging)return;const rect=engine.renderer.domElement.getBoundingClientRect();pointer.set(((e.clientX-rect.left)/rect.width)*2-1,-((e.clientY-rect.top)/rect.height)*2+1);raycaster.setFromCamera(pointer,engine.camera);const hits=raycaster.intersectObjects(scene.children.filter(isPickable),true);const hit=hits.find(item=>isPickable(item.object));select(hit?.object||null);});viewport.addEventListener("dragover",e=>{e.preventDefault();viewport.classList.add("drop-target");});viewport.addEventListener("dragleave",()=>viewport.classList.remove("drop-target"));viewport.addEventListener("drop",e=>{e.preventDefault();viewport.classList.remove("drop-target");void importFiles([...e.dataTransfer.files]);});assetsEl.addEventListener("dragover",e=>e.preventDefault());assetsEl.addEventListener("drop",e=>{e.preventDefault();void importFiles([...e.dataTransfer.files]);});
-  root.querySelectorAll("[data-split]").forEach(split=>{
-    split.addEventListener("pointerdown",event=>resize(split,event));
-    split.addEventListener("keydown",event=>{
-      const horizontal=split.dataset.split==="bottom";
-      const negative=horizontal?event.key==="ArrowUp":event.key==="ArrowLeft";
-      const positive=horizontal?event.key==="ArrowDown":event.key==="ArrowRight";
-      if(!negative&&!positive)return;
-      event.preventDefault();
-      const direction=negative?-1:1,step=event.shiftKey?32:12;
-      const workspace=$("#editor-workspace").getBoundingClientRect();
-      const dock=$(".bottom-dock").getBoundingClientRect();
-      if(split.dataset.split==="left"){
-        const current=root.querySelector(".hierarchy-panel").getBoundingClientRect().width;
-        root.style.setProperty("--left-width",Math.max(190,Math.min(360,current+direction*step))+"px");
-      }else if(split.dataset.split==="right"){
-        const current=root.querySelector(".inspector-panel").getBoundingClientRect().width;
-        root.style.setProperty("--right-width",Math.max(240,Math.min(420,current-direction*step))+"px");
-      }else if(split.dataset.split==="bottom"){
-        const current=workspace.bottom-dock.top;
-        root.style.setProperty("--bottom-height",Math.max(150,Math.min(workspace.height*.45,current-direction*step))+"px");
-      }else if(split.dataset.split==="project"){
-        const current=root.querySelector(".project-panel").getBoundingClientRect().width;
-        root.style.setProperty("--project-width",Math.max(160,Math.min(320,current+direction*step))+"px");
-      }else if(split.dataset.split==="console"){
-        const current=root.querySelector(".console-panel").getBoundingClientRect().width;
-        root.style.setProperty("--console-width",Math.max(210,Math.min(420,current-direction*step))+"px");
-      }
-      saveLayout();
-    });
-  });restoreLayout();drawTree();drawAssets();drawProjectTree();drawInspector();drawSceneSelector();setMobilePanel("Scene");logConsole("Editor ready.");
-  return {
-    viewport,
-    attachEngine,
-    setBackend(name) {
-      activeBackend = name === "WEBGL2" ? "WEBGL2" : "WEBGPU";
-      status.textContent = activeBackend + " INITIALIZING";
-      dot.dataset.state = "busy";
-    },
-    setStatus(message,state="busy") {
-      status.textContent=message;
-      dot.dataset.state=state==="error"?"error":state==="ready"||message.includes("READY")?"ready":"busy";
-    },
-    log(message,level="info") { logConsole(message,level); },
-    showError(error) {
-      const detail=error instanceof Error?error.message:String(error);
-      if(!scene&&!pendingProject){pendingProject=new Group();pendingProject.name="Scene";for(const asset of assets)if(asset.object&&!asset.object.parent)pendingProject.add(asset.object);}
-      status.textContent=activeBackend+" UNAVAILABLE";
-      dot.dataset.state="error";
-      const overlay=$("#viewport-status-overlay"),detailNode=$("#viewport-status-detail");
-      if(detailNode)detailNode.textContent=detail;
-      if(overlay)overlay.hidden=false;
-      drawTree();drawProjectTree();logConsole(detail,"error");
-    },
-    setCapabilities(capabilities) {
-      const overlay=$("#viewport-status-overlay");if(overlay)overlay.hidden=true;
-      status.textContent=activeBackend+" READY";
-      dot.dataset.state="ready";
-      if(capabilities?.api){
-        logConsole("Active graphics API: "+capabilities.api);
-        if(capabilities.isWebGL2===true)logConsole("Verified WebGL 2 context.");
-      }
-    }
-  };
-}
-
-    if(window.matchMedia("(max-width: 900px)").matches)return;
-    const panel=root.querySelector('[data-panel="'+name+'"]');if(!panel)return;
-    panel.classList.toggle("collapsed");
-    const collapsed=panel.classList.contains("collapsed"),button=root.querySelector('[data-collapse="'+name+'"]');
-    if(button){button.setAttribute("aria-expanded",String(!collapsed));button.setAttribute("aria-label",(collapsed?"Expand ":"Collapse ")+name);button.title=(collapsed?"Expand ":"Collapse ")+name;button.innerHTML=icon(collapsed?"plus":"minus");}
-    saveLayout();
-  }
-  function saveLayout(){try{const cs=getComputedStyle(root);localStorage.setItem(LAYOUT_KEY,JSON.stringify({left:cs.getPropertyValue("--left-width").trim(),right:cs.getPropertyValue("--right-width").trim(),bottom:cs.getPropertyValue("--bottom-height").trim(),project:cs.getPropertyValue("--project-width").trim(),console:cs.getPropertyValue("--console-width").trim(),collapsed:[...root.querySelectorAll(".editor-panel.collapsed")].map(p=>p.dataset.panel)}));}catch{}}
-  function restoreLayout(){try{const v=JSON.parse(localStorage.getItem(LAYOUT_KEY)||"{}");for(const [key,property] of [["left","left-width"],["right","right-width"],["bottom","bottom-height"],["project","project-width"],["console","console-width"]])if(v[key])root.style.setProperty("--"+property,v[key]);(v.collapsed||[]).forEach(n=>root.querySelector(`[data-panel="${n}"]`)?.classList.add("collapsed"));}catch{}}
-  function resize(split,e){
-    if(e.button!==0)return;
-    e.preventDefault();
-    const pointerId=e.pointerId,sx=e.clientX,sy=e.clientY,workspace=$("#editor-workspace").getBoundingClientRect(),dock=$(".bottom-dock").getBoundingClientRect();
-    const left=root.querySelector(".hierarchy-panel").getBoundingClientRect().width;
-    const right=root.querySelector(".inspector-panel").getBoundingClientRect().width;
-    const bottom=workspace.bottom-dock.top;
-    const project=root.querySelector(".project-panel").getBoundingClientRect().width;
-    const consoleWidth=root.querySelector(".console-panel").getBoundingClientRect().width;
-    let frame=0,last=e,active=true;
-    split.classList.add("is-resizing");
-    split.setPointerCapture(pointerId);
-    const flush=()=>{
-      const dx=last.clientX-sx,dy=last.clientY-sy;
-      if(split.dataset.split==="left")root.style.setProperty("--left-width",Math.max(190,Math.min(360,left+dx))+"px");
-      if(split.dataset.split==="right")root.style.setProperty("--right-width",Math.max(240,Math.min(420,right-dx))+"px");
-      if(split.dataset.split==="bottom")root.style.setProperty("--bottom-height",Math.max(150,Math.min(workspace.height*.45,bottom-dy))+"px");
-      if(split.dataset.split==="project")root.style.setProperty("--project-width",Math.max(160,Math.min(320,project+dx))+"px");
-      if(split.dataset.split==="console")root.style.setProperty("--console-width",Math.max(210,Math.min(420,consoleWidth-dx))+"px");
-    };
-    const move=value=>{
-      if(!active||value.pointerId!==pointerId)return;
-      last=value;
-      if(frame)return;
-      frame=requestAnimationFrame(()=>{frame=0;if(active)flush();});
-    };
-    const end=value=>{
-      if(!active||(value&&value.pointerId!==pointerId))return;
-      active=false;
-      if(frame)cancelAnimationFrame(frame);
-      frame=0;
-      flush();
-      split.classList.remove("is-resizing");
-      split.removeEventListener("pointermove",move);
-      split.removeEventListener("pointerup",end);
-      split.removeEventListener("pointercancel",end);
-      split.removeEventListener("lostpointercapture",end);
-      window.removeEventListener("blur",end);
-      saveLayout();
-    };
-    split.addEventListener("pointermove",move);
-    split.addEventListener("pointerup",end);
-    split.addEventListener("pointercancel",end);
-    split.addEventListener("lostpointercapture",end);
-    window.addEventListener("blur",end,{once:true});
-  }
-  const menus={project:[["New project","new"],["Open project…","open"],["Save project","save"],["Import assets…","import"]],edit:[["Duplicate","duplicate"],["Delete","delete"]],view:[["Toggle Hierarchy","collapse:Hierarchy"],["Toggle Project","collapse:Project"],["Toggle Inspector","collapse:Inspector"],["Toggle Assets","collapse:Asset Browser"],["Toggle Console","collapse:Console"],["Reset layout","reset"]],help:[["Keyboard shortcuts","shortcuts"]]};
-  let activeMenuTrigger=null;
-  function closeMenu(restoreFocus=false){
-    const el=$("#menu-popover");el.hidden=true;delete el.dataset.menuName;
-    root.querySelectorAll("[data-menu]").forEach(item=>item.setAttribute("aria-expanded","false"));
-    const trigger=activeMenuTrigger;activeMenuTrigger=null;if(restoreFocus)trigger?.focus({preventScroll:true});
-  }
-  function menu(name,button){
-    const el=$("#menu-popover");
-    if(!el.hidden&&el.dataset.menuName===name){closeMenu(true);return;}
-    closeMenu(false);activeMenuTrigger=button;
-    root.querySelectorAll("[data-menu]").forEach(item=>item.setAttribute("aria-expanded",String(item===button)));
-    const r=button.getBoundingClientRect();
-    el.innerHTML=(menus[name]||[]).map(([t,a])=>`<button role="menuitem" data-action="${a}"><span>${t}</span><kbd>${({open:"Ctrl/⌘ O",save:"Ctrl/⌘ S",duplicate:"Ctrl/⌘ D",delete:"Del"})[a]||""}</kbd></button>`).join("");
-    el.dataset.menuName=name;el.hidden=false;
-    const width=el.offsetWidth,height=el.offsetHeight;
-    el.style.left=Math.max(6,Math.min(r.left,window.innerWidth-width-6))+"px";
-    el.style.top=Math.max(6,Math.min(r.bottom+4,window.innerHeight-height-6))+"px";
-    el.querySelector("button")?.focus({preventScroll:true});
-  }
-  function setMobilePanel(name){
-    mobilePanel=name;
-    root.querySelectorAll("[data-panel]").forEach(p=>p.classList.toggle("mobile-active",p.dataset.panel===name));
-    viewport.classList.toggle("mobile-active",name==="Scene");
-    const labels={"Scene":"3D Scene","Hierarchy":"Hierarchy","Project":"Project","Inspector":"Inspector","Asset Browser":"Assets","Console":"Console"};
-    const trigger=$("#mobile-panel-trigger");
-    const label=trigger?.querySelector(".picker-label");
-    if(label)label.textContent=labels[name]||name;
-    root.querySelectorAll("[data-panel-option]").forEach(option=>option.setAttribute("aria-selected",String(option.dataset.panelOption===name)));
-    closePanelPicker();
-  }
-  function setSceneFullscreen(enabled){
-    const active=Boolean(enabled);
-    viewport.classList.toggle("is-fullscreen",active);
-    root.querySelectorAll(".scene-menu-button").forEach(button=>button.setAttribute("aria-pressed",String(active)));
-    closeScenePicker();
-    closePanelPicker();
-    if(active)setMobilePanel("Scene");
-    engine?._handleResize?.();
-    requestAnimationFrame(()=>engine?._handleResize?.());
-  }
-  const menuPopover=$("#menu-popover");
-  function closeContextMenu(restoreFocus=false){contextMenu.hidden=true;contextTarget=null;if(restoreFocus)contextMenu._returnFocus?.focus({preventScroll:true});contextMenu._returnFocus=null;}
-  function openContextMenu(target,x,y){
-    contextMenu._returnFocus=root.querySelector('[data-context-object="'+target.uuid+'"],[data-context-asset="'+target.index+'"],[data-context-scene="'+target.id+'"]');
-    if(target.type==="object"&&selectedObjects.size>1&&selectedObjects.has(target.uuid))target={type:"objects",uuids:[...selectedObjects]};
-    if(target.type==="asset"&&selectedAssets.size>1&&selectedAssets.has(target.index))target={type:"assets",indices:[...selectedAssets]};
-    contextTarget=target;
-    const locked=target.type==="asset"?!!assets[target.index]?.locked:target.type==="scene"?!!sceneWorkspace?.get(target.id)?.locked:!!scene?.getObjectByProperty("uuid",target.uuid)?.userData?.ggeLocked;
-    const rows=target.type==="scene"
-      ? [["edit","Rename","rename"],["lock",locked?"Unlock":"Lock","lock"],["trash","Delete","delete"]]
-      : target.type==="object"
-        ? [["copy","Duplicate","duplicate"],["edit","Rename","rename"],["lock",locked?"Unlock":"Lock","lock"],["trash","Delete","delete"]]
-        : target.type==="objects"
-          ? [["copy","Duplicate "+target.uuids.length+" objects","duplicate"],["lock","Lock selected","lock"],["trash","Delete "+target.uuids.length+" objects","delete"]]
-          : target.type==="assets"
-            ? [["lock","Lock / unlock selected","lock"],["trash","Delete "+target.indices.length+" assets","delete"]]
-            : [["lock",locked?"Unlock":"Lock","lock"],["trash","Delete","delete"]];
-    contextMenu.innerHTML=rows.map(([glyph,label,action],index)=>`${index===rows.length-1?'<div class="context-menu-divider" role="separator"></div>':""}<button role="menuitem" data-context-action="${action}"${action==="delete"?' class="danger"':""}>${icon(glyph)}<span>${label}</span></button>`).join("");
-    contextMenu.hidden=false;
-    const width=contextMenu.offsetWidth||196,height=contextMenu.offsetHeight||120;
-    contextMenu.style.left=Math.max(8,Math.min(x,window.innerWidth-width-8))+"px";
-    contextMenu.style.top=Math.max(8,Math.min(y,window.innerHeight-height-8))+"px";
-    contextMenu.querySelector("button")?.focus({preventScroll:true});
-  }
-  function deleteAsset(index){
-    const item=assets[index];if(!item)return;
-    if(item.locked){notify("Unlock this asset before deleting it.");return;}
-    if(item.object?.parent)item.object.parent.remove(item.object);
-    if(item.texture){
-      for(const doc of sceneWorkspace?.scenes||[])doc.scene.traverse(object=>{
-        const materials=Array.isArray(object.material)?object.material:[object.material];
-        for(const material of materials)if(material?.map===item.texture){material.map=null;material.needsUpdate=true;}
-      });
-      item.texture.dispose();
-    }
-    assets.splice(index,1);
-    selectedAssets.delete(index);
-    const adjusted=[...selectedAssets].map(value=>value>index?value-1:value);
-    selectedAssets.clear();adjusted.forEach(value=>selectedAssets.add(value));
-    if(assetRangeAnchor!==null){if(assetRangeAnchor===index)assetRangeAnchor=null;else if(assetRangeAnchor>index)assetRangeAnchor--;}
-    drawAssets();drawProjectTree();drawTree();notify("Asset deleted");
-  }
-  function toggleAssetLock(index){
-    const item=assets[index];if(!item)return;
-    item.locked=!item.locked;if(item.object)item.object.userData.ggeLocked=item.locked;
-    drawAssets();drawProjectTree();drawTree();notify(item.locked?"Asset locked":"Asset unlocked");
-  }
-  function removeScene(id){
-    if(!sceneWorkspace)return;
-    try{
-      const document=sceneWorkspace.get(id);if(document?.locked)throw new Error("Unlock this scene before deleting it.");
-      const result=sceneWorkspace.remove(id);
-      if(result.removed.scene===scene)activateSceneDocument(result.active);
-      drawSceneSelector();drawProjectTree();drawTree();notify("Scene removed");
-    }catch(error){notify(error.message);}
-  }
-  function renameScene(id){
-    const doc=sceneWorkspace?.get(id);if(!doc||doc.locked){notify("Unlock this scene before renaming it.");return;}
-    const next=window.prompt("Scene name",doc.name);if(next===null)return;
-    try{sceneWorkspace.rename(id,next);drawSceneSelector();drawProjectTree();notify("Scene renamed");}
-    catch(error){notify(error.message);}
-  }
-  function toggleSceneLock(id){
-    const doc=sceneWorkspace?.get(id);if(!doc)return;
-    sceneWorkspace.setLocked(id,!doc.locked);drawSceneSelector();drawProjectTree();
-    if(doc.id===sceneWorkspace.activeId){if(gizmo)gizmo.detach();select(selected);}
-    notify(doc.locked?"Scene locked":"Scene unlocked");
-  }
-  function handleContextAction(action){
-    const target=contextTarget;closeContextMenu();if(!target)return;
-    if(target.type==="asset"){if(action==="lock")toggleAssetLock(target.index);else if(action==="delete")deleteAsset(target.index);return;}
-    if(target.type==="assets"){
-      if(action==="lock"){const shouldLock=target.indices.some(index=>!assets[index]?.locked);for(const index of target.indices){const item=assets[index];if(item)item.locked=shouldLock;if(item?.object)item.object.userData.ggeLocked=shouldLock;}drawAssets();drawProjectTree();drawTree();notify(shouldLock?"Assets locked":"Assets unlocked");}
-      else if(action==="delete"){for(const index of [...target.indices].sort((a,b)=>b-a))deleteAsset(index);selectedAssets.clear();drawAssets();}
-      return;
-    }
-    if(target.type==="objects"){
-      const objects=target.uuids.map(uuid=>scene?.getObjectByProperty("uuid",uuid)).filter(Boolean);
-      if(action==="lock"){const shouldLock=!objects.every(object=>object.userData?.ggeLocked);for(const object of objects)object.userData.ggeLocked=shouldLock;select(selected);notify(shouldLock?"Objects locked":"Objects unlocked");}
-      else if(action==="duplicate"){for(const object of objects){if(isObjectLocked(object)||!object.parent)continue;const copy=object.clone(true);copy.name=label(object)+" Copy";copy.position.x+=.35;object.parent.add(copy);}drawTree();notify("Objects duplicated");}
-      else if(action==="delete"){let removed=0;for(const object of objects){if(isObjectLocked(object)||!object.parent||object===demoGroup)continue;object.parent.remove(object);removed++;}select(null);notify(removed+" objects deleted");}
-      return;
-    }
-    if(target.type==="scene"){if(action==="lock")toggleSceneLock(target.id);else if(action==="delete")removeScene(target.id);else if(action==="rename")renameScene(target.id);return;}
-    if(target.type==="object"){
-      const object=scene?.getObjectByProperty("uuid",target.uuid);if(!object)return;
-      if(action==="lock"){object.userData.ggeLocked=!object.userData.ggeLocked;if(selected===object)select(object);else drawTree();notify(object.userData.ggeLocked?"Object locked":"Object unlocked");}
-      else if(action==="duplicate"){select(object);duplicate();}
-      else if(action==="rename"){if(isObjectLocked(object)){notify("Unlock this object or scene before editing.");return;}const next=window.prompt("Object name",label(object));if(next!==null&&next.trim()){object.name=next.trim();if(selected===object)drawInspector();drawTree();notify("Object renamed");}}
-      else if(action==="delete"){select(object);removeSelected();}
-    }
-  }
-  root.addEventListener("pointerdown",event=>{
-    const target=event.target.closest("[data-context-asset],[data-context-object],[data-context-scene]");
-    if(!target||event.button!==0||event.isPrimary===false)return;
-    clearTimeout(longPressTimer);
-    const type=target.dataset.contextAsset!==undefined?"asset":target.dataset.contextObject!==undefined?"object":"scene";
-    const descriptor=type==="asset"?{type,index:Number(target.dataset.contextAsset)}:type==="object"?{type,uuid:target.dataset.contextObject}:{type,id:target.dataset.contextScene};
-    longPressOrigin={x:event.clientX,y:event.clientY,target,pointerId:event.pointerId};
-    longPressTimer=setTimeout(()=>{
-      if(!longPressOrigin||longPressOrigin.pointerId!==event.pointerId)return;
-      suppressClickUntil=Date.now()+900;suppressClickTarget=target;
-      openContextMenu(descriptor,event.clientX,event.clientY);
-    },520);
-  },{passive:true});
-  const cancelLongPress=event=>{
-    if(event&&longPressOrigin&&event.pointerId!==longPressOrigin.pointerId)return;
-    clearTimeout(longPressTimer);longPressTimer=0;longPressOrigin=null;
-  };
-  root.addEventListener("pointermove",event=>{if(!longPressOrigin||event.pointerId!==longPressOrigin.pointerId)return;const distance=Math.hypot(event.clientX-longPressOrigin.x,event.clientY-longPressOrigin.y);if(distance>10)cancelLongPress(event);},{passive:true});
-  window.addEventListener("pointerup",cancelLongPress,{passive:true});
-  window.addEventListener("pointercancel",cancelLongPress,{passive:true});
-  root.addEventListener("pointerleave",cancelLongPress,{passive:true});
-  root.addEventListener("contextmenu",event=>{
-    const target=event.target.closest("[data-context-asset],[data-context-object],[data-context-scene]");
-    if(!target)return;event.preventDefault();
-    const type=target.dataset.contextAsset!==undefined?"asset":target.dataset.contextObject!==undefined?"object":"scene";
-    const descriptor=type==="asset"?{type,index:Number(target.dataset.contextAsset)}:type==="object"?{type,uuid:target.dataset.contextObject}:{type,id:target.dataset.contextScene};
-    openContextMenu(descriptor,event.clientX,event.clientY);
-  });
-  document.addEventListener("pointerdown",e=>{
-    if(!contextMenu.hidden&&!e.target.closest("#editor-context-menu"))closeContextMenu();
-    if(!e.target.closest("#scene-picker")&&!e.target.closest("#scene-select-popover"))closeScenePicker();
-    if(!e.target.closest("#mobile-panel-picker")&&!e.target.closest("#mobile-panel-popover"))closePanelPicker();
-
-    if(menuPopover.hidden)return;
-    if(e.target.closest("#menu-popover")||e.target.closest("[data-menu]"))return;
-    closeMenu(false);
-  },true);
-  root.addEventListener("click",e=>{
-    const scenePickerTrigger=e.target.closest("#scene-select-trigger");
-    if(scenePickerTrigger){toggleScenePicker();return;}
-    const sceneChoice=e.target.closest("[data-scene-choice]");
-    if(sceneChoice){switchScene(sceneChoice.dataset.sceneChoice);closeScenePicker();$("#scene-select-trigger").focus({preventScroll:true});return;}
-    const panelPickerTrigger=e.target.closest("#mobile-panel-trigger");
-    if(panelPickerTrigger){togglePanelPicker();return;}
-    const panelOption=e.target.closest("[data-panel-option]");
-    if(panelOption){setMobilePanel(panelOption.dataset.panelOption);$("#mobile-panel-trigger").focus({preventScroll:true});return;}
-    const contextAction=e.target.closest("[data-context-action]");if(contextAction){handleContextAction(contextAction.dataset.contextAction);return;}
-    if(Date.now()<suppressClickUntil&&suppressClickTarget&&e.target.closest("[data-context-asset],[data-context-object],[data-context-scene]")===suppressClickTarget){e.preventDefault();e.stopPropagation();suppressClickTarget=null;return;}
-    if(!contextMenu.hidden&&!e.target.closest("#editor-context-menu"))closeContextMenu();
-    const menuButton=e.target.closest("[data-menu]");
-    if(menuButton){menu(menuButton.dataset.menu,menuButton);return;}
-    const tool=e.target.closest("[data-tool]");
-    if(tool){setMode(tool.dataset.tool);return;}
-    const collapse=e.target.closest("[data-collapse]");
-    if(collapse){togglePanel(collapse.dataset.collapse);return;}
-    const expander=e.target.closest("[data-expand]");
-    if(expander){const id=expander.dataset.expand;if(expandedNodes.has(id))expandedNodes.delete(id);else expandedNodes.add(id);drawTree();return;}
-    const row=e.target.closest("[data-uuid]");
-    const activeScene=scene||pendingProject;
-    if(row&&activeScene){const object=activeScene.getObjectByProperty("uuid",row.dataset.uuid);if(e.shiftKey)selectObjectRange(row);else if(e.ctrlKey||e.metaKey){select(object,{toggle:true});objectRangeAnchor=row.dataset.uuid;}else{select(object);objectRangeAnchor=row.dataset.uuid;}return;}
-    const sceneItem=e.target.closest("[data-scene-id]");if(sceneItem){switchScene(sceneItem.dataset.sceneId);return;}
-    const action=e.target.closest("[data-action]");
-    if(action){
-      const name=action.dataset.action;closeMenu(true);
-      if(name==="save")saveProject();
-      else if(name==="create-scene")createScene();
-      else if(name==="scene-options"){const active=sceneWorkspace?.active;if(active){const rect=action.getBoundingClientRect();openContextMenu({type:"scene",id:active.id},rect.left,rect.bottom+4);}}
-      else if(name==="open-project"||name==="open")$("#project-input").click();
-      else if(name==="import"||name==="import-asset")$("#asset-input").click();
-      else if(name==="duplicate")duplicate();
-      else if(name==="delete")removeSelected();
-      else if(name==="clear-console")$("#console-output").replaceChildren();
-      else if(name==="create-group"){const activeScene=scene||pendingProject;if(!activeScene){notify("No scene loaded.");return;}if(sceneWorkspace?.active?.locked){notify("Unlock this scene before editing.");return;}const group=new Group();group.name="New Group";(selected?.isGroup?selected:activeScene).add(group);expandedNodes.add(group.uuid);select(group);}
-      else if(name==="frame"&&selected&&engine?.controls){engine.controls.target.copy(selected.getWorldPosition(new Vector3()));engine.controls.update();}
-      else if(name==="toggle-scene-fullscreen")setSceneFullscreen(!viewport.classList.contains("is-fullscreen"));
-      else if(name==="exit-scene-fullscreen")setSceneFullscreen(false);
-      else if(name==="demo")void toggleDemo();
-      else if(name.startsWith("collapse:"))togglePanel(name.slice(9));
-      else if(name==="new"){if(demoGroup?.parent)toggleDemo();const fresh=new Scene();fresh.name="Main Scene";fresh.background=new Color("#080b11");sceneWorkspace=new SceneWorkspace(fresh);pendingProject=null;activateSceneDocument(sceneWorkspace.active);assets=[];$("#project-name").textContent="Untitled Project";drawAssets();drawSceneSelector();drawTree();drawProjectTree();notify("New project created");}
-      else if(name==="reset"){for(const property of ["--left-width","--right-width","--bottom-height","--project-width","--console-width"])root.style.removeProperty(property);root.querySelectorAll(".editor-panel").forEach(p=>p.classList.remove("collapsed"));try{localStorage.removeItem(LAYOUT_KEY);}catch{}}
       else if(name==="shortcuts")notify("Q / W / E / R: tools · Ctrl / Cmd + S: Save · Ctrl / Cmd + D: Duplicate · Long press: item actions");
       return;
     }
