@@ -349,7 +349,14 @@ export function createEditor(root) {
       dot.dataset.state="error";
       drawTree();drawProjectTree();logConsole(detail,"error");
     },
-    setCapabilities() { status.textContent=activeBackend+" READY";dot.dataset.state="ready"; },
+    setCapabilities(capabilities) {
+      status.textContent=activeBackend+" READY";
+      dot.dataset.state="ready";
+      if(capabilities?.api){
+        logConsole("Active graphics API: "+capabilities.api);
+        if(capabilities.isWebGL2===true)logConsole("Verified WebGL 2 context.");
+      }
+    },
     updateMetrics(){}
   };
 }
