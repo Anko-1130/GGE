@@ -236,7 +236,7 @@ async function handleApi(request, response) {
     if (method === "POST") {
       assertSameOrigin(request);
       const input = await readJson(request);
-      const name = typeof input.name === "string" ? path.basename(input.name.trim()).slice(0, 255) : "";
+      const name = typeof input.name === "string" ? (input.name.trim().replaceAll("\\\\", "/").split("/").filter(Boolean).pop() ?? "").slice(0, 255) : "";
       const mimeType = typeof input.mimeType === "string" ? input.mimeType.slice(0, 160) : "application/octet-stream";
       const size = Number(input.size);
       if (!name || /[\x00-\x1f]/.test(name)) return sendJson(response, 400, { error: "A valid asset name is required." });
@@ -325,12 +325,16 @@ async function handleApi(request, response) {
     assertSameOrigin(request);
     if (!pool) return unavailable(response, "Durable background job processing");
     const input = await readJson(request);
+    const idempotencyKey = request.headers["idempotency-key"] ?? null;
+    if (idempotencyKey != null && (typeof idempotencyKey !== "string" || idempotencyKey.length > 160)) {
+      return sendJson(response, 400, { error: "Idempotency-Key must be no longer than 160 characters." });
+    }
     let queue;
     try { queue = queueForJob(input.kind); }
     catch (error) { return sendJson(response, error.status || 400, { error: error.message }); }
     const job = await enqueueJob(pool, {
       ownerId, projectId: jobCreateMatch[1], kind: input.kind,
-      payload: input.payload ?? {}, idempotencyKey: request.headers["idempotency-key"] ?? null
+      payload: input.payload ?? {}, idempotencyKey
     });
     if (!job) return sendJson(response, 404, { error: "Project not found." });
     const normalized = toJob(job);
