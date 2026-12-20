@@ -24,7 +24,7 @@ test("WebGL motion vectors use previous object and camera transforms", () => {
   assert.match(shader.vertexShader, /ggePreviousModelMatrix/);
   assert.match(shader.vertexShader, /ggeCurrentClipPosition/);
   assert.match(shader.vertexShader, /ggePreviousClipPosition/);
-  assert.match(shader.vertexShader, /vGGEVelocityNDC/);
+  assert.match(shader.vertexShader, /vGGEPreviousClipPosition/);
   assert.match(shader.fragmentShader, /uGGEResolution/);
   assert.match(shader.fragmentShader, /velocityPixels = vGGEVelocityNDC \* uGGEResolution \* 0\.5/);
   assert.match(shader.fragmentShader, /vGGEMotionValid/);
