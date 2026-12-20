@@ -495,7 +495,7 @@ export function createEditor(root) {
       if(item?.object)select(item.object);
       else if(item?.texture&&selected?.material&&!item.locked&&!isObjectLocked(selected)){const materials=Array.isArray(selected.material)?selected.material:[selected.material];for(const material of materials){material.map=item.texture;material.needsUpdate=true;}notify("Texture assigned");}
     }
-  });
+  },true);
   root.addEventListener("change",e=>{if(e.target.matches("[data-prop]"))apply(e.target);if(e.target.id==="mobile-panel-select")setMobilePanel(e.target.value);});
   $("#hierarchy-search").addEventListener("input",drawTree);
   $("#asset-search").addEventListener("input",drawAssets);
