@@ -1,7 +1,6 @@
-import { Group, ObjectLoader, Raycaster, Vector2, Vector3 } from "three/webgpu";
+import { Group, ObjectLoader, Raycaster, Vector2, Vector3, TextureLoader } from "three";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { TextureLoader } from "three";
 import { createMaterialLabDemo, disposeMaterialLabDemo } from "../graphics/createMaterialLabDemo.js";
 
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -90,6 +89,7 @@ export function createEditor(root) {
   const $ = s => root.querySelector(s), viewport=$("#viewport"), status=$("#engine-status"), dot=$("#engine-status-dot");
   const hierarchy=$("#hierarchy-tree"), inspector=$("#inspector-content"), assetsEl=$("#asset-grid"), projectTree=$("#project-tree"), toast=$("#editor-toast");
   let engine=null, scene=null, gizmo=null, selected=null, mode="select", assets=[], mobilePanel="Scene", toastTimer, pendingProject=null;
+  let activeBackend="WEBGPU";
   let demoGroup=null, demoRestore=null;
   const expandedNodes = new Set();
   const projectExpanded = new Set(["scenes","assets","models","textures"]);
@@ -253,7 +253,7 @@ export function createEditor(root) {
     scene.traverse(o=>{if(o.children.length)expandedNodes.add(o.uuid);});
     if(mode!=="select")gizmo.setMode(mode==="translate"?"translate":mode==="rotate"?"rotate":"scale");
     if(selected&&selected.parent&&mode!=="select")gizmo.attach(selected);
-    drawTree();drawInspector();drawAssets();drawProjectTree();logConsole("Scene ready.");
+    drawTree();drawInspector();drawAssets();drawProjectTree();logConsole(activeBackend+" scene ready.");
   }
   function refreshInspectorValues(){
     if(!selected)return;
@@ -323,5 +323,27 @@ export function createEditor(root) {
   $("#asset-input").addEventListener("change",e=>{void importFiles([...e.target.files]);e.target.value="";});$("#project-input").addEventListener("change",e=>{if(e.target.files[0])void loadProject(e.target.files[0]);e.target.value="";});
   const raycaster=new Raycaster(),pointer=new Vector2();let pointerStart=null;viewport.addEventListener("pointerdown",e=>{pointerStart={x:e.clientX,y:e.clientY};});viewport.addEventListener("pointerup",e=>{if(!pointerStart||!engine||!scene||!engine.renderer?.domElement)return;const moved=Math.hypot(e.clientX-pointerStart.x,e.clientY-pointerStart.y);pointerStart=null;if(moved>5||gizmo?.dragging)return;const rect=engine.renderer.domElement.getBoundingClientRect();pointer.set(((e.clientX-rect.left)/rect.width)*2-1,-((e.clientY-rect.top)/rect.height)*2+1);raycaster.setFromCamera(pointer,engine.camera);const hits=raycaster.intersectObjects(scene.children.filter(isPickable),true);const hit=hits.find(item=>isPickable(item.object));select(hit?.object||null);});viewport.addEventListener("dragover",e=>{e.preventDefault();viewport.classList.add("drop-target");});viewport.addEventListener("dragleave",()=>viewport.classList.remove("drop-target"));viewport.addEventListener("drop",e=>{e.preventDefault();viewport.classList.remove("drop-target");void importFiles([...e.dataTransfer.files]);});assetsEl.addEventListener("dragover",e=>e.preventDefault());assetsEl.addEventListener("drop",e=>{e.preventDefault();void importFiles([...e.dataTransfer.files]);});
   root.querySelectorAll("[data-split]").forEach(s=>s.addEventListener("pointerdown",e=>resize(s,e)));restoreLayout();drawTree();drawAssets();drawProjectTree();drawInspector();setMobilePanel("Scene");logConsole("Editor ready.");
-  return {viewport,attachEngine,setStatus(message,state="busy"){status.textContent=message;dot.dataset.state=state==="error"?"error":state==="ready"||message.includes("READY")?"ready":"busy";},showError(error){const detail=error instanceof Error?error.message:String(error);if(!scene&&!pendingProject){pendingProject=new Group();pendingProject.name="Scene";for(const asset of assets)if(asset.object&&!asset.object.parent)pendingProject.add(asset.object);}status.textContent="WEBGPU UNAVAILABLE";dot.dataset.state="error";drawTree();drawProjectTree();logConsole(detail,"error");},setCapabilities(){status.textContent="WEBGPU READY";dot.dataset.state="ready";},updateMetrics(){}};
+  return {
+    viewport,
+    attachEngine,
+    setBackend(name) {
+      activeBackend = name === "WEBGL2" ? "WEBGL2" : "WEBGPU";
+      status.textContent = activeBackend + " INITIALIZING";
+      dot.dataset.state = "busy";
+    },
+    setStatus(message,state="busy") {
+      status.textContent=message;
+      dot.dataset.state=state==="error"?"error":state==="ready"||message.includes("READY")?"ready":"busy";
+    },
+    log(message,level="info") { logConsole(message,level); },
+    showError(error) {
+      const detail=error instanceof Error?error.message:String(error);
+      if(!scene&&!pendingProject){pendingProject=new Group();pendingProject.name="Scene";for(const asset of assets)if(asset.object&&!asset.object.parent)pendingProject.add(asset.object);}
+      status.textContent=activeBackend+" UNAVAILABLE";
+      dot.dataset.state="error";
+      drawTree();drawProjectTree();logConsole(detail,"error");
+    },
+    setCapabilities() { status.textContent=activeBackend+" READY";dot.dataset.state="ready"; },
+    updateMetrics(){}
+  };
 }
