@@ -142,22 +142,24 @@ export class WebGLEngine {
     const headerHeight =
       this.viewport.querySelector(".viewport-heading")?.getBoundingClientRect().height || 0;
     const height = Math.max(1, Math.floor(rect.height - headerHeight));
-    // Preserve the device's native backing-store pixel ratio. Do not cap it
-    // to an arbitrary scale or reduce the viewport's actual pixel count.
-    this.renderer.setPixelRatio(getNativePixelRatio());
-    const changed = this.viewportWidth !== width || this.viewportHeight !== height;
-    this.viewportWidth = width;
-    this.viewportHeight = height;
-    this.renderer.setSize(width, height, false);
-    this.camera.aspect = width / height;
-    this.camera.updateProjectionMatrix();
-    if (this.hdrPipeline) {
-      this.hdrPipeline.resize(
+    // Preserve native device resolution, but do not reset the drawing buffer
+    // or recreate HDR targets for duplicate ResizeObserver notifications.
+    const pixelRatio = getNativePixelRatio();
+    const pixelRatioChanged = Math.abs(this.renderer.getPixelRatio() - pixelRatio) > 1e-4;
+    const sizeChanged = this.viewportWidth !== width || this.viewportHeight !== height;
+    if (pixelRatioChanged) this.renderer.setPixelRatio(pixelRatio);
+    if (sizeChanged || pixelRatioChanged) {
+      this.renderer.setSize(width, height, false);
+      this.hdrPipeline?.resize(
         Math.max(1, this.renderer.domElement.width),
         Math.max(1, this.renderer.domElement.height)
       );
     }
-    if (changed && this.onFrame) this.onFrame({ resized: true, width, height });
+    this.viewportWidth = width;
+    this.viewportHeight = height;
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+    if ((sizeChanged || pixelRatioChanged) && this.onFrame) this.onFrame({ resized: true, width, height });
   }
 
   setScene(scene, camera, { update = null } = {}) {
@@ -225,18 +227,33 @@ export class WebGLEngine {
       this.controls?.update?.(deltaTime);
       this.sceneUpdate?.(deltaTime, elapsedTime, context);
       this.hdrPipeline.render(this.scene, this.camera);
-      if (this.onFrame) {
-        this.onFrame({
-          frame: this.frameNumber,
-          deltaTime,
-          fps: rawDelta > 0 ? 1 / rawDelta : 0,
-          drawCalls: this.renderer.info.render.calls,
-          triangles: this.renderer.info.render.triangles,
-          backend: "webgl2",
-          width: this.renderer.domElement.width,
-          height: this.renderer.domElement.height
-        });
+      const frameStats = {
+        frame: this.frameNumber,
+        deltaTime,
+        fps: rawDelta > 0 ? 1 / rawDelta : 0,
+        drawCalls: this.renderer.info.render.calls,
+        triangles: this.renderer.info.render.triangles,
+        backend: "webgl2",
+        width: this.renderer.domElement.width,
+        height: this.renderer.domElement.height
+      };
+      if (this.frameNumber === 1) {
+        const gl = this.renderer.getContext();
+        const glError = gl.getError();
+        const framebufferStatus = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+        frameStats.glError = glError;
+        frameStats.framebufferStatus = framebufferStatus;
+        if (glError !== gl.NO_ERROR) {
+          throw new Error("GGE WebGL2 first frame reported GL error 0x" + Number(glError).toString(16) + ".");
+        }
+        if (framebufferStatus !== gl.FRAMEBUFFER_COMPLETE) {
+          throw new Error("GGE WebGL2 output framebuffer is incomplete (status 0x" + Number(framebufferStatus).toString(16) + ").");
+        }
+        if (frameStats.drawCalls === 0) {
+          throw new Error("GGE WebGL2 completed its first frame without issuing any draw calls.");
+        }
       }
+      if (this.onFrame) this.onFrame(frameStats);
     } catch (error) {
       this.running = false;
       this.onStatus("WEBGL FRAME EXECUTION ERROR", "error");
