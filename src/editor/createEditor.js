@@ -1,6 +1,7 @@
 import { Color, Group, ObjectLoader, Raycaster, Scene, Vector2, Vector3, TextureLoader } from "three";
 import { SceneWorkspace } from "./SceneWorkspace.js";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { createWorkspaceStore } from "../app/WorkspaceStore.js";
 import { ggeApi } from "../app/api.js";
 
@@ -34,6 +35,23 @@ const ICON_PATHS = {
   copy: '<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>',
 };
 function icon(name, className = "icon") { return '<svg class="' + className + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICON_PATHS[name] || ICON_PATHS.object) + '</svg>'; }
+function createSceneOrbitControls(camera, element) {
+  const controls = new OrbitControls(camera, element);
+  const direction = new Vector3();
+  camera.getWorldDirection(direction);
+  controls.target.copy(camera.position).addScaledVector(direction, 5);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.08;
+  controls.enablePan = true;
+  controls.screenSpacePanning = true;
+  controls.panSpeed = 0.72;
+  controls.rotateSpeed = 0.62;
+  controls.zoomSpeed = 0.85;
+  controls.minDistance = 0.05;
+  controls.maxDistance = Infinity;
+  controls.update();
+  return controls;
+}
 export function createEditor(root, { workspaceStore = createWorkspaceStore() } = {}) {
   root.innerHTML = `
   <main class="app-shell">
@@ -490,7 +508,7 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
     split.addEventListener("lostpointercapture",end);
     window.addEventListener("blur",end,{once:true});
   }
-  const menus={project:[["New project","new"],["Open project…","open"],["Save project","save"],["Import assets…","import"]],edit:[["Duplicate","duplicate"],["Delete","delete"]],view:[["Toggle Hierarchy","collapse:Hierarchy"],["Toggle Project","collapse:Project"],["Toggle Inspector","collapse:Inspector"],["Toggle Assets","collapse:Asset Browser"],["Toggle Console","collapse:Console"],["Reset layout","reset"]],help:[["Keyboard shortcuts","shortcuts"]]};
+  const menus={project:[["New project","new"],["Open project…","open"],["Save project","save"],["Import assets…","import"],["Open Graphics Showcase","showcase"]],edit:[["Duplicate","duplicate"],["Delete","delete"]],view:[["Toggle Hierarchy","collapse:Hierarchy"],["Toggle Project","collapse:Project"],["Toggle Inspector","collapse:Inspector"],["Toggle Assets","collapse:Asset Browser"],["Toggle Console","collapse:Console"],["Reset layout","reset"]],help:[["Keyboard shortcuts","shortcuts"]]};
   let activeMenuTrigger=null;
   function closeMenu(restoreFocus=false){
     const el=$("#menu-popover");el.hidden=true;delete el.dataset.menuName;
@@ -720,6 +738,7 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
       else if(name==="toggle-scene-fullscreen")setSceneFullscreen(!viewport.classList.contains("is-fullscreen"));
       else if(name==="exit-scene-fullscreen")setSceneFullscreen(false);
       else if(name==="demo")void toggleDemo();
+      else if(name==="showcase")void openGraphicsShowcase();
       else if(name.startsWith("collapse:"))togglePanel(name.slice(9));
       else if(name==="new"){if(demoGroup?.parent)toggleDemo();const fresh=sceneWorkspace?sceneWorkspace.create("Main Scene").scene:new Scene();fresh.name="Main Scene";sceneWorkspace=new SceneWorkspace(fresh);pendingProject=null;activateSceneDocument(sceneWorkspace.active);assets=[];$("#project-name").textContent="Untitled Project";drawAssets();drawSceneSelector();drawTree();drawProjectTree();notify("New project created");}
       else if(name==="reset"){for(const property of ["--left-width","--right-width","--bottom-height","--project-width","--console-width"])root.style.removeProperty(property);root.querySelectorAll(".editor-panel").forEach(p=>p.classList.remove("collapsed"));syncPanelControls();try{localStorage.removeItem(LAYOUT_KEY);}catch{}}
