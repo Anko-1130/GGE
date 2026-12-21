@@ -1,5 +1,7 @@
 export async function initializePlatformSchema(pool) {
   await pool.query(`
+    ALTER TABLE gge_projects
+      ADD COLUMN IF NOT EXISTS deleting boolean NOT NULL DEFAULT false;
     ALTER TABLE gge_jobs
       ADD COLUMN IF NOT EXISTS queue varchar(16) NOT NULL DEFAULT 'cpu',
       ADD COLUMN IF NOT EXISTS priority integer NOT NULL DEFAULT 0,
