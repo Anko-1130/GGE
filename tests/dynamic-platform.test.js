@@ -67,13 +67,14 @@ test("local project storage persists atomically and rejects stale revisions", as
 
 test("local project persistence can recover after a transient filesystem failure", async () => {
   const directory = await mkdtemp(path.join(os.tmpdir(), "gge-store-recovery-"));
-  const blockedParent = path.join(directory, "blocked-parent");
-  const filePath = path.join(blockedParent, "projects.json");
+  const filePath = path.join(directory, "projects.json");
   try {
-    // Use a regular file as the parent directory to force the first write to fail.
-    await (await import("node:fs/promises")).writeFile(blockedParent, "not a directory");
     const store = new LocalFileStore(filePath);
     await store.ready;
+    // A directory at the destination makes the atomic rename fail after the
+    // in-memory project mutation, without breaking the initial file read.
+    const { mkdir } = await import("node:fs/promises");
+    await mkdir(filePath);
 
     await assert.rejects(
       store.createProject("owner-one", {
@@ -82,7 +83,7 @@ test("local project persistence can recover after a transient filesystem failure
       })
     );
 
-    await rm(blockedParent, { force: true });
+    await rm(filePath, { recursive: true, force: true });
     const recovered = await store.createProject("owner-one", {
       name: "Recovery",
       document: { format: "GGE_PROJECT", scenes: [] }
