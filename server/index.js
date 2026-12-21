@@ -186,7 +186,9 @@ async function handleApi(request, response) {
     if (!store) return unavailable(response, "Project persistence");
     if (method === "GET") {
       const project = await store.getProject(ownerId, projectId);
-      return project ? sendJson(response, 200, { project }) : sendJson(response, 404, { error: "Project not found." });
+      if (!project) return sendJson(response, 404, { error: "Project not found." });
+      if (project.deleting) return sendJson(response, 410, { error: "This project is being deleted." });
+      return sendJson(response, 200, { project });
     }
     if (method === "PUT") {
       assertSameOrigin(request);
@@ -200,6 +202,7 @@ async function handleApi(request, response) {
         name: input.name.trim(), document: input.document, revision: input.revision
       });
       if (result.missing) return sendJson(response, 404, { error: "Project not found." });
+      if (result.deleting) return sendJson(response, 410, { error: "This project is being deleted." });
       if (result.conflict) return sendJson(response, 409, {
         error: "Project revision conflict.", currentRevision: result.current.revision
       });
@@ -212,8 +215,68 @@ async function handleApi(request, response) {
     }
     if (method === "DELETE") {
       assertSameOrigin(request);
+      if (pool) {
+        let assetRows = [];
+        const client = await pool.connect();
+        try {
+          await client.query("BEGIN");
+          const locked = await client.query(
+            "SELECT id FROM gge_projects WHERE id=$1 AND owner_id=$2 FOR UPDATE",
+            [projectId, ownerId]
+          );
+          if (!locked.rows.length) {
+            await client.query("ROLLBACK");
+            return sendJson(response, 404, { error: "Project not found." });
+          }
+          // The tombstone is committed before object deletion. Asset creation
+          // takes the same project-row lock, so no new object keys can appear
+          // after this snapshot. In-flight PUTs are prevented from publishing
+          // a ready row by the status-guarded update below.
+          await client.query(
+            "UPDATE gge_projects SET deleting=true WHERE id=$1 AND owner_id=$2",
+            [projectId, ownerId]
+          );
+          await client.query(
+            "UPDATE gge_assets SET status='failed',updated_at=now() WHERE project_id=$1 AND owner_id=$2",
+            [projectId, ownerId]
+          );
+          const assets = await client.query(
+            "SELECT object_key FROM gge_assets WHERE project_id=$1 AND owner_id=$2",
+            [projectId, ownerId]
+          );
+          assetRows = assets.rows;
+          await client.query("COMMIT");
+        } catch (error) {
+          await client.query("ROLLBACK").catch(() => {});
+          throw error;
+        } finally {
+          client.release();
+        }
+
+        if (assetRows.length && !artifacts) {
+          return sendJson(response, 503, { error: "Project deletion is pending because asset object storage is unavailable. Retry after storage is restored." });
+        }
+        const failures = [];
+        for (const asset of assetRows) {
+          try { await artifacts.delete(asset.object_key); }
+          catch (error) { failures.push({ key: asset.object_key, message: error.message }); }
+        }
+        if (failures.length) {
+          console.error("GGE project artifact cleanup is incomplete:", failures);
+          return sendJson(response, 502, {
+            error: "Project deletion is pending because some asset objects could not be removed. Retry the deletion after storage recovers.",
+            failedAssetCount: failures.length
+          });
+        }
+      }
       const deleted = await store.deleteProject(ownerId, projectId);
-      return deleted ? sendJson(response, 204, null) : sendJson(response, 404, { error: "Project not found." });
+      if (!deleted) return sendJson(response, 404, { error: "Project not found." });
+      try {
+        await eventHub.publish({ type: "project.deleted", ownerId, projectId }, pool);
+      } catch (error) {
+        console.warn("GGE project deletion committed but realtime notification failed:", error);
+      }
+      return sendJson(response, 204, null);
     }
   }
 
@@ -223,6 +286,7 @@ async function handleApi(request, response) {
     if (!pool || !artifacts) return unavailable(response, "Asset object storage");
     const project = await store?.getProject(ownerId, projectId);
     if (!project) return sendJson(response, 404, { error: "Project not found." });
+    if (project.deleting) return sendJson(response, 410, { error: "This project is being deleted." });
     if (method === "GET") {
       const { rows } = await pool.query(
         "SELECT id,name,mime_type,byte_size,status,created_at,updated_at FROM gge_assets WHERE owner_id=$1 AND project_id=$2 ORDER BY created_at DESC",
@@ -248,11 +312,30 @@ async function handleApi(request, response) {
       }
       const id = randomUUID();
       const objectKey = "projects/" + projectId + "/assets/" + id;
-      const { rows } = await pool.query(
-        "INSERT INTO gge_assets (id,owner_id,project_id,name,mime_type,byte_size,object_key) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id,name,mime_type,byte_size,status,created_at",
-        [id, ownerId, projectId, name, mimeType, size, objectKey]
-      );
-      const row = rows[0];
+      const client = await pool.connect();
+      let row;
+      try {
+        await client.query("BEGIN");
+        const lockedProject = await client.query(
+          "SELECT id FROM gge_projects WHERE id=$1 AND owner_id=$2 AND deleting=false FOR UPDATE",
+          [projectId, ownerId]
+        );
+        if (!lockedProject.rows.length) {
+          await client.query("ROLLBACK");
+          return sendJson(response, 410, { error: "This project is being deleted or no longer exists." });
+        }
+        const inserted = await client.query(
+          "INSERT INTO gge_assets (id,owner_id,project_id,name,mime_type,byte_size,object_key) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id,name,mime_type,byte_size,status,created_at",
+          [id, ownerId, projectId, name, mimeType, size, objectKey]
+        );
+        row = inserted.rows[0];
+        await client.query("COMMIT");
+      } catch (error) {
+        await client.query("ROLLBACK").catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
       return sendJson(response, 201, {
         asset: { id: row.id, name: row.name, mimeType: row.mime_type, size: Number(row.byte_size), status: row.status },
         uploadUrl: "/api/assets/" + id + "/content"
@@ -282,7 +365,13 @@ async function handleApi(request, response) {
         if (!stored || Number(stored.size) !== Number(asset.byte_size)) {
           throw new Error("Stored artifact size does not match the declared asset size.");
         }
-        await pool.query("UPDATE gge_assets SET status='ready',updated_at=now() WHERE id=$1 AND owner_id=$2", [assetId, ownerId]);
+        const readyResult = await pool.query(
+          "UPDATE gge_assets SET status='ready',updated_at=now() WHERE id=$1 AND owner_id=$2 AND status='uploading'",
+          [assetId, ownerId]
+        );
+        if (readyResult.rowCount !== 1) {
+          throw Object.assign(new Error("The asset upload was cancelled because its project is being deleted."), { status: 409 });
+        }
         const job = await enqueueJob(pool, {
           ownerId, projectId: asset.project_id, kind: "asset.inspect", payload: { assetId }
         });
@@ -325,10 +414,21 @@ async function handleApi(request, response) {
     assertSameOrigin(request);
     if (!pool) return unavailable(response, "Durable background job processing");
     const input = await readJson(request);
-    const idempotencyKey = request.headers["idempotency-key"] ?? null;
-    if (idempotencyKey != null && (typeof idempotencyKey !== "string" || idempotencyKey.length > 160)) {
-      return sendJson(response, 400, { error: "Idempotency-Key must be no longer than 160 characters." });
+    if (!input || typeof input !== "object" || Array.isArray(input)) {
+      return sendJson(response, 400, { error: "A job request object is required." });
     }
+    if (input.payload != null &&
+        (typeof input.payload !== "object" || Array.isArray(input.payload))) {
+      return sendJson(response, 400, { error: "Job payload must be a JSON object." });
+    }
+    const headerIdempotencyKey = request.headers["idempotency-key"] ?? null;
+    if (headerIdempotencyKey != null &&
+        (typeof headerIdempotencyKey !== "string" ||
+         !headerIdempotencyKey.trim() ||
+         headerIdempotencyKey.length > 160)) {
+      return sendJson(response, 400, { error: "Idempotency-Key must contain 1–160 characters." });
+    }
+    const idempotencyKey = headerIdempotencyKey?.trim() ?? null;
     let queue;
     try { queue = queueForJob(input.kind); }
     catch (error) { return sendJson(response, error.status || 400, { error: error.message }); }

@@ -5,6 +5,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { createWorkspaceStore } from "../app/WorkspaceStore.js";
 import { ggeApi } from "../app/api.js";
 import { createDefaultEditorScene } from "../graphics/createDefaultEditorScene.js";
+import { releaseAssetResources as releaseAssetResourcesSafely } from "./AssetResourceLifecycle.js";
 
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const LAYOUT_KEY = "gge.editor.layout.v2";
@@ -339,12 +340,16 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
   async function saveProject(){const activeScene=scene||pendingProject;if(!activeScene){notify("No project scene to save.");return;}const projectName=($("#project-name").textContent||"Untitled Project").trim()||"Untitled Project";const documents=sceneWorkspace?.scenes||[{id:"main",name:activeScene.name||"Main Scene",scene:activeScene,locked:false}];const serialized=documents.map(doc=>{
       const helper=gizmo?.getHelper();
       const environment=doc.scene.children.filter(object=>object.userData?.ggeEnvironment);
-      if(helper&&doc.scene===scene)doc.scene.remove(helper);
-      for(const object of environment)doc.scene.remove(object);
-      const value=doc.scene.toJSON();
-      for(const object of environment)doc.scene.add(object);
-      if(helper&&doc.scene===scene)doc.scene.add(helper);
-      return {id:doc.id,name:doc.name,locked:doc.locked,scene:value,camera:doc.camera?.toJSON?.()||null};
+      const hadHelper=!!(helper&&doc.scene===scene&&helper.parent===doc.scene);
+      try{
+        if(hadHelper)doc.scene.remove(helper);
+        for(const object of environment)doc.scene.remove(object);
+        const value=doc.scene.toJSON();
+        return {id:doc.id,name:doc.name,locked:doc.locked,scene:value,camera:doc.camera?.toJSON?.()||null};
+      }finally{
+        for(const object of environment)if(!object.parent)doc.scene.add(object);
+        if(hadHelper&&!helper.parent)doc.scene.add(helper);
+      }
     });const projectDocument={format:"GGE_PROJECT",version:2,name:projectName,activeSceneId:sceneWorkspace?.activeId||documents[0].id,scenes:serialized};const data=JSON.stringify(projectDocument);try{const current=workspaceStore.getSnapshot().project;const response=current.id?await ggeApi.updateProject(current.id,{name:projectName,document:projectDocument,revision:current.revision}):await ggeApi.createProject({name:projectName,document:projectDocument});const saved=response.project;workspaceStore.setProject({id:saved.id,name:saved.name,revision:saved.revision,dirty:false});uploadPendingAssets(saved.id);logConsole("Project saved to the application server.");}catch(error){logConsole("Server save unavailable; exporting a local .gge file instead. "+error.message,"warn");}const url=URL.createObjectURL(new Blob([data],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download=(projectName.replace(/[\\:*?"<>|]/g,"_").replace(/\//g,"_")||"Untitled Project")+".gge";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notify("Project saved");}
   async function loadProject(file){
     try{
@@ -367,6 +372,9 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
         });
         if(sceneWorkspace)sceneWorkspace.reset(documents,data.activeSceneId);
         else{sceneWorkspace=new SceneWorkspace(documents[0].scene);sceneWorkspace.reset(documents,data.activeSceneId);}
+        for(const item of sceneWorkspace.consumeDisposeErrors?.()||[]){
+          logConsole("Old scene cleanup failed ("+item.id+"): "+item.error.message,"warn");
+        }
         // Environment objects are excluded from the portable project payload.
         // Recreate only environments that were enabled in the saved scene.
         // Undefined preserves compatibility with projects saved before this flag existed.
@@ -375,15 +383,17 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
           .map(document=>sceneWorkspace.enableNightSky(document.id)));
         pendingProject=null;
         activateSceneDocument(sceneWorkspace.active);
+        clearAssets();
       }else{
         const parsed=new ObjectLoader().parse(data.scene);
-        if(!scene)pendingProject=parsed;
+        if(!scene){pendingProject=parsed;clearAssets();}
         else{
           scene.children.filter(o=>!o.isLight&&!o.isCamera&&o!==gizmo?.getHelper()).slice().forEach(o=>scene.remove(o));
           parsed.children.filter(o=>!o.isLight&&!o.isCamera).forEach(o=>scene.add(o));
           const restoreNightSky=parsed.userData?.ggeNightSkyEnabled!==false;
           scene.userData.ggeNightSkyEnabled=restoreNightSky;
           engine?.syncSceneGeometry?.();
+          clearAssets();
           if(restoreNightSky&&sceneWorkspace)await sceneWorkspace.enableNightSky().catch(error=>logConsole("Night sky restoration failed: "+error.message,"warn"));
         }
       }
@@ -550,7 +560,7 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
   }
   function switchScene(id){if(!sceneWorkspace||!engine)return;const doc=sceneWorkspace.activate(id);activateSceneDocument(doc);drawSceneSelector();drawTree();drawProjectTree();}
   function createScene(){if(!sceneWorkspace||!engine){notify("The engine is still initializing.");return;}const doc=sceneWorkspace.create("New Scene");switchScene(doc.id);}
-  function attachEngine(e,s,{update=null,controlsFactory=null}={}){
+  function attachEngine(e,s,{update=null,controlsFactory=null,dispose=null}={}){
     if(gizmo){
       gizmo.detach?.();
       const previousHelper=gizmo.getHelper?.();
@@ -566,7 +576,8 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
       sceneWorkspace=new SceneWorkspace(s,{
         camera:engine.camera,
         controlsFactory:controlsFactory||((element)=>createSceneOrbitControls(engine.camera,element)),
-        update
+        update,
+        dispose
       });
     }else{
       sceneWorkspace.active.camera ||= engine.camera;
@@ -578,6 +589,9 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
         else engine.setScene(scene,camera);
         if(sceneWorkspace.active.controlsFactory)engine.setControls(sceneWorkspace.active.controlsFactory(engine.renderer.domElement));
       }
+      // The runtime's bootstrap scene is not used when restoring an existing
+      // workspace. Release its dedicated grid/axis GPU buffers immediately.
+      if(scene!==s)dispose?.();
     }
     bindGizmo(engine.camera);
     scene.add(gizmo.getHelper());
@@ -740,17 +754,28 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
     contextMenu.style.top=Math.max(8,Math.min(y,window.innerHeight-height-8))+"px";
     contextMenu.querySelector("button")?.focus({preventScroll:true});
   }
+  function releaseAssetResources(item,{sync=true}={}){
+    const sceneRoots=(sceneWorkspace?.scenes||[]).map(document=>document.scene);
+    if(pendingProject&&!sceneRoots.includes(pendingProject))sceneRoots.push(pendingProject);
+    if(scene&&!sceneRoots.includes(scene))sceneRoots.push(scene);
+    return releaseAssetResourcesSafely(item,{
+      sceneRoots,
+      assets,
+      onSceneGeometryChanged:sync?()=>engine?.syncSceneGeometry?.():()=>{}
+    });
+  }
+  function clearAssets(){
+    for(const item of assets.slice())releaseAssetResources(item,{sync:false});
+    assets.length=0;
+    selectedAssets.clear();
+    assetRangeAnchor=null;
+    engine?.syncSceneGeometry?.();
+  }
+
   function deleteAsset(index){
     const item=assets[index];if(!item)return;
     if(item.locked){notify("Unlock this asset before deleting it.");return;}
-    if(item.object?.parent)item.object.parent.remove(item.object);
-    if(item.texture){
-      for(const doc of sceneWorkspace?.scenes||[])doc.scene.traverse(object=>{
-        const materials=Array.isArray(object.material)?object.material:[object.material];
-        for(const material of materials)if(material?.map===item.texture){material.map=null;material.needsUpdate=true;}
-      });
-      item.texture.dispose();
-    }
+    releaseAssetResources(item);
     assets.splice(index,1);
     selectedAssets.delete(index);
     const adjusted=[...selectedAssets].map(value=>value>index?value-1:value);
@@ -892,7 +917,7 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
       else if(name==="demo")void toggleDemo();
       else if(name==="showcase")void openGraphicsShowcase();
       else if(name.startsWith("collapse:"))togglePanel(name.slice(9));
-      else if(name==="new"){if(demoGroup?.parent)toggleDemo();const fresh=createDefaultEditorScene({name:"Main Scene"});sceneWorkspace=new SceneWorkspace(fresh.scene,{camera:fresh.camera,controlsFactory:fresh.controlsFactory});pendingProject=null;activateSceneDocument(sceneWorkspace.active);assets=[];$("#project-name").textContent="Untitled Project";drawAssets();drawSceneSelector();drawTree();drawProjectTree();notify("New project created");}
+      else if(name==="new"){if(demoGroup?.parent)toggleDemo();const fresh=createDefaultEditorScene({name:"Main Scene"});const id=globalThis.crypto?.randomUUID?.()||"main-"+Date.now().toString(36);const document={id,name:"Main Scene",scene:fresh.scene,camera:fresh.camera,controlsFactory:fresh.controlsFactory,dispose:fresh.dispose,locked:false};const oldPending=pendingProject;pendingProject=null;if(sceneWorkspace){sceneWorkspace.reset([document],id);for(const item of sceneWorkspace.consumeDisposeErrors())logConsole("Old scene cleanup failed ("+item.id+"): "+item.error.message,"warn");}else sceneWorkspace=new SceneWorkspace(fresh.scene,{id,name:"Main Scene",camera:fresh.camera,controlsFactory:fresh.controlsFactory,dispose:fresh.dispose});if(oldPending)releaseAssetResourcesSafely({object:oldPending},{assets,sceneRoots:[],onSceneGeometryChanged:()=>{}});activateSceneDocument(sceneWorkspace.active);clearAssets();$("#project-name").textContent="Untitled Project";drawAssets();drawSceneSelector();drawTree();drawProjectTree();notify("New project created");}
       else if(name==="reset"){for(const property of ["--left-width","--right-width","--bottom-height","--project-width","--console-width"])root.style.removeProperty(property);root.querySelectorAll(".editor-panel").forEach(p=>p.classList.remove("collapsed"));syncPanelControls();try{localStorage.removeItem(LAYOUT_KEY);}catch{}}
       else if(name==="shortcuts")notify("Q / W / E / R: tools · Ctrl / Cmd + S: Save · Ctrl / Cmd + D: Duplicate · Long press: item actions");
       return;

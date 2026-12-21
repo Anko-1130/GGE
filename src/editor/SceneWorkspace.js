@@ -58,6 +58,7 @@ export class SceneWorkspace {
     return this.addExisting(template.scene, name, {
       camera: template.camera,
       controlsFactory: template.controlsFactory,
+      dispose: template.dispose,
       activate: true
     });
   }
@@ -123,12 +124,33 @@ export class SceneWorkspace {
       }
       ids.add(item.id);
     }
-    this.scenes = documents;
-    this.activeId = ids.has(activeId) ? activeId : documents[0].id;
+    const nextScenes = [...documents];
+    const retainedSceneObjects = new Set(nextScenes.map(item => item.scene));
+    const removed = this.scenes.filter(item => !retainedSceneObjects.has(item.scene));
+
+    // Commit the new workspace state before releasing the old documents.
+    // This keeps selection/activation deterministic even if a cleanup hook
+    // throws, and avoids disposing scene instances that were intentionally reused.
+    this.scenes = nextScenes;
+    this.activeId = ids.has(activeId) ? activeId : nextScenes[0].id;
+    this.lastDisposeErrors = [];
+    for (const document of removed) {
+      try {
+        this.disposeRemoved(document);
+      } catch (error) {
+        this.lastDisposeErrors.push({ id: document.id, error });
+      }
+    }
     return this.active;
   }
 
   disposeRemoved(document) {
     document?.dispose?.();
+  }
+
+  consumeDisposeErrors() {
+    const errors = this.lastDisposeErrors || [];
+    this.lastDisposeErrors = [];
+    return errors;
   }
 }

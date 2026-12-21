@@ -75,6 +75,7 @@ export class AtmosphereValidationPlugin {
     this.transmittanceTexture = null;
     this.multiScatteringTexture = null;
     this.updateQueue = Promise.resolve();
+    this.disposed = false;
   }
 
   async initialize({ engine, device }) {
@@ -215,6 +216,7 @@ export class AtmosphereValidationPlugin {
   }
 
   async setAtmosphereParameters(options = {}) {
+    if (this.disposed) throw new Error("Atmosphere system has been disposed.");
     if (!this.skyView || !this.engine) throw new Error("Atmosphere system is not initialized.");
     if (!options || typeof options !== "object" || Array.isArray(options)) {
       throw new TypeError("Atmosphere parameter update must be an object.");
@@ -294,7 +296,15 @@ export class AtmosphereValidationPlugin {
     return this.updateQueue;
   }
 
-  dispose({ engine }) {
+  async dispose({ engine }) {
+    if (this.disposed) return;
+    this.disposed = true;
+    // Parameter changes generate multiple GPU LUTs asynchronously. Drain all
+    // operations queued before disposal before releasing their device resources.
+    try { await this.updateQueue; }
+    catch (error) {
+      console.error("GGE atmosphere update failed while draining before disposal:", error);
+    }
     this.backgroundTexture?.dispose();
     this.backgroundTexture = null;
     this.skyView?.dispose();

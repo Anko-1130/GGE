@@ -38,16 +38,26 @@ export class GPUResourceRegistry {
   createTexture(descriptor) {
     this.#assertDevice();
     if (!descriptor?.size) throw new TypeError("GPU texture descriptors require a size.");
-    const texture = this.device.createTexture(descriptor);
+    // Validate/estimate before allocating the device object. If descriptor
+    // validation throws after createTexture(), the allocation is otherwise
+    // lost before it can enter the registry's ownership table.
     const estimate = estimateTextureBytes(descriptor);
-    return this.track(texture, { label: descriptor.label || "gpu-texture", bytes: estimate });
+    const texture = this.device.createTexture(descriptor);
+    try {
+      return this.track(texture, { label: descriptor.label || "gpu-texture", bytes: estimate });
+    } catch (error) {
+      texture.destroy?.();
+      throw error;
+    }
   }
 
   release(resource) {
     for (const [id, entry] of this.resources) {
       if (entry.resource !== resource) continue;
-      this.resources.delete(id);
+      // Keep the entry registered if disposal fails so callers can
+      // inspect/retry cleanup instead of silently losing ownership tracking.
       entry.dispose();
+      this.resources.delete(id);
       return true;
     }
     return false;

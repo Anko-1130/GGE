@@ -50,13 +50,28 @@ export class WebGLEngine {
     this.viewportHeight = 0;
     this.rendererPixelRatio = 0;
     this.initialized = false;
+    this.initializePromise = null;
+    this.disposePromise = null;
     this.running = false;
     this.disposed = false;
     this._frame = this._frame.bind(this);
     this._handleResize = this._handleResize.bind(this);
   }
 
-  async initialize() {
+  initialize() {
+    if (this.initialized) return Promise.resolve(this);
+    if (this.disposed) return Promise.reject(new Error("A disposed WebGLEngine cannot be initialized."));
+    if (this.initializePromise) return this.initializePromise;
+
+    const operation = this.#initializeInternal();
+    this.initializePromise = operation;
+    operation.finally(() => {
+      if (this.initializePromise === operation) this.initializePromise = null;
+    }).catch(() => {});
+    return operation;
+  }
+
+  async #initializeInternal() {
     if (this.initialized) return this;
     if (this.disposed) throw new Error("A disposed WebGLEngine cannot be initialized.");
     this.onStatus("ACQUIRING WEBGL2 CONTEXT");
@@ -99,6 +114,7 @@ export class WebGLEngine {
         backendApi: "webgl2"
       };
       await this.plugins.initialize(pluginContext);
+      if (this.disposed) throw new Error("WebGLEngine was disposed during plugin initialization.");
       this.resizeObserver = new ResizeObserver(this._handleResize);
       this.resizeObserver.observe(this.viewport);
       this._handleResize();
@@ -106,6 +122,14 @@ export class WebGLEngine {
       this.onStatus("WEBGL2 INITIALIZED");
       return this;
     } catch (error) {
+      this.stop();
+      this.resizeObserver?.disconnect();
+      this.resizeObserver = null;
+      const cleanupErrors = [];
+      const cleanup = (label, action) => {
+        try { action(); }
+        catch (cleanupError) { cleanupErrors.push(new Error(`WebGL2 initialization rollback failed: ${label}`, { cause: cleanupError })); }
+      };
       try {
         await this.plugins.dispose({
           engine: this,
@@ -115,23 +139,26 @@ export class WebGLEngine {
           backend: this.backend,
           backendApi: "webgl2"
         });
-      } catch (disposeError) {
-        this.onError(disposeError);
+      } catch (cleanupError) {
+        cleanupErrors.push(cleanupError);
       }
-      pipeline?.dispose();
-      backend?.dispose();
-      this.viewport.querySelector(".viewport__canvas")?.remove();
+      cleanup("HDR pipeline", () => pipeline?.dispose());
+      cleanup("WebGL backend", () => backend?.dispose());
+      cleanup("viewport canvas", () => this.viewport.querySelector(".viewport__canvas")?.remove());
+      cleanup("camera controls", () => this.controls?.dispose?.());
+      cleanup("ECS world", () => this.world.dispose());
       this.hdrPipeline = null;
       this.renderer = null;
       this.backend = null;
       this.capabilities = null;
-      this.resizeObserver?.disconnect();
-      this.resizeObserver = null;
-      this.controls?.dispose?.();
       this.controls = null;
-      this.world.dispose();
       this.disposed = true;
+      this.initialized = false;
       this.onStatus("WEBGL2 INITIALIZATION FAILED", "error");
+      if (cleanupErrors.length) {
+        throw new AggregateError([error, ...cleanupErrors],
+          "WebGL2 initialization failed and rollback was incomplete.");
+      }
       throw error;
     }
   }
@@ -300,32 +327,62 @@ export class WebGLEngine {
     this.frameHandle = 0;
   }
 
-  async dispose() {
-    if (this.disposed) return;
-    this.stop();
-    this.disposed = true;
-    this.resizeObserver?.disconnect();
-    this.controls?.dispose?.();
-    try {
-      await this.plugins.dispose({
-        engine: this,
-        renderer: this.renderer,
-        capabilities: this.capabilities,
-        hdrPipeline: this.hdrPipeline,
-        backend: this.backend,
-        backendApi: "webgl2"
-      });
-    } catch (error) {
-      this.onError(error);
+  dispose() {
+    if (this.disposePromise) return this.disposePromise;
+    const operation = this.#disposeInternal();
+    this.disposePromise = operation;
+    operation.catch(() => {});
+    return operation;
+  }
+
+  async #disposeInternal() {
+    if (this.initializePromise) {
+      this.disposed = true;
+      try { await this.initializePromise; }
+      catch { /* initialization rollback owns partial resources */ }
+      if (!this.initialized) return;
     }
-    this.hdrPipeline?.dispose();
+    if (this.disposed && !this.initialized) return;
+
+    const errors = [];
+    const cleanup = (label, action) => {
+      try { action(); }
+      catch (error) { errors.push(new Error(`WebGL2 cleanup failed: ${label}`, { cause: error })); }
+    };
+    const cleanupAsync = async (label, action) => {
+      try { await action(); }
+      catch (error) { errors.push(new Error(`WebGL2 cleanup failed: ${label}`, { cause: error })); }
+    };
+
+    this.disposed = true;
+    cleanup("stop frame loop", () => this.stop());
+    cleanup("disconnect resize observer", () => this.resizeObserver?.disconnect());
+    this.resizeObserver = null;
+    cleanup("camera controls", () => this.controls?.dispose?.());
+    this.controls = null;
+    await cleanupAsync("graphics plugins", () => this.plugins.dispose({
+      engine: this,
+      renderer: this.renderer,
+      capabilities: this.capabilities,
+      hdrPipeline: this.hdrPipeline,
+      backend: this.backend,
+      backendApi: "webgl2"
+    }));
+    cleanup("HDR pipeline", () => this.hdrPipeline?.dispose());
     this.hdrPipeline = null;
-    this.world.dispose();
-    this.backend?.dispose();
-    this.backend = null;
+    cleanup("ECS world", () => this.world.dispose());
+    cleanup("WebGL backend", () => this.backend?.dispose());
+    cleanup("viewport canvas", () => this.renderer?.domElement?.remove());
     this.renderer = null;
+    this.backend = null;
     this.capabilities = null;
-    this.viewport.querySelector(".viewport__canvas")?.remove();
     this.initialized = false;
+    this.running = false;
+
+    if (errors.length) {
+      const aggregate = new AggregateError(errors, "WebGL2 engine disposal encountered one or more resource cleanup failures.");
+      try { this.onError(aggregate); } catch {}
+      throw aggregate;
+    }
   }
 }

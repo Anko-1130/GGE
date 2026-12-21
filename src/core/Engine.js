@@ -74,54 +74,128 @@ export class Engine {
     this.lastFrameTime = 0;
     this.frameNumber = 0;
     this.initialized = false;
+    this.initializePromise = null;
+    this.disposePromise = null;
     this.running = false;
     this.disposed = false;
     this._frame = this._frame.bind(this);
     this._handleResize = this._handleResize.bind(this);
   }
 
-  async initialize() {
+  initialize() {
+    if (this.initialized) return Promise.resolve(this);
+    if (this.disposed) return Promise.reject(new Error("A disposed GGE Engine cannot be initialized."));
+    if (this.initializePromise) return this.initializePromise;
+
+    const operation = this.#initializeInternal();
+    this.initializePromise = operation;
+    operation.finally(() => {
+      if (this.initializePromise === operation) this.initializePromise = null;
+    }).catch(() => {});
+    return operation;
+  }
+
+  async #initializeInternal() {
     if (this.initialized) return this;
     if (this.disposed) throw new Error("A disposed GGE Engine cannot be initialized.");
     this.onStatus("ACQUIRING GPU DEVICE");
-    const gpu = await createStrictWebGPURenderer({
-      powerPreference: "high-performance",
-      antialias: true,
-      onDeviceLost: (details) => {
-        this.running = false;
-        this.onStatus("GPU DEVICE LOST", "error");
-        this.onError(new Error(`WebGPU device lost: ${details.message || details.reason || "unknown reason"}`));
-      },
-      onGpuError: (error) => this.onError(error)
-    });
-    this.adapter = gpu.adapter;
-    this.device = gpu.device;
-    this.renderer = gpu.renderer;
-    this.capabilities = gpu.capabilities;
-    this.resources.attachDevice(this.device);
-    this.renderer.domElement.className = "viewport__canvas";
-    this.renderer.domElement.setAttribute("aria-label", "Graphics Game Engine scene viewport");
-    this.viewport.append(this.renderer.domElement);
+    let gpu = null;
+    try {
+      gpu = await createStrictWebGPURenderer({
+        powerPreference: "high-performance",
+        antialias: true,
+        onDeviceLost: (details) => {
+          this.running = false;
+          this.onStatus("GPU DEVICE LOST", "error");
+          this.onError(new Error(`WebGPU device lost: ${details.message || details.reason || "unknown reason"}`));
+        },
+        onGpuError: (error) => this.onError(error)
+      });
+      if (this.disposed) throw new Error("GGE Engine was disposed during GPU device acquisition.");
+      this.adapter = gpu.adapter;
+      this.device = gpu.device;
+      this.renderer = gpu.renderer;
+      this.capabilities = gpu.capabilities;
+      this.resources.attachDevice(this.device);
+      this.renderer.domElement.className = "viewport__canvas";
+      this.renderer.domElement.setAttribute("aria-label", "Graphics Game Engine scene viewport");
+      this.viewport.append(this.renderer.domElement);
 
-    this.renderGraph = new RenderGraph({ label: "GGE Main Frame" });
-    this.renderGraph.importResource("canvas", { kind: "texture", format: this.capabilities.canvasFormat, external: true });
-    const pluginContext = { engine: this, device: this.device, renderer: this.renderer, resources: this.resources, graph: this.renderGraph };
-    await this.plugins.initialize(pluginContext);
+      this.renderGraph = new RenderGraph({ label: "GGE Main Frame" });
+      this.renderGraph.importResource("canvas", {
+        kind: "texture",
+        format: this.capabilities.canvasFormat,
+        external: true
+      });
+      const pluginContext = {
+        engine: this,
+        device: this.device,
+        renderer: this.renderer,
+        resources: this.resources,
+        graph: this.renderGraph
+      };
+      await this.plugins.initialize(pluginContext);
+      if (this.disposed) throw new Error("GGE Engine was disposed during plugin initialization.");
 
-    this.#rebuildHDRPipeline();
-    this.renderGraph.addPass("scene-main", {
-      writes: ["canvas"],
-      execute: () => this.hdrPipeline.render()
-    });
-    this.renderGraph.compile();
-    this.renderGraph.allocate(this.device);
+      this.#rebuildHDRPipeline();
+      this.renderGraph.addPass("scene-main", {
+        writes: ["canvas"],
+        execute: () => this.hdrPipeline.render()
+      });
+      this.renderGraph.compile();
+      this.renderGraph.allocate(this.device);
 
-    this.resizeObserver = new ResizeObserver(this._handleResize);
-    this.resizeObserver.observe(this.viewport);
-    this._handleResize();
-    this.initialized = true;
-    this.onStatus("WEBGPU INITIALIZED");
-    return this;
+      this.resizeObserver = new ResizeObserver(this._handleResize);
+      this.resizeObserver.observe(this.viewport);
+      this._handleResize();
+      this.initialized = true;
+      this.onStatus("WEBGPU INITIALIZED");
+      return this;
+    } catch (error) {
+      this.stop();
+      this.resizeObserver?.disconnect();
+      this.resizeObserver = null;
+      const cleanupErrors = [];
+      const pluginContext = {
+        engine: this,
+        device: this.device,
+        renderer: this.renderer,
+        resources: this.resources,
+        graph: this.renderGraph
+      };
+      try { await this.plugins.dispose(pluginContext); }
+      catch (cleanupError) { cleanupErrors.push(cleanupError); }
+      try { this.hdrPipeline?.dispose(); }
+      catch (cleanupError) { cleanupErrors.push(cleanupError); }
+      try { this.renderGraph?.dispose(); }
+      catch (cleanupError) { cleanupErrors.push(cleanupError); }
+      try { this.ddgiMaterialBridge?.dispose(); }
+      catch (cleanupError) { cleanupErrors.push(cleanupError); }
+      try { this.world.dispose(); }
+      catch (cleanupError) { cleanupErrors.push(cleanupError); }
+      try { this.resources.disposeAll(); }
+      catch (cleanupError) { cleanupErrors.push(cleanupError); }
+      try { this.renderer?.dispose(); }
+      catch (cleanupError) { cleanupErrors.push(cleanupError); }
+      try { this.device?.destroy(); }
+      catch (cleanupError) { cleanupErrors.push(cleanupError); }
+      this.renderer?.domElement?.remove();
+      gpu?.renderer?.domElement?.remove();
+      this.hdrPipeline = null;
+      this.renderGraph = null;
+      this.renderer = null;
+      this.device = null;
+      this.adapter = null;
+      this.capabilities = null;
+      this.disposed = true;
+      this.initialized = false;
+      this.onStatus("WEBGPU INITIALIZATION FAILED", "error");
+      if (cleanupErrors.length) {
+        throw new AggregateError([error, ...cleanupErrors],
+          "GGE WebGPU initialization failed and rollback was incomplete.");
+      }
+      throw error;
+    }
   }
 
   #rebuildHDRPipeline() {
@@ -674,65 +748,97 @@ export class Engine {
     this.frameHandle = 0;
   }
 
-  async dispose() {
-    if (this.disposed) return;
-    this.stop();
-    this.disposed = true;
-    this.resizeObserver?.disconnect();
-    this.controls?.dispose?.();
-    try {
-      await this.plugins.dispose({ engine: this, device: this.device, renderer: this.renderer, resources: this.resources, graph: this.renderGraph });
-    } catch (error) {
-      this.onError(error);
-    }
-    this.hdrPipeline?.dispose();
-    this.hdrPipeline = null;
-    for (const updatePass of this.ddgiUpdatePasses) updatePass.dispose();
-    this.ddgiUpdatePasses.clear();
-    for (const reservoirPass of this.restirReservoirPasses) reservoirPass.dispose();
-    this.restirReservoirPasses.clear();
-    for (const candidatePass of this.restirDirectCandidatePasses) candidatePass.dispose();
-    this.restirDirectCandidatePasses.clear();
-    for (const reusePass of this.restirTemporalSpatialPasses) reusePass.dispose();
-    this.restirTemporalSpatialPasses.clear();
-    for (const pipeline of this.restirDIPipelines) pipeline.dispose();
-    this.restirDIPipelines.clear();
-    for (const volumePass of this.froxelVolumePasses) volumePass.dispose();
-    this.froxelVolumePasses.clear();
-    for (const pipeline of this.froxelPipelines) pipeline.dispose();
-    this.froxelPipelines.clear();
-    this.froxelBinding = null;
-    for (const pipeline of this.pathTracingPipelines) pipeline.dispose();
-    this.pathTracingPipelines.clear();
-    this.pathTracingBinding = null;
-    for (const pathPipeline of this.restirPathPipelines) pathPipeline.dispose();
-    this.restirPathPipelines.clear();
-    this.indirectLightingBindings.clear();
-    for (const uploaded of this.sceneBVHUploads) uploaded.dispose();
-    this.sceneBVHUploads.clear();
-    for (const uploaded of this.pathTracingMaterialUploads) uploaded.dispose();
-    this.pathTracingMaterialUploads.clear();
-    for (const uploaded of this.pathTracingTextureUploads) uploaded.dispose();
-    this.pathTracingTextureUploads.clear();
-    for (const rayQueryPass of this.softwareBVHRayQueryPasses) rayQueryPass.dispose();
-    this.softwareBVHRayQueryPasses.clear();
-    for (const rayQueryPass of this.sceneBVHRayQueryPasses) rayQueryPass.dispose();
-    this.sceneBVHRayQueryPasses.clear();
-    for (const sdfPass of this.sdfRayMarchPasses) sdfPass.dispose();
-    this.sdfRayMarchPasses.clear();
-    for (const opticsPass of this.physicalDepthOfFieldPasses) opticsPass.dispose();
-    this.physicalDepthOfFieldPasses.clear();
-    for (const diffractionPass of this.airyDiffractionPasses) diffractionPass.dispose();
-    this.airyDiffractionPasses.clear();
-    for (const injectionPass of this.froxelLightingInjectionPasses) injectionPass.dispose();
-    this.froxelLightingInjectionPasses.clear();
-    this.ddgiMaterialBridge?.dispose();
-    this.renderGraph?.dispose();
-    this.world.dispose();
-    this.resources.disposeAll();
-    this.renderer?.dispose();
-    this.device?.destroy();
-    this.renderer?.domElement?.remove();
-    this.initialized = false;
+  dispose() {
+    if (this.disposePromise) return this.disposePromise;
+    const operation = this.#disposeInternal();
+    this.disposePromise = operation;
+    operation.catch(() => {});
+    return operation;
   }
+
+  async #disposeInternal() {
+    if (this.initializePromise) {
+      this.disposed = true;
+      try { await this.initializePromise; }
+      catch { /* initialization rollback owns partial resources */ }
+      if (!this.initialized) return;
+    }
+    if (this.disposed && !this.initialized) return;
+
+    const errors = [];
+    const cleanup = (label, action) => {
+      try { action(); }
+      catch (error) { errors.push(new Error(`GGE cleanup failed: ${label}`, { cause: error })); }
+    };
+    const cleanupAsync = async (label, action) => {
+      try { await action(); }
+      catch (error) { errors.push(new Error(`GGE cleanup failed: ${label}`, { cause: error })); }
+    };
+    const cleanupSet = (label, resources) => {
+      for (const resource of resources) cleanup(label, () => resource?.dispose?.());
+      resources.clear();
+    };
+
+    this.disposed = true;
+    cleanup("stop frame loop", () => this.stop());
+    cleanup("disconnect resize observer", () => this.resizeObserver?.disconnect());
+    this.resizeObserver = null;
+    cleanup("dispose camera controls", () => this.controls?.dispose?.());
+    this.controls = null;
+
+    await cleanupAsync("graphics plugins", () => this.plugins.dispose({
+      engine: this,
+      device: this.device,
+      renderer: this.renderer,
+      resources: this.resources,
+      graph: this.renderGraph
+    }));
+    cleanup("HDR pipeline", () => this.hdrPipeline?.dispose());
+    this.hdrPipeline = null;
+
+    cleanupSet("DDGI update pass", this.ddgiUpdatePasses);
+    cleanupSet("ReSTIR reservoir pass", this.restirReservoirPasses);
+    cleanupSet("ReSTIR direct candidate pass", this.restirDirectCandidatePasses);
+    cleanupSet("ReSTIR temporal/spatial pass", this.restirTemporalSpatialPasses);
+    cleanupSet("ReSTIR DI pipeline", this.restirDIPipelines);
+    cleanupSet("froxel volume pass", this.froxelVolumePasses);
+    cleanupSet("froxel pipeline", this.froxelPipelines);
+    this.froxelBinding = null;
+    cleanupSet("path tracing pipeline", this.pathTracingPipelines);
+    this.pathTracingBinding = null;
+    cleanupSet("ReSTIR path pipeline", this.restirPathPipelines);
+    this.indirectLightingBindings.clear();
+    cleanupSet("scene BVH upload", this.sceneBVHUploads);
+    cleanupSet("path-tracing material upload", this.pathTracingMaterialUploads);
+    cleanupSet("path-tracing texture upload", this.pathTracingTextureUploads);
+    cleanupSet("software BVH ray-query pass", this.softwareBVHRayQueryPasses);
+    cleanupSet("scene BVH ray-query pass", this.sceneBVHRayQueryPasses);
+    cleanupSet("SDF ray-march pass", this.sdfRayMarchPasses);
+    cleanupSet("physical depth-of-field pass", this.physicalDepthOfFieldPasses);
+    cleanupSet("airy diffraction pass", this.airyDiffractionPasses);
+    cleanupSet("froxel lighting injection pass", this.froxelLightingInjectionPasses);
+    cleanup("DDGI material bridge", () => this.ddgiMaterialBridge?.dispose());
+    this.ddgiMaterialBridge = null;
+    cleanup("render graph", () => this.renderGraph?.dispose());
+    this.renderGraph = null;
+    cleanup("ECS world", () => this.world.dispose());
+    cleanup("GPU resource registry", () => this.resources.disposeAll());
+    cleanup("WebGPU renderer", () => this.renderer?.dispose());
+    cleanup("GPU device", () => this.device?.destroy());
+    cleanup("renderer canvas", () => this.renderer?.domElement?.remove());
+
+    this.renderer = null;
+    this.device = null;
+    this.adapter = null;
+    this.capabilities = null;
+    this.initialized = false;
+    this.running = false;
+
+    if (errors.length) {
+      const aggregate = new AggregateError(errors, "GGE Engine disposal encountered one or more resource cleanup failures.");
+      try { this.onError(aggregate); } catch {}
+      throw aggregate;
+    }
+  }
+
 }

@@ -157,6 +157,9 @@ export class WebGLAtmospherePipeline {
     this.renderer = renderer;
     this.disposed = false;
     this.initialized = false;
+    this.initializePromise = null;
+    this.operationQueue = Promise.resolve();
+    this.disposePromise = null;
     this.lastGeneration = null;
     this.diffuseSH9 = null;
     this.transmittanceTarget = null;
@@ -292,7 +295,19 @@ export class WebGLAtmospherePipeline {
     }
   }
 
-  async initialize() {
+  initialize() {
+    this.#assertActive();
+    if (this.initialized) return Promise.resolve(this);
+    if (this.initializePromise) return this.initializePromise;
+    const operation = this.#initializeInternal();
+    this.initializePromise = operation;
+    operation.finally(() => {
+      if (this.initializePromise === operation) this.initializePromise = null;
+    }).catch(() => {});
+    return operation;
+  }
+
+  async #initializeInternal() {
     this.#assertActive();
     if (this.initialized) return this;
     const scenes = [
@@ -377,9 +392,27 @@ export class WebGLAtmospherePipeline {
     this.#render(this.skyViewMaterial, this.skyViewTarget);
   }
 
-  async generate() {
+  #enqueueOperation(operation) {
+    this.#assertActive();
+    const next = this.operationQueue.catch(() => {}).then(() => {
+      this.#assertActive();
+      return operation();
+    });
+    this.operationQueue = next;
+    // Keep a rejection attached to the stored chain; the original promise is
+    // still returned to the caller so the operation failure remains visible.
+    next.catch(() => {});
+    return next;
+  }
+
+  generate() {
+    return this.#enqueueOperation(() => this.#generateInternal());
+  }
+
+  async #generateInternal() {
     this.#assertActive();
     await this.initialize();
+    this.#assertActive();
     this.#renderTransmittance();
     this.#renderMultipleScattering();
     this.#renderSkyView();
@@ -391,16 +424,20 @@ export class WebGLAtmospherePipeline {
     return this.skyTexture;
   }
 
-  async update(options = {}) {
+  update(options = {}) {
+    return this.#enqueueOperation(() => this.#updateInternal(options));
+  }
+
+  async #updateInternal(options = {}) {
     this.#assertActive();
     if (!options || typeof options !== "object" || Array.isArray(options)) {
       throw new TypeError("WebGL atmosphere updates require an options object.");
     }
     await this.initialize();
-    // A parameter update may be the first public call. Ensure the static
-    // transmittance and multiple-scattering dependencies exist before the
-    // update path attempts to reuse them.
-    if (!this.lastGeneration) await this.generate();
+    this.#assertActive();
+    // A parameter update may be the first public call. Initialize dependent
+    // LUTs inside this serialized operation instead of enqueueing recursively.
+    if (!this.lastGeneration) await this.#generateInternal();
     const previous = this.options;
     const updateOptions = { ...options };
     if (updateOptions.sunDirection !== undefined && updateOptions.solarSpectrum === undefined) {
@@ -458,9 +495,14 @@ export class WebGLAtmospherePipeline {
     });
   }
 
-  async projectDiffuseSH9() {
+  projectDiffuseSH9() {
+    return this.#enqueueOperation(() => this.#projectDiffuseSH9Internal());
+  }
+
+  async #projectDiffuseSH9Internal() {
     this.#assertActive();
-    if (!this.lastGeneration) await this.generate();
+    if (!this.lastGeneration) await this.#generateInternal();
+    this.#assertActive();
     if (this.diffuseSH9) return this.diffuseSH9;
     const projector = new WebGLSH9Projector(
       this.renderer,
@@ -509,20 +551,26 @@ export class WebGLAtmospherePipeline {
   }
 
   dispose() {
-    if (this.disposed) return;
-    this.transmittanceTarget?.dispose();
-    this.multiScatteringTarget?.dispose();
-    this.skyViewTarget?.dispose();
-    this.transmittanceMaterial?.dispose();
-    this.multiScatteringMaterial?.dispose();
-    this.skyViewMaterial?.dispose();
-    this.fullscreenGeometry?.dispose();
-    this.fullscreenScene?.clear();
-    this.transmittanceTarget = null;
-    this.multiScatteringTarget = null;
-    this.skyViewTarget = null;
-    this.renderer = null;
+    if (this.disposePromise) return this.disposePromise;
+    if (this.disposed) return Promise.resolve();
     this.disposed = true;
-    this.initialized = false;
+    const pending = [this.operationQueue, this.initializePromise].filter(Boolean);
+    this.disposePromise = Promise.allSettled(pending).then(() => {
+      this.transmittanceTarget?.dispose();
+      this.multiScatteringTarget?.dispose();
+      this.skyViewTarget?.dispose();
+      this.transmittanceMaterial?.dispose();
+      this.multiScatteringMaterial?.dispose();
+      this.skyViewMaterial?.dispose();
+      this.fullscreenGeometry?.dispose();
+      this.fullscreenScene?.clear();
+      this.transmittanceTarget = null;
+      this.multiScatteringTarget = null;
+      this.skyViewTarget = null;
+      this.renderer = null;
+      this.initialized = false;
+    });
+    this.disposePromise.catch(error => console.error("GGE WebGL atmosphere disposal failed:", error));
+    return this.disposePromise;
   }
 }
