@@ -179,7 +179,7 @@ export class PostgresStore {
   }
   async createJob(ownerId, projectId, kind, payload) {
     const { rows } = await this.pool.query(
-      "INSERT INTO gge_jobs (id,owner_id,project_id,kind,payload) SELECT $1,$2,id,$4,$5::jsonb FROM gge_projects WHERE id=$3 AND owner_id=$2 RETURNING *",
+      "INSERT INTO gge_jobs (id,owner_id,project_id,kind,payload) SELECT $1,$2,id,$4,$5::jsonb FROM gge_projects WHERE id=$3 AND owner_id=$2 AND deleting=false RETURNING *",
       [randomUUID(), ownerId, projectId, kind, JSON.stringify(payload ?? {})]);
     return rows[0] ?? null;
   }
