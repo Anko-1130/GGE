@@ -50,13 +50,27 @@ export class WebGLEngine {
     this.viewportHeight = 0;
     this.rendererPixelRatio = 0;
     this.initialized = false;
+    this.initializePromise = null;
     this.running = false;
     this.disposed = false;
     this._frame = this._frame.bind(this);
     this._handleResize = this._handleResize.bind(this);
   }
 
-  async initialize() {
+  initialize() {
+    if (this.initialized) return Promise.resolve(this);
+    if (this.disposed) return Promise.reject(new Error("A disposed WebGLEngine cannot be initialized."));
+    if (this.initializePromise) return this.initializePromise;
+
+    const operation = this.#initializeInternal();
+    this.initializePromise = operation;
+    operation.finally(() => {
+      if (this.initializePromise === operation) this.initializePromise = null;
+    }).catch(() => {});
+    return operation;
+  }
+
+  async #initializeInternal() {
     if (this.initialized) return this;
     if (this.disposed) throw new Error("A disposed WebGLEngine cannot be initialized.");
     this.onStatus("ACQUIRING WEBGL2 CONTEXT");
@@ -301,7 +315,12 @@ export class WebGLEngine {
   }
 
   async dispose() {
-    if (this.disposed) return;
+    if (this.initializePromise) {
+      this.disposed = true;
+      try { await this.initializePromise; } catch { /* initialization rollback owns partial resources */ }
+      if (!this.initialized) return;
+    }
+    if (this.disposed && !this.initialized) return;
     this.stop();
     this.disposed = true;
     this.resizeObserver?.disconnect();
