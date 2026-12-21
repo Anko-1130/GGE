@@ -34,7 +34,7 @@ test("realtime listener is assigned only after LISTEN succeeds and can retry aft
   await hub.close();
   assert.equal(hub.listener, null);
   assert.deepEqual(ready.queries, ["LISTEN gge_events", "UNLISTEN gge_events"]);
-  assert.deepEqual(ready.releases, [undefined]);
+  assert.deepEqual(ready.releases, [false]);
 });
 
 test("realtime events are scoped by owner and optional project", async () => {
