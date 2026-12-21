@@ -371,6 +371,7 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
         });
         if(sceneWorkspace)sceneWorkspace.reset(documents,data.activeSceneId);
         else{sceneWorkspace=new SceneWorkspace(documents[0].scene);sceneWorkspace.reset(documents,data.activeSceneId);}
+        clearAssets();
         for(const item of sceneWorkspace.consumeDisposeErrors?.()||[]){
           logConsole("Old scene cleanup failed ("+item.id+"): "+item.error.message,"warn");
         }
@@ -384,13 +385,14 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
         activateSceneDocument(sceneWorkspace.active);
       }else{
         const parsed=new ObjectLoader().parse(data.scene);
-        if(!scene)pendingProject=parsed;
+        if(!scene){pendingProject=parsed;clearAssets();}
         else{
           scene.children.filter(o=>!o.isLight&&!o.isCamera&&o!==gizmo?.getHelper()).slice().forEach(o=>scene.remove(o));
           parsed.children.filter(o=>!o.isLight&&!o.isCamera).forEach(o=>scene.add(o));
           const restoreNightSky=parsed.userData?.ggeNightSkyEnabled!==false;
           scene.userData.ggeNightSkyEnabled=restoreNightSky;
           engine?.syncSceneGeometry?.();
+          clearAssets();
           if(restoreNightSky&&sceneWorkspace)await sceneWorkspace.enableNightSky().catch(error=>logConsole("Night sky restoration failed: "+error.message,"warn"));
         }
       }
@@ -973,7 +975,7 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
       else if(name==="demo")void toggleDemo();
       else if(name==="showcase")void openGraphicsShowcase();
       else if(name.startsWith("collapse:"))togglePanel(name.slice(9));
-      else if(name==="new"){if(demoGroup?.parent)toggleDemo();const fresh=createDefaultEditorScene({name:"Main Scene"});sceneWorkspace=new SceneWorkspace(fresh.scene,{camera:fresh.camera,controlsFactory:fresh.controlsFactory});pendingProject=null;activateSceneDocument(sceneWorkspace.active);assets=[];$("#project-name").textContent="Untitled Project";drawAssets();drawSceneSelector();drawTree();drawProjectTree();notify("New project created");}
+      else if(name==="new"){if(demoGroup?.parent)toggleDemo();const fresh=createDefaultEditorScene({name:"Main Scene"});const id=globalThis.crypto?.randomUUID?.()||"main-"+Date.now().toString(36);const document={id,name:"Main Scene",scene:fresh.scene,camera:fresh.camera,controlsFactory:fresh.controlsFactory,dispose:fresh.dispose,locked:false};const oldPending=pendingProject;pendingProject=null;if(sceneWorkspace){sceneWorkspace.reset([document],id);for(const item of sceneWorkspace.consumeDisposeErrors())logConsole("Old scene cleanup failed ("+item.id+"): "+item.error.message,"warn");}else sceneWorkspace=new SceneWorkspace(fresh.scene,{id,name:"Main Scene",camera:fresh.camera,controlsFactory:fresh.controlsFactory,dispose:fresh.dispose});if(oldPending)oldPending.traverse?.(object=>{object.geometry?.dispose?.();const materials=Array.isArray(object.material)?object.material:[object.material];for(const material of materials)material?.dispose?.();});clearAssets();activateSceneDocument(sceneWorkspace.active);$("#project-name").textContent="Untitled Project";drawAssets();drawSceneSelector();drawTree();drawProjectTree();notify("New project created");}
       else if(name==="reset"){for(const property of ["--left-width","--right-width","--bottom-height","--project-width","--console-width"])root.style.removeProperty(property);root.querySelectorAll(".editor-panel").forEach(p=>p.classList.remove("collapsed"));syncPanelControls();try{localStorage.removeItem(LAYOUT_KEY);}catch{}}
       else if(name==="shortcuts")notify("Q / W / E / R: tools · Ctrl / Cmd + S: Save · Ctrl / Cmd + D: Duplicate · Long press: item actions");
       return;
