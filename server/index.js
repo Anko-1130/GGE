@@ -270,7 +270,13 @@ async function handleApi(request, response) {
         }
       }
       const deleted = await store.deleteProject(ownerId, projectId);
-      return deleted ? sendJson(response, 204, null) : sendJson(response, 404, { error: "Project not found." });
+      if (!deleted) return sendJson(response, 404, { error: "Project not found." });
+      try {
+        await eventHub.publish({ type: "project.deleted", ownerId, projectId }, pool);
+      } catch (error) {
+        console.warn("GGE project deletion committed but realtime notification failed:", error);
+      }
+      return sendJson(response, 204, null);
     }
   }
 
