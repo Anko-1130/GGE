@@ -83,6 +83,7 @@ test("local project persistence can recover after a transient filesystem failure
       })
     );
 
+    assert.equal(await store.listProjects("owner-one").then(projects => projects.length), 0);
     await rm(filePath, { recursive: true, force: true });
     const recovered = await store.createProject("owner-one", {
       name: "Recovery",
@@ -94,7 +95,7 @@ test("local project persistence can recover after a transient filesystem failure
     const restored = new LocalFileStore(filePath);
     await restored.ready;
     const projects = await restored.listProjects("owner-one");
-    assert.deepEqual(projects.map(project => project.name), ["Recovery", "First attempt"]);
+    assert.deepEqual(projects.map(project => project.name), ["Recovery"]);
     await restored.close();
   } finally {
     await rm(directory, { recursive: true, force: true });
