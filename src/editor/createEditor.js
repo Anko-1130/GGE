@@ -754,21 +754,22 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
     contextMenu.style.top=Math.max(8,Math.min(y,window.innerHeight-height-8))+"px";
     contextMenu.querySelector("button")?.focus({preventScroll:true});
   }
-  function releaseAssetResources(item){
+  function releaseAssetResources(item,{sync=true}={}){
     const sceneRoots=(sceneWorkspace?.scenes||[]).map(document=>document.scene);
     if(pendingProject&&!sceneRoots.includes(pendingProject))sceneRoots.push(pendingProject);
     if(scene&&!sceneRoots.includes(scene))sceneRoots.push(scene);
     return releaseAssetResourcesSafely(item,{
       sceneRoots,
       assets,
-      onSceneGeometryChanged:()=>engine?.syncSceneGeometry?.()
+      onSceneGeometryChanged:sync?()=>engine?.syncSceneGeometry?.():()=>{}
     });
   }
   function clearAssets(){
-    for(const item of assets.slice())releaseAssetResources(item);
+    for(const item of assets.slice())releaseAssetResources(item,{sync:false});
     assets.length=0;
     selectedAssets.clear();
     assetRangeAnchor=null;
+    engine?.syncSceneGeometry?.();
   }
 
   function deleteAsset(index){
