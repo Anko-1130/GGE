@@ -253,8 +253,12 @@ export class WebGLEngine {
       checkStage("camera controls");
       this.sceneUpdate?.(deltaTime, elapsedTime, context);
       checkStage("scene update");
-      this.hdrPipeline.render(this.scene, this.camera);
-      checkStage("HDR scene and ACES 2 output passes");
+      this.hdrPipeline.render(
+        this.scene,
+        this.camera,
+        stage => checkStage(stage)
+      );
+      checkStage("HDR pipeline completion");
       const frameStats = {
         frame: this.frameNumber,
         deltaTime,
