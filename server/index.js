@@ -280,6 +280,7 @@ async function handleApi(request, response) {
     if (!pool || !artifacts) return unavailable(response, "Asset object storage");
     const project = await store?.getProject(ownerId, projectId);
     if (!project) return sendJson(response, 404, { error: "Project not found." });
+    if (project.deleting) return sendJson(response, 410, { error: "This project is being deleted." });
     if (method === "GET") {
       const { rows } = await pool.query(
         "SELECT id,name,mime_type,byte_size,status,created_at,updated_at FROM gge_assets WHERE owner_id=$1 AND project_id=$2 ORDER BY created_at DESC",
@@ -305,11 +306,30 @@ async function handleApi(request, response) {
       }
       const id = randomUUID();
       const objectKey = "projects/" + projectId + "/assets/" + id;
-      const { rows } = await pool.query(
-        "INSERT INTO gge_assets (id,owner_id,project_id,name,mime_type,byte_size,object_key) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id,name,mime_type,byte_size,status,created_at",
-        [id, ownerId, projectId, name, mimeType, size, objectKey]
-      );
-      const row = rows[0];
+      const client = await pool.connect();
+      let row;
+      try {
+        await client.query("BEGIN");
+        const lockedProject = await client.query(
+          "SELECT id FROM gge_projects WHERE id=$1 AND owner_id=$2 AND deleting=false FOR UPDATE",
+          [projectId, ownerId]
+        );
+        if (!lockedProject.rows.length) {
+          await client.query("ROLLBACK");
+          return sendJson(response, 410, { error: "This project is being deleted or no longer exists." });
+        }
+        const inserted = await client.query(
+          "INSERT INTO gge_assets (id,owner_id,project_id,name,mime_type,byte_size,object_key) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id,name,mime_type,byte_size,status,created_at",
+          [id, ownerId, projectId, name, mimeType, size, objectKey]
+        );
+        row = inserted.rows[0];
+        await client.query("COMMIT");
+      } catch (error) {
+        await client.query("ROLLBACK").catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
       return sendJson(response, 201, {
         asset: { id: row.id, name: row.name, mimeType: row.mime_type, size: Number(row.byte_size), status: row.status },
         uploadUrl: "/api/assets/" + id + "/content"
@@ -339,7 +359,13 @@ async function handleApi(request, response) {
         if (!stored || Number(stored.size) !== Number(asset.byte_size)) {
           throw new Error("Stored artifact size does not match the declared asset size.");
         }
-        await pool.query("UPDATE gge_assets SET status='ready',updated_at=now() WHERE id=$1 AND owner_id=$2", [assetId, ownerId]);
+        const readyResult = await pool.query(
+          "UPDATE gge_assets SET status='ready',updated_at=now() WHERE id=$1 AND owner_id=$2 AND status='uploading'",
+          [assetId, ownerId]
+        );
+        if (readyResult.rowCount !== 1) {
+          throw Object.assign(new Error("The asset upload was cancelled because its project is being deleted."), { status: 409 });
+        }
         const job = await enqueueJob(pool, {
           ownerId, projectId: asset.project_id, kind: "asset.inspect", payload: { assetId }
         });
