@@ -74,54 +74,127 @@ export class Engine {
     this.lastFrameTime = 0;
     this.frameNumber = 0;
     this.initialized = false;
+    this.initializePromise = null;
     this.running = false;
     this.disposed = false;
     this._frame = this._frame.bind(this);
     this._handleResize = this._handleResize.bind(this);
   }
 
-  async initialize() {
+  initialize() {
+    if (this.initialized) return Promise.resolve(this);
+    if (this.disposed) return Promise.reject(new Error("A disposed GGE Engine cannot be initialized."));
+    if (this.initializePromise) return this.initializePromise;
+
+    const operation = this.#initializeInternal();
+    this.initializePromise = operation;
+    operation.finally(() => {
+      if (this.initializePromise === operation) this.initializePromise = null;
+    }).catch(() => {});
+    return operation;
+  }
+
+  async #initializeInternal() {
     if (this.initialized) return this;
     if (this.disposed) throw new Error("A disposed GGE Engine cannot be initialized.");
     this.onStatus("ACQUIRING GPU DEVICE");
-    const gpu = await createStrictWebGPURenderer({
-      powerPreference: "high-performance",
-      antialias: true,
-      onDeviceLost: (details) => {
-        this.running = false;
-        this.onStatus("GPU DEVICE LOST", "error");
-        this.onError(new Error(`WebGPU device lost: ${details.message || details.reason || "unknown reason"}`));
-      },
-      onGpuError: (error) => this.onError(error)
-    });
-    this.adapter = gpu.adapter;
-    this.device = gpu.device;
-    this.renderer = gpu.renderer;
-    this.capabilities = gpu.capabilities;
-    this.resources.attachDevice(this.device);
-    this.renderer.domElement.className = "viewport__canvas";
-    this.renderer.domElement.setAttribute("aria-label", "Graphics Game Engine scene viewport");
-    this.viewport.append(this.renderer.domElement);
+    let gpu = null;
+    try {
+      gpu = await createStrictWebGPURenderer({
+        powerPreference: "high-performance",
+        antialias: true,
+        onDeviceLost: (details) => {
+          this.running = false;
+          this.onStatus("GPU DEVICE LOST", "error");
+          this.onError(new Error(`WebGPU device lost: ${details.message || details.reason || "unknown reason"}`));
+        },
+        onGpuError: (error) => this.onError(error)
+      });
+      if (this.disposed) throw new Error("GGE Engine was disposed during GPU device acquisition.");
+      this.adapter = gpu.adapter;
+      this.device = gpu.device;
+      this.renderer = gpu.renderer;
+      this.capabilities = gpu.capabilities;
+      this.resources.attachDevice(this.device);
+      this.renderer.domElement.className = "viewport__canvas";
+      this.renderer.domElement.setAttribute("aria-label", "Graphics Game Engine scene viewport");
+      this.viewport.append(this.renderer.domElement);
 
-    this.renderGraph = new RenderGraph({ label: "GGE Main Frame" });
-    this.renderGraph.importResource("canvas", { kind: "texture", format: this.capabilities.canvasFormat, external: true });
-    const pluginContext = { engine: this, device: this.device, renderer: this.renderer, resources: this.resources, graph: this.renderGraph };
-    await this.plugins.initialize(pluginContext);
+      this.renderGraph = new RenderGraph({ label: "GGE Main Frame" });
+      this.renderGraph.importResource("canvas", {
+        kind: "texture",
+        format: this.capabilities.canvasFormat,
+        external: true
+      });
+      const pluginContext = {
+        engine: this,
+        device: this.device,
+        renderer: this.renderer,
+        resources: this.resources,
+        graph: this.renderGraph
+      };
+      await this.plugins.initialize(pluginContext);
+      if (this.disposed) throw new Error("GGE Engine was disposed during plugin initialization.");
 
-    this.#rebuildHDRPipeline();
-    this.renderGraph.addPass("scene-main", {
-      writes: ["canvas"],
-      execute: () => this.hdrPipeline.render()
-    });
-    this.renderGraph.compile();
-    this.renderGraph.allocate(this.device);
+      this.#rebuildHDRPipeline();
+      this.renderGraph.addPass("scene-main", {
+        writes: ["canvas"],
+        execute: () => this.hdrPipeline.render()
+      });
+      this.renderGraph.compile();
+      this.renderGraph.allocate(this.device);
 
-    this.resizeObserver = new ResizeObserver(this._handleResize);
-    this.resizeObserver.observe(this.viewport);
-    this._handleResize();
-    this.initialized = true;
-    this.onStatus("WEBGPU INITIALIZED");
-    return this;
+      this.resizeObserver = new ResizeObserver(this._handleResize);
+      this.resizeObserver.observe(this.viewport);
+      this._handleResize();
+      this.initialized = true;
+      this.onStatus("WEBGPU INITIALIZED");
+      return this;
+    } catch (error) {
+      this.stop();
+      this.resizeObserver?.disconnect();
+      this.resizeObserver = null;
+      const cleanupErrors = [];
+      const pluginContext = {
+        engine: this,
+        device: this.device,
+        renderer: this.renderer,
+        resources: this.resources,
+        graph: this.renderGraph
+      };
+      try { await this.plugins.dispose(pluginContext); }
+      catch (cleanupError) { cleanupErrors.push(cleanupError); }
+      try { this.hdrPipeline?.dispose(); }
+      catch (cleanupError) { cleanupErrors.push(cleanupError); }
+      try { this.renderGraph?.dispose(); }
+      catch (cleanupError) { cleanupErrors.push(cleanupError); }
+      try { this.ddgiMaterialBridge?.dispose(); }
+      catch (cleanupError) { cleanupErrors.push(cleanupError); }
+      try { this.world.dispose(); }
+      catch (cleanupError) { cleanupErrors.push(cleanupError); }
+      try { this.resources.disposeAll(); }
+      catch (cleanupError) { cleanupErrors.push(cleanupError); }
+      try { this.renderer?.dispose(); }
+      catch (cleanupError) { cleanupErrors.push(cleanupError); }
+      try { this.device?.destroy(); }
+      catch (cleanupError) { cleanupErrors.push(cleanupError); }
+      this.renderer?.domElement?.remove();
+      gpu?.renderer?.domElement?.remove();
+      this.hdrPipeline = null;
+      this.renderGraph = null;
+      this.renderer = null;
+      this.device = null;
+      this.adapter = null;
+      this.capabilities = null;
+      this.disposed = true;
+      this.initialized = false;
+      this.onStatus("WEBGPU INITIALIZATION FAILED", "error");
+      if (cleanupErrors.length) {
+        throw new AggregateError([error, ...cleanupErrors],
+          "GGE WebGPU initialization failed and rollback was incomplete.");
+      }
+      throw error;
+    }
   }
 
   #rebuildHDRPipeline() {
