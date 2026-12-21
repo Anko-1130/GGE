@@ -113,6 +113,7 @@ export class WebGLEngine {
         backendApi: "webgl2"
       };
       await this.plugins.initialize(pluginContext);
+      if (this.disposed) throw new Error("WebGLEngine was disposed during plugin initialization.");
       this.resizeObserver = new ResizeObserver(this._handleResize);
       this.resizeObserver.observe(this.viewport);
       this._handleResize();
