@@ -162,7 +162,6 @@ export class WebGLEngine {
       throw error;
     }
   }
-  }
 
   _handleResize() {
     if (!this.renderer || !this.viewport) return;
