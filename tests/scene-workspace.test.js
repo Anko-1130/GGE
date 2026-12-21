@@ -43,3 +43,47 @@ test("reset validates scene documents and restores a requested active scene", ()
   assert.equal(workspace.reset([a, b], "b"), b);
   assert.throws(() => workspace.reset([a, a]), /duplicate/);
 });
+
+
+test("reset disposes replaced scene documents but preserves reused scene instances", () => {
+  const firstScene = new Scene();
+  const workspace = new SceneWorkspace(firstScene);
+  const removed = [];
+  const oldShowcase = workspace.addExisting(new Scene(), "Graphics Showcase", {
+    dispose() { removed.push("showcase"); }
+  });
+  const retainedScene = new Scene();
+  const retained = {
+    id: "retained",
+    name: "Retained",
+    scene: retainedScene,
+    locked: false
+  };
+  workspace.reset([retained], retained.id);
+
+  assert.deepEqual(removed, ["showcase"]);
+  assert.equal(workspace.active, retained);
+  assert.deepEqual(workspace.consumeDisposeErrors(), []);
+  assert.equal(workspace.get(oldShowcase.id), null);
+});
+
+test("reset records cleanup failures without leaving the previous workspace active", () => {
+  const workspace = new SceneWorkspace(new Scene());
+  workspace.addExisting(new Scene(), "Broken Showcase", {
+    dispose() { throw new Error("GPU resource release failed"); }
+  });
+  const replacement = {
+    id: "replacement",
+    name: "Replacement",
+    scene: new Scene(),
+    locked: false
+  };
+
+  workspace.reset([replacement], replacement.id);
+  assert.equal(workspace.active, replacement);
+  const errors = workspace.consumeDisposeErrors();
+  assert.equal(errors.length, 1);
+  assert.equal(errors[0].id !== undefined, true);
+  assert.match(errors[0].error.message, /GPU resource release failed/);
+  assert.deepEqual(workspace.consumeDisposeErrors(), []);
+});
