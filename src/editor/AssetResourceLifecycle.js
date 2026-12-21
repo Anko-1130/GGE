@@ -50,6 +50,7 @@ export function releaseAssetResources(item, {
   onSceneGeometryChanged = () => {}
 } = {}) {
   if (!item) return Object.freeze({ geometries: 0, materials: 0, textures: 0 });
+  const hadObject = Boolean(item.object);
   item.object?.parent?.remove(item.object);
 
   if (item.texture) {
@@ -101,7 +102,7 @@ export function releaseAssetResources(item, {
   item.object = null;
   item.texture = null;
   item.url = null;
-  onSceneGeometryChanged();
+  if (hadObject) onSceneGeometryChanged();
 
   return Object.freeze({
     geometries: disposedGeometries.size,
