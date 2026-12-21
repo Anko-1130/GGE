@@ -68,7 +68,13 @@ async function claimJob() {
 
 async function processJob(job) {
   activeJob = job;
-  const client = await pool.connect();
+  let client;
+  try {
+    client = await pool.connect();
+  } catch (error) {
+    activeJob = null;
+    throw error;
+  }
   let leaseTimer;
   let progress = 1;
   const notify = payload => publish(client, {
@@ -177,9 +183,19 @@ export async function startWorker() {
   recoveryTimer.unref?.();
   try {
     while (!stopping) {
-      const job = await claimJob();
-      if (job) await processJob(job);
-      else await delay(750);
+      try {
+        const job = await claimJob();
+        if (job) await processJob(job);
+        else await delay(750);
+      } catch (error) {
+        // A transient PostgreSQL failure must not terminate the whole worker.
+        // A job already claimed before a connection failure remains leased and
+        // will be re-queued by recoverExpiredJobs after its lease expires.
+        activeJob = null;
+        console.error("GGE worker poll/process cycle failed; retrying:", error);
+        await updateHeartbeat("degraded").catch(() => {});
+        if (!stopping) await delay(1500);
+      }
     }
   } finally {
     clearInterval(heartbeatTimer);
