@@ -58,3 +58,40 @@ test("realtime events are scoped by owner and optional project", async () => {
   assert.doesNotMatch(responseB.output, /event: project.updated/);
   await hub.close();
 });
+
+
+test("a broken PostgreSQL listener client is released as destroyed exactly once", async () => {
+  const client = createClient();
+  const hub = new EventHub();
+  const pool = { connect: async () => client };
+  await hub.connect(pool);
+  client.emit("error", new Error("connection lost"));
+
+  assert.equal(hub.listener, null);
+  assert.deepEqual(client.releases, [true]);
+  await hub.close();
+  assert.deepEqual(client.releases, [true]);
+});
+
+test("slow realtime subscribers are removed when their response buffer exceeds the limit", async () => {
+  const hub = new EventHub();
+  const response = new EventEmitter();
+  response.destroyed = false;
+  response.writableEnded = false;
+  response.writableLength = 1024 * 1024 + 1;
+  response.output = "";
+  response.write = value => { response.output += value; return true; };
+  response.destroy = error => {
+    response.destroyed = true;
+    response.destroyError = error;
+    response.emit("close");
+  };
+  response.end = () => { response.writableEnded = true; response.emit("close"); };
+
+  hub.subscribe(response, "owner-a");
+  await hub.publish({ type: "job.updated", ownerId: "owner-a" });
+  assert.equal(response.destroyed, true);
+  assert.match(response.destroyError.message, /1 MiB backpressure limit/);
+  assert.equal(hub.clients.size, 0);
+  await hub.close();
+});
