@@ -18,6 +18,7 @@ function createRenderer(sampleCounts) {
   };
   return {
     isWebGLRenderer: true,
+    context: gl,
     toneMapping: 1,
     outputColorSpace: "srgb",
     getContext: () => gl,
@@ -44,7 +45,7 @@ test("WebGL HDR uses the explicitly verified RGBA16F MSAA count", () => {
 
 test("WebGL HDR refuses to assume multisample support when the format query is missing", () => {
   const renderer = createRenderer([4]);
-  delete renderer.getContext().getInternalformatParameter;
+  delete renderer.context.getInternalformatParameter;
   assert.throws(
     () => new WebGLHDRPipeline(renderer, { samples: 4 }),
     /cannot verify RGBA16F multisample support/
