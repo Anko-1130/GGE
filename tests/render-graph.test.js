@@ -158,3 +158,40 @@ test("successful RenderGraph reallocation commits new resources before releasing
   graph.dispose();
   assert.equal(second.destroyed, true);
 });
+
+
+test("RenderGraph disposes all owned resources and finalizes even when one destroy call fails", () => {
+  const graph = new RenderGraph();
+  graph.createResource("color", {
+    kind: "texture",
+    gpuDescriptor: { size: [16, 16], format: "rgba8unorm", usage: 16 }
+  });
+  graph.createResource("depth", {
+    kind: "texture",
+    gpuDescriptor: { size: [16, 16], format: "r32float", usage: 16 }
+  });
+  graph.addPass("write-color", { writes: ["color"] });
+  graph.addPass("write-depth", { writes: ["depth"] });
+
+  const destroyed = [];
+  graph.allocate({
+    createTexture(descriptor) {
+      const label = descriptor.label;
+      return {
+        destroy() {
+          destroyed.push(label);
+          if (label.includes("color")) throw new Error("color destroy failed");
+        }
+      };
+    },
+    createBuffer() { throw new Error("Unexpected buffer allocation."); }
+  });
+
+  assert.throws(() => graph.dispose(), error =>
+    error instanceof AggregateError && error.errors.some(item => /color destroy failed/.test(item.message))
+  );
+  assert.equal(destroyed.length, 2);
+  assert.equal(graph.disposed, true);
+  assert.equal(graph.ownedResources.size, 0);
+  assert.doesNotThrow(() => graph.dispose());
+});
