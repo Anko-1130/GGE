@@ -76,6 +76,119 @@ export class LocalFileStore {
   async close() { await this.persistQueue; }
 }
 
+export class LocalFileStore {
+  constructor(filePath) {
+    this.filePath = filePath;
+    this.projects = new Map();
+    this.persistQueue = Promise.resolve();
+    this.ready = this.#load();
+  }
+
+  async #load() {
+    try {
+      const saved = JSON.parse(await readFile(this.filePath, "utf8"));
+      for (const project of saved.projects ?? []) this.projects.set(project.id, project);
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+    }
+  }
+
+  async #writeSnapshot() {
+    await this.ready;
+    const snapshot = JSON.stringify({ version: 1, projects: [...this.projects.values()] });
+    await mkdir(path.dirname(this.filePath), { recursive: true });
+    const temporary = this.filePath + "." + randomUUID() + ".tmp";
+    try {
+      await writeFile(temporary, snapshot, { mode: 0o600 });
+      await rename(temporary, this.filePath);
+    } catch (error) {
+      await rm(temporary, { force: true }).catch(() => {});
+      throw error;
+    }
+  }
+
+  #mutate(operation) {
+    const next = this.persistQueue.catch(() => {}).then(async () => {
+      await this.ready;
+      const previous = this.projects;
+      this.projects = new Map(previous);
+      try {
+        const result = operation();
+        await this.#writeSnapshot();
+        return structuredClone(result);
+      } catch (error) {
+        // Keep the visible in-memory state consistent with the last durable
+        // snapshot; a failed response must not leak a half-committed mutation.
+        this.projects = previous;
+        throw error;
+      }
+    });
+    this.persistQueue = next;
+    return next;
+  }
+
+  async #waitForWrites() {
+    await this.ready;
+    await this.persistQueue.catch(() => {});
+  }
+
+  async listProjects(ownerId) {
+    await this.#waitForWrites();
+    return [...this.projects.values()].filter(project => project.ownerId === ownerId)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+      .map(({ document, ...project }) => structuredClone(project));
+  }
+
+  async getProject(ownerId, id) {
+    await this.#waitForWrites();
+    const project = this.projects.get(id);
+    return project?.ownerId === ownerId ? structuredClone(project) : null;
+  }
+
+  async createProject(ownerId, input) {
+    return this.#mutate(() => {
+      const now = new Date().toISOString();
+      const project = {
+        id: randomUUID(), ownerId, name: input.name,
+        document: structuredClone(input.document),
+        revision: 1, createdAt: now, updatedAt: now
+      };
+      this.projects.set(project.id, project);
+      return project;
+    });
+  }
+
+  async updateProject(ownerId, id, input) {
+    return this.#mutate(() => {
+      const current = this.projects.get(id);
+      if (!current || current.ownerId !== ownerId) return { missing: true };
+      if (current.revision !== input.revision) {
+        return { conflict: true, current: structuredClone(current) };
+      }
+      const project = {
+        ...current, name: input.name, document: structuredClone(input.document),
+        revision: current.revision + 1, updatedAt: new Date().toISOString()
+      };
+      this.projects.set(id, project);
+      return { project };
+    });
+  }
+
+  async deleteProject(ownerId, id) {
+    return this.#mutate(() => {
+      const current = this.projects.get(id);
+      if (!current || current.ownerId !== ownerId) return false;
+      this.projects.delete(id);
+      return true;
+    });
+  }
+
+  async close() {
+    await this.ready;
+    await this.persistQueue.catch(() => {});
+  }
+}
+
 export class PostgresStore {
   constructor(pool) { this.pool = pool; }
   async initialize() {
