@@ -748,7 +748,12 @@ export class Engine {
   }
 
   async dispose() {
-    if (this.disposed) return;
+    if (this.initializePromise) {
+      this.disposed = true;
+      try { await this.initializePromise; } catch { /* initialization rollback owns partial resources */ }
+      if (!this.initialized) return;
+    }
+    if (this.disposed && !this.initialized) return;
     this.stop();
     this.disposed = true;
     this.resizeObserver?.disconnect();
