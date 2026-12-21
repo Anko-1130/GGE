@@ -77,3 +77,24 @@ test("asset disposal releases unreferenced object resources and reports scene ge
   assert.equal(changes, 1);
   assert.equal(asset.object, null);
 });
+
+
+test("deleting one shared texture asset preserves maps and GPU texture ownership for another asset", () => {
+  const scene = new Scene();
+  const texture = new Texture();
+  const material = new MeshStandardMaterial({ map: texture });
+  const object = new Mesh(new BufferGeometry(), material);
+  scene.add(object);
+  const first = { type: "TEXTURE", texture, url: null };
+  const second = { type: "TEXTURE", texture, url: null };
+  const assets = [first, second];
+  let disposals = 0;
+  texture.addEventListener("dispose", () => disposals++);
+
+  releaseAssetResources(first, { sceneRoots: [scene], assets });
+
+  assert.equal(material.map, texture);
+  assert.equal(disposals, 0);
+  assert.equal(first.texture, null);
+  assert.equal(second.texture, texture);
+});
