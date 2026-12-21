@@ -46,8 +46,10 @@ export class GPUResourceRegistry {
   release(resource) {
     for (const [id, entry] of this.resources) {
       if (entry.resource !== resource) continue;
-      this.resources.delete(id);
+      // Keep the entry registered if disposal fails so callers can
+      // inspect/retry cleanup instead of silently losing ownership tracking.
       entry.dispose();
+      this.resources.delete(id);
       return true;
     }
     return false;
