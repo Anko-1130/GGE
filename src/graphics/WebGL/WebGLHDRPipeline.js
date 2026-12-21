@@ -146,7 +146,7 @@ export class WebGLHDRPipeline {
     this.bloomPass?.resize(width, height);
   }
 
-  render(scene, camera) {
+  render(scene, camera, onStage = null) {
     this.#assertActive();
     if (!scene?.isScene || !camera?.isCamera) {
       throw new TypeError("WebGL HDR rendering requires a Three.js Scene and Camera.");
@@ -159,6 +159,7 @@ export class WebGLHDRPipeline {
       renderer.setRenderTarget(this.target);
       renderer.clear(true, true, true);
       renderer.render(scene, camera);
+      onStage?.("HDR scene render");
     } finally {
       renderer.autoClear = previousAutoClear;
       renderer.setRenderTarget(previousTarget);
@@ -178,10 +179,12 @@ export class WebGLHDRPipeline {
       );
     }
     const bloomTexture = hasBloomSources ? this.bloomPass.render(scene, camera) : null;
+    if (hasBloomSources) onStage?.("selective bloom passes");
     this.outputTransform.render(renderer, this.target.texture, previousTarget, {
       bloomTexture: bloomTexture || this.outputTransform.blackBloomTexture,
       bloomStrength: bloomTexture ? this.bloomPass.strength : 0
     });
+    onStage?.("ACES 2 output transform");
   }
 
   #assertActive() {
