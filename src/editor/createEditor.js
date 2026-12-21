@@ -339,12 +339,16 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
   async function saveProject(){const activeScene=scene||pendingProject;if(!activeScene){notify("No project scene to save.");return;}const projectName=($("#project-name").textContent||"Untitled Project").trim()||"Untitled Project";const documents=sceneWorkspace?.scenes||[{id:"main",name:activeScene.name||"Main Scene",scene:activeScene,locked:false}];const serialized=documents.map(doc=>{
       const helper=gizmo?.getHelper();
       const environment=doc.scene.children.filter(object=>object.userData?.ggeEnvironment);
-      if(helper&&doc.scene===scene)doc.scene.remove(helper);
-      for(const object of environment)doc.scene.remove(object);
-      const value=doc.scene.toJSON();
-      for(const object of environment)doc.scene.add(object);
-      if(helper&&doc.scene===scene)doc.scene.add(helper);
-      return {id:doc.id,name:doc.name,locked:doc.locked,scene:value,camera:doc.camera?.toJSON?.()||null};
+      const hadHelper=!!(helper&&doc.scene===scene&&helper.parent===doc.scene);
+      try{
+        if(hadHelper)doc.scene.remove(helper);
+        for(const object of environment)doc.scene.remove(object);
+        const value=doc.scene.toJSON();
+        return {id:doc.id,name:doc.name,locked:doc.locked,scene:value,camera:doc.camera?.toJSON?.()||null};
+      }finally{
+        for(const object of environment)if(!object.parent)doc.scene.add(object);
+        if(hadHelper&&!helper.parent)doc.scene.add(helper);
+      }
     });const projectDocument={format:"GGE_PROJECT",version:2,name:projectName,activeSceneId:sceneWorkspace?.activeId||documents[0].id,scenes:serialized};const data=JSON.stringify(projectDocument);try{const current=workspaceStore.getSnapshot().project;const response=current.id?await ggeApi.updateProject(current.id,{name:projectName,document:projectDocument,revision:current.revision}):await ggeApi.createProject({name:projectName,document:projectDocument});const saved=response.project;workspaceStore.setProject({id:saved.id,name:saved.name,revision:saved.revision,dirty:false});uploadPendingAssets(saved.id);logConsole("Project saved to the application server.");}catch(error){logConsole("Server save unavailable; exporting a local .gge file instead. "+error.message,"warn");}const url=URL.createObjectURL(new Blob([data],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download=(projectName.replace(/[\\:*?"<>|]/g,"_").replace(/\//g,"_")||"Untitled Project")+".gge";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notify("Project saved");}
   async function loadProject(file){
     try{
@@ -367,6 +371,9 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
         });
         if(sceneWorkspace)sceneWorkspace.reset(documents,data.activeSceneId);
         else{sceneWorkspace=new SceneWorkspace(documents[0].scene);sceneWorkspace.reset(documents,data.activeSceneId);}
+        for(const item of sceneWorkspace.consumeDisposeErrors?.()||[]){
+          logConsole("Old scene cleanup failed ("+item.id+"): "+item.error.message,"warn");
+        }
         // Environment objects are excluded from the portable project payload.
         // Recreate only environments that were enabled in the saved scene.
         // Undefined preserves compatibility with projects saved before this flag existed.
