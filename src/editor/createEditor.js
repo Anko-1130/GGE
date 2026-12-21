@@ -557,7 +557,7 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
   }
   function switchScene(id){if(!sceneWorkspace||!engine)return;const doc=sceneWorkspace.activate(id);activateSceneDocument(doc);drawSceneSelector();drawTree();drawProjectTree();}
   function createScene(){if(!sceneWorkspace||!engine){notify("The engine is still initializing.");return;}const doc=sceneWorkspace.create("New Scene");switchScene(doc.id);}
-  function attachEngine(e,s,{update=null,controlsFactory=null}={}){
+  function attachEngine(e,s,{update=null,controlsFactory=null,dispose=null}={}){
     if(gizmo){
       gizmo.detach?.();
       const previousHelper=gizmo.getHelper?.();
@@ -573,7 +573,8 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
       sceneWorkspace=new SceneWorkspace(s,{
         camera:engine.camera,
         controlsFactory:controlsFactory||((element)=>createSceneOrbitControls(engine.camera,element)),
-        update
+        update,
+        dispose
       });
     }else{
       sceneWorkspace.active.camera ||= engine.camera;
@@ -585,6 +586,9 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
         else engine.setScene(scene,camera);
         if(sceneWorkspace.active.controlsFactory)engine.setControls(sceneWorkspace.active.controlsFactory(engine.renderer.domElement));
       }
+      // The runtime's bootstrap scene is not used when restoring an existing
+      // workspace. Release its dedicated grid/axis GPU buffers immediately.
+      if(scene!==s)dispose?.();
     }
     bindGizmo(engine.camera);
     scene.add(gizmo.getHelper());
