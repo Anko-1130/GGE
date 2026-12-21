@@ -122,6 +122,7 @@ export class PostgresStore {
       CREATE TABLE IF NOT EXISTS gge_projects (
         id uuid PRIMARY KEY, owner_id uuid NOT NULL, name varchar(120) NOT NULL,
         document jsonb NOT NULL, revision bigint NOT NULL DEFAULT 1,
+        deleting boolean NOT NULL DEFAULT false,
         created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
       );
       CREATE INDEX IF NOT EXISTS gge_projects_owner_updated ON gge_projects (owner_id, updated_at DESC);
@@ -143,13 +144,15 @@ export class PostgresStore {
   #project(row) {
     if (!row) return null;
     return { id: row.id, ownerId: row.owner_id, name: row.name, document: row.document,
-      revision: Number(row.revision), createdAt: row.created_at.toISOString(), updatedAt: row.updated_at.toISOString() };
+      revision: Number(row.revision), deleting: Boolean(row.deleting),
+      createdAt: row.created_at.toISOString(), updatedAt: row.updated_at.toISOString() };
   }
   async listProjects(ownerId) {
     const { rows } = await this.pool.query(
-      "SELECT id,owner_id,name,revision,created_at,updated_at FROM gge_projects WHERE owner_id=$1 ORDER BY updated_at DESC", [ownerId]);
+      "SELECT id,owner_id,name,revision,deleting,created_at,updated_at FROM gge_projects WHERE owner_id=$1 AND deleting=false ORDER BY updated_at DESC", [ownerId]);
     return rows.map(row => ({ id: row.id, ownerId: row.owner_id, name: row.name,
-      revision: Number(row.revision), createdAt: row.created_at.toISOString(), updatedAt: row.updated_at.toISOString() }));
+      revision: Number(row.revision), deleting: false,
+      createdAt: row.created_at.toISOString(), updatedAt: row.updated_at.toISOString() }));
   }
   async getProject(ownerId, id) {
     const { rows } = await this.pool.query("SELECT * FROM gge_projects WHERE id=$1 AND owner_id=$2", [id, ownerId]);
@@ -163,10 +166,11 @@ export class PostgresStore {
   }
   async updateProject(ownerId, id, input) {
     const { rows } = await this.pool.query(
-      "UPDATE gge_projects SET name=$3,document=$4::jsonb,revision=revision+1,updated_at=now() WHERE id=$1 AND owner_id=$2 AND revision=$5 RETURNING *",
+      "UPDATE gge_projects SET name=$3,document=$4::jsonb,revision=revision+1,updated_at=now() WHERE id=$1 AND owner_id=$2 AND revision=$5 AND deleting=false RETURNING *",
       [id, ownerId, input.name, JSON.stringify(input.document), input.revision]);
     if (rows[0]) return { project: this.#project(rows[0]) };
     const current = await this.getProject(ownerId, id);
+    if (current?.deleting) return { deleting: true, current };
     return current ? { conflict: true, current } : { missing: true };
   }
   async deleteProject(ownerId, id) {
