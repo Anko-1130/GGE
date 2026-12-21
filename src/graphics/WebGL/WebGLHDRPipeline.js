@@ -46,6 +46,34 @@ export class WebGLHDRPipeline {
         "The renderer will not silently lower the configured antialiasing quality."
       );
     }
+    if (samples > 0) {
+      if (typeof gl.getInternalformatParameter !== "function" ||
+          !Number.isFinite(gl.RENDERBUFFER) ||
+          !Number.isFinite(gl.RGBA16F) ||
+          !Number.isFinite(gl.SAMPLES)) {
+        throw new Error("GGE WebGL HDR cannot verify RGBA16F multisample support on this WebGL2 context.");
+      }
+      let rgba16fSampleCounts;
+      try {
+        rgba16fSampleCounts = gl.getInternalformatParameter(
+          gl.RENDERBUFFER,
+          gl.RGBA16F,
+          gl.SAMPLES
+        );
+      } catch (error) {
+        throw new Error("GGE WebGL HDR could not query RGBA16F sample counts: " +
+          (error?.message || error), { cause: error });
+      }
+      const supported = rgba16fSampleCounts && typeof rgba16fSampleCounts[Symbol.iterator] === "function"
+        ? [...rgba16fSampleCounts].map(Number)
+        : [];
+      if (!supported.includes(samples)) {
+        throw new Error(
+          `GGE WebGL HDR requires ${samples}x RGBA16F MSAA, but this format exposes [${supported.join(",")}]. ` +
+          "The renderer will not silently lower the configured antialiasing quality."
+        );
+      }
+    }
 
     this.renderer = renderer;
     this.config = config;
