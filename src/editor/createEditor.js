@@ -768,7 +768,7 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
       for(const material of materials){
         if(!material)continue;
         resources.materials.add(material);
-        visitMaterialTextures(material,texture=>resources.textures.add(texture));
+        visitMaterialTextures(Object.values(material),texture=>resources.textures.add(texture));
       }
     });
     for(const document of sceneWorkspace?.scenes||[])addRoot(document.scene);
@@ -804,7 +804,7 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
       const materials=Array.isArray(object.material)?object.material:[object.material];
       for(const material of materials){
         if(!material)continue;
-        visitMaterialTextures(material,texture=>{
+        visitMaterialTextures(Object.values(material),texture=>{
           if(!live.textures.has(texture)&&!disposedTextures.has(texture)){
             texture.dispose();disposedTextures.add(texture);
           }
@@ -817,7 +817,7 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
     if(item.texture&&!live.textures.has(item.texture)&&!disposedTextures.has(item.texture)){
       item.texture.dispose();disposedTextures.add(item.texture);
     }
-    if(item.url&&typeof URL?.revokeObjectURL==="function")URL.revokeObjectURL(item.url);
+    if(item.url&&typeof globalThis.URL?.revokeObjectURL==="function")globalThis.URL.revokeObjectURL(item.url);
     item.object=null;item.texture=null;item.url=null;
     engine?.syncSceneGeometry?.();
   }
