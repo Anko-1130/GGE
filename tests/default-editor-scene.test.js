@@ -40,3 +40,26 @@ test("scene workspace creation does not synthesize a procedural night sky", () =
   assert.equal(objectNames.includes("GGE Procedural Night Sky"), false);
   assert.equal(next.scene.children.some(object => object.isPoints), false);
 });
+
+
+test("default editor scene releases its owned grid and axis GPU resources exactly once", () => {
+  const template = createDefaultEditorScene();
+  const grid = template.scene.getObjectByName("Editor Grid");
+  const axes = template.scene.getObjectByName("World Axes");
+  const disposed = [];
+  grid.geometry.addEventListener("dispose", () => disposed.push("grid-geometry"));
+  for (const material of (Array.isArray(grid.material) ? grid.material : [grid.material])) {
+    material.addEventListener("dispose", () => disposed.push("grid-material"));
+  }
+  axes.geometry.addEventListener("dispose", () => disposed.push("axes-geometry"));
+  axes.material.addEventListener("dispose", () => disposed.push("axes-material"));
+
+  template.dispose();
+  template.dispose();
+
+  assert.equal(disposed.filter(name => name === "grid-geometry").length, 1);
+  assert.equal(disposed.filter(name => name === "axes-geometry").length, 1);
+  assert.equal(disposed.filter(name => name === "axes-material").length, 1);
+  assert.equal(disposed.filter(name => name === "grid-material").length,
+    Array.isArray(grid.material) ? grid.material.length : 1);
+});
