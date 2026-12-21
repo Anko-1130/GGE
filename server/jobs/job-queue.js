@@ -18,6 +18,14 @@ export function queueForJob(kind) {
 
 export async function enqueueJob(pool, { ownerId, projectId, kind, payload = {}, idempotencyKey = null }) {
   const queue = queueForJob(kind);
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    throw Object.assign(new TypeError("Job payload must be a JSON object."), { status: 400 });
+  }
+  if (idempotencyKey != null &&
+      (typeof idempotencyKey !== "string" || !idempotencyKey.trim() || idempotencyKey.length > 160)) {
+    throw Object.assign(new TypeError("Idempotency-Key must contain 1–160 characters."), { status: 400 });
+  }
+
   const id = randomUUID();
   const { rows } = await pool.query(
     `INSERT INTO gge_jobs (id,owner_id,project_id,kind,queue,payload,idempotency_key)
@@ -31,15 +39,21 @@ export async function enqueueJob(pool, { ownerId, projectId, kind, payload = {},
     [id, ownerId, projectId, kind, queue, JSON.stringify(payload), idempotencyKey]
   );
   if (rows[0]) return rows[0];
-  if (idempotencyKey) {
+
+  if (idempotencyKey != null) {
     const existing = await pool.query(
-      "SELECT * FROM gge_jobs WHERE owner_id=$1 AND idempotency_key=$2",
-      [ownerId, idempotencyKey]
+      `SELECT *, (project_id=$3 AND kind=$4 AND payload=$5::jsonb) AS request_matches
+       FROM gge_jobs WHERE owner_id=$1 AND idempotency_key=$2`,
+      [ownerId, idempotencyKey, projectId, kind, JSON.stringify(payload)]
     );
-    if (existing.rows[0]) return existing.rows[0];
+    if (existing.rows[0]) {
+      if (!existing.rows[0].request_matches) {
+        throw Object.assign(new Error("Idempotency-Key was already used for a different job request."), { status: 409 });
+      }
+      return existing.rows[0];
+    }
   }
-  const project = await pool.query("SELECT 1 FROM gge_projects WHERE id=$1 AND owner_id=$2", [projectId, ownerId]);
-  return project.rowCount ? null : null;
+  return null;
 }
 
 export function normalizeJob(row) {
