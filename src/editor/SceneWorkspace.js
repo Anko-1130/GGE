@@ -58,6 +58,7 @@ export class SceneWorkspace {
     return this.addExisting(template.scene, name, {
       camera: template.camera,
       controlsFactory: template.controlsFactory,
+      dispose: template.dispose,
       activate: true
     });
   }
