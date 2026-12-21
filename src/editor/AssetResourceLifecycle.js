@@ -53,7 +53,9 @@ export function releaseAssetResources(item, {
   const hadObject = Boolean(item.object);
   item.object?.parent?.remove(item.object);
 
-  if (item.texture) {
+  const textureUsedByAnotherAsset = item.texture &&
+    collectReferences([], assets, item).textures.has(item.texture);
+  if (item.texture && !textureUsedByAnotherAsset) {
     for (const root of sceneRoots) {
       root?.traverse?.(object => {
         const materials = Array.isArray(object.material) ? object.material : [object.material];
