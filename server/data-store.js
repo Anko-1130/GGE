@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 export class LocalFileStore {
@@ -18,11 +18,19 @@ export class LocalFileStore {
   async #persist() {
     await this.ready;
     const snapshot = JSON.stringify({ version: 1, projects: [...this.projects.values()] });
-    this.persistQueue = this.persistQueue.then(async () => {
+    // A failed disk write must reject its caller, but must not poison the
+    // serial queue forever. A later save snapshots the current Map and can
+    // recover after a transient filesystem error.
+    this.persistQueue = this.persistQueue.catch(() => {}).then(async () => {
       await mkdir(path.dirname(this.filePath), { recursive: true });
       const temporary = this.filePath + "." + randomUUID() + ".tmp";
-      await writeFile(temporary, snapshot, { mode: 0o600 });
-      await rename(temporary, this.filePath);
+      try {
+        await writeFile(temporary, snapshot, { mode: 0o600 });
+        await rename(temporary, this.filePath);
+      } catch (error) {
+        await rm(temporary, { force: true }).catch(() => {});
+        throw error;
+      }
     });
     return this.persistQueue;
   }
