@@ -84,7 +84,10 @@ export class EventHub {
       this.listener = null;
       try { await listener.query("UNLISTEN gge_events"); }
       catch { /* the connection may already be broken */ }
-      finally { listener.__ggeRelease?.(false) ?? listener.release(); }
+      finally {
+        if (listener.__ggeRelease) listener.__ggeRelease(false);
+        else listener.release();
+      }
     }
   }
 }
