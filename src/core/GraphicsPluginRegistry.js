@@ -8,13 +8,9 @@ export class GraphicsPluginRegistry {
 
   register(plugin) {
     if (this.state !== "idle") throw new Error("Graphics plugins can only be registered before initialization.");
-    if (!plugin || typeof plugin.name !== "string" || !plugin.name.trim()) throw new TypeError("Graphics plugins require a stable name.");
+    this.#validatePlugin(plugin);
     if (this.plugins.has(plugin.name)) throw new Error(`Graphics plugin "${plugin.name}" is already registered.`);
-    if (plugin.dependencies && !Array.isArray(plugin.dependencies)) throw new TypeError("Plugin dependencies must be an array.");
-    this.plugins.set(plugin.name, {
-      ...plugin,
-      dependencies: [...(plugin.dependencies || [])]
-    });
+    this.plugins.set(plugin.name, { ...plugin, dependencies: [...(plugin.dependencies || [])] });
     this.sorted = null;
     return plugin;
   }
@@ -23,17 +19,11 @@ export class GraphicsPluginRegistry {
     if (this.state !== "ready") {
       throw new Error("Graphics plugins can be installed after initialization only when the registry is ready.");
     }
-    if (!plugin || typeof plugin.name !== "string" || !plugin.name.trim()) {
-      throw new TypeError("Graphics plugins require a stable name.");
-    }
+    this.#validatePlugin(plugin);
     if (this.plugins.has(plugin.name)) throw new Error(`Graphics plugin "${plugin.name}" is already registered.`);
-    if (plugin.dependencies && !Array.isArray(plugin.dependencies)) {
-      throw new TypeError("Plugin dependencies must be an array.");
-    }
     const dependencies = [...(plugin.dependencies || [])];
     for (const dependency of dependencies) {
-      if (!this.plugins.has(dependency) ||
-          !this.initialized.some(entry => entry.name === dependency)) {
+      if (!this.plugins.has(dependency) || !this.initialized.some(entry => entry.name === dependency)) {
         throw new Error(`Graphics plugin "${plugin.name}" requires initialized dependency "${dependency}".`);
       }
     }
@@ -44,9 +34,29 @@ export class GraphicsPluginRegistry {
       this.initialized.push(record);
       return record;
     } catch (error) {
-      try { await record.dispose?.(context); } catch {}
+      const cleanupErrors = [];
+      try { await record.dispose?.(context); }
+      catch (cleanupError) { cleanupErrors.push(cleanupError); }
       this.plugins.delete(record.name);
+      if (cleanupErrors.length) {
+        throw new AggregateError([error, ...cleanupErrors],
+          `Graphics plugin "${record.name}" installation failed and cleanup was incomplete.`);
+      }
       throw new Error(`Graphics plugin "${record.name}" installation failed: ${error.message}`, { cause: error });
+    }
+  }
+
+  #validatePlugin(plugin) {
+    if (!plugin || typeof plugin.name !== "string" || !plugin.name.trim()) {
+      throw new TypeError("Graphics plugins require a stable name.");
+    }
+    if (plugin.dependencies && !Array.isArray(plugin.dependencies)) {
+      throw new TypeError("Plugin dependencies must be an array.");
+    }
+    for (const hook of ["initialize", "update", "dispose"]) {
+      if (plugin[hook] != null && typeof plugin[hook] !== "function") {
+        throw new TypeError(`Graphics plugin "${plugin.name}" ${hook} hook must be a function.`);
+      }
     }
   }
 
@@ -57,7 +67,9 @@ export class GraphicsPluginRegistry {
       const plugin = this.plugins.get(name);
       if (!plugin) throw new Error(`Missing graphics plugin dependency "${name}".`);
       if (state.get(name) === "complete") return;
-      if (state.get(name) === "visiting") throw new Error(`Graphics plugin dependency cycle: ${[...chain, name].join(" -> ")}.`);
+      if (state.get(name) === "visiting") {
+        throw new Error(`Graphics plugin dependency cycle: ${[...chain, name].join(" -> ")}.`);
+      }
       state.set(name, "visiting");
       for (const dependency of plugin.dependencies) visit(dependency, [...chain, name]);
       state.set(name, "complete");
@@ -65,23 +77,37 @@ export class GraphicsPluginRegistry {
     };
     for (const name of this.plugins.keys()) visit(name);
     this.sorted = order;
-    return order.map((plugin) => plugin.name);
+    return order.map(plugin => plugin.name);
   }
 
   async initialize(context) {
     if (this.state === "ready") return;
     if (this.state !== "idle") throw new Error(`Cannot initialize plugins from state "${this.state}".`);
     this.state = "initializing";
-    const order = this.sorted || (this.resolveOrder(), this.sorted);
+    let currentPlugin = null;
     try {
+      const order = this.sorted || (this.resolveOrder(), this.sorted);
       for (const plugin of order) {
+        currentPlugin = plugin;
         await plugin.initialize?.(context);
         this.initialized.push(plugin);
+        currentPlugin = null;
       }
       this.state = "ready";
     } catch (error) {
-      await this.#disposeInitialized(context);
+      const cleanupErrors = [];
+      // A plugin that rejects initialize() may already own GPU allocations.
+      if (currentPlugin) {
+        try { await currentPlugin.dispose?.(context); }
+        catch (cleanupError) { cleanupErrors.push(cleanupError); }
+      }
+      try { await this.#disposeInitialized(context); }
+      catch (cleanupError) { cleanupErrors.push(cleanupError); }
       this.state = "failed";
+      if (cleanupErrors.length) {
+        throw new AggregateError([error, ...cleanupErrors],
+          "Graphics plugin initialization failed and rollback was incomplete.");
+      }
       throw new Error(`Graphics plugin initialization failed: ${error.message}`, { cause: error });
     }
   }
@@ -93,8 +119,11 @@ export class GraphicsPluginRegistry {
 
   async dispose(context) {
     if (this.state === "disposed") return;
-    await this.#disposeInitialized(context);
-    this.state = "disposed";
+    let cleanupError = null;
+    try { await this.#disposeInitialized(context); }
+    catch (error) { cleanupError = error; }
+    finally { this.state = "disposed"; }
+    if (cleanupError) throw cleanupError;
   }
 
   async #disposeInitialized(context) {
