@@ -156,21 +156,56 @@ export class ACES2OutputTransformGLSL {
     if (staleErrors.length) {
       throw new Error("ACES 2 output received pre-existing WebGL errors: " + staleErrors.join(", "));
     }
-    renderer.setRenderTarget(target);
+    const restorePreviousTarget = () => {
+      renderer.setRenderTarget(previousTarget);
+      const errors = readErrors();
+      if (errors.length) {
+        throw new Error("ACES 2 output framebuffer restoration failed: " + errors.join(", "));
+      }
+    };
+
+    try {
+      renderer.setRenderTarget(target);
+    } catch (bindError) {
+      try { restorePreviousTarget(); }
+      catch (restoreError) {
+        throw new AggregateError([bindError, restoreError],
+          "ACES 2 output framebuffer binding failed and target restoration also failed.");
+      }
+      throw new Error("ACES 2 output framebuffer binding failed: " + bindError.message, { cause: bindError });
+    }
     const bindErrors = readErrors();
     if (bindErrors.length) {
-      renderer.setRenderTarget(previousTarget);
-      throw new Error("ACES 2 output framebuffer binding failed: " + bindErrors.join(", "));
+      const bindError = new Error("ACES 2 output framebuffer binding failed: " + bindErrors.join(", "));
+      try { restorePreviousTarget(); }
+      catch (restoreError) {
+        throw new AggregateError([bindError, restoreError],
+          "ACES 2 output framebuffer binding failed and target restoration also failed.");
+      }
+      throw bindError;
     }
+
+    let drawError = null;
     try {
       renderer.render(this.scene, this.camera);
       const drawErrors = readErrors();
       if (drawErrors.length) {
-        throw new Error("ACES 2 fullscreen draw failed: " + drawErrors.join(", "));
+        drawError = new Error("ACES 2 fullscreen draw failed: " + drawErrors.join(", "));
       }
-    } finally {
-      renderer.setRenderTarget(previousTarget);
+    } catch (error) {
+      drawError = error;
     }
+
+    let restoreError = null;
+    try { restorePreviousTarget(); }
+    catch (error) { restoreError = error; }
+
+    if (drawError && restoreError) {
+      throw new AggregateError([drawError, restoreError],
+        "ACES 2 fullscreen draw and framebuffer restoration both failed.");
+    }
+    if (drawError) throw drawError;
+    if (restoreError) throw restoreError;
   }
 
   #assertActive() {
