@@ -31,7 +31,7 @@ export async function enqueueJob(pool, { ownerId, projectId, kind, payload = {},
     `INSERT INTO gge_jobs (id,owner_id,project_id,kind,queue,payload,idempotency_key)
      SELECT $1,$2,p.id,$4,$5,$6::jsonb,$7
      FROM gge_projects p
-     WHERE p.id=$3 AND p.owner_id=$2
+     WHERE p.id=$3 AND p.owner_id=$2 AND p.deleting=false
      ON CONFLICT (owner_id, idempotency_key)
        WHERE idempotency_key IS NOT NULL
      DO NOTHING
