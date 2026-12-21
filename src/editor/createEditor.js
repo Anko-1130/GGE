@@ -5,6 +5,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { createWorkspaceStore } from "../app/WorkspaceStore.js";
 import { ggeApi } from "../app/api.js";
 import { createDefaultEditorScene } from "../graphics/createDefaultEditorScene.js";
+import { releaseAssetResources as releaseAssetResourcesSafely } from "./AssetResourceLifecycle.js";
 
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const LAYOUT_KEY = "gge.editor.layout.v2";
@@ -753,75 +754,15 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
     contextMenu.style.top=Math.max(8,Math.min(y,window.innerHeight-height-8))+"px";
     contextMenu.querySelector("button")?.focus({preventScroll:true});
   }
-  function visitMaterialTextures(value, callback, seen=new WeakSet()){
-    if(!value||typeof value!=="object"||seen.has(value))return;
-    seen.add(value);
-    if(value.isTexture){callback(value);return;}
-    if(Array.isArray(value)){for(const item of value)visitMaterialTextures(item,callback,seen);return;}
-    if(Object.getPrototypeOf(value)===Object.prototype){
-      for(const item of Object.values(value))visitMaterialTextures(item,callback,seen);
-    }
-  }
-  function collectLiveResources(excludedAsset=null){
-    const resources={geometries:new Set(),materials:new Set(),textures:new Set()};
-    const addRoot=root=>root?.traverse?.(object=>{
-      if(object.geometry)resources.geometries.add(object.geometry);
-      const materials=Array.isArray(object.material)?object.material:[object.material];
-      for(const material of materials){
-        if(!material)continue;
-        resources.materials.add(material);
-        visitMaterialTextures(Object.values(material),texture=>resources.textures.add(texture));
-      }
-    });
-    for(const document of sceneWorkspace?.scenes||[])addRoot(document.scene);
-    addRoot(pendingProject);
-    for(const asset of assets){
-      if(asset===excludedAsset)continue;
-      addRoot(asset.object);
-      if(asset.texture)resources.textures.add(asset.texture);
-    }
-    return resources;
-  }
   function releaseAssetResources(item){
-    if(!item)return;
-    if(item.object?.parent)item.object.parent.remove(item.object);
-    if(item.texture){
-      const clearTextureMap=root=>root?.traverse?.(object=>{
-        const materials=Array.isArray(object.material)?object.material:[object.material];
-        for(const material of materials)if(material?.map===item.texture){
-          material.map=null;
-          material.needsUpdate=true;
-        }
-      });
-      for(const document of sceneWorkspace?.scenes||[])clearTextureMap(document.scene);
-      clearTextureMap(pendingProject);
-    }
-    const live=collectLiveResources(item);
-    const disposedGeometries=new Set(),disposedMaterials=new Set(),disposedTextures=new Set();
-    item.object?.traverse?.(object=>{
-      const geometry=object.geometry;
-      if(geometry&&!live.geometries.has(geometry)&&!disposedGeometries.has(geometry)){
-        geometry.dispose();disposedGeometries.add(geometry);
-      }
-      const materials=Array.isArray(object.material)?object.material:[object.material];
-      for(const material of materials){
-        if(!material)continue;
-        visitMaterialTextures(Object.values(material),texture=>{
-          if(!live.textures.has(texture)&&!disposedTextures.has(texture)){
-            texture.dispose();disposedTextures.add(texture);
-          }
-        });
-        if(!live.materials.has(material)&&!disposedMaterials.has(material)){
-          material.dispose();disposedMaterials.add(material);
-        }
-      }
+    const sceneRoots=(sceneWorkspace?.scenes||[]).map(document=>document.scene);
+    if(pendingProject&&!sceneRoots.includes(pendingProject))sceneRoots.push(pendingProject);
+    if(scene&&!sceneRoots.includes(scene))sceneRoots.push(scene);
+    return releaseAssetResourcesSafely(item,{
+      sceneRoots,
+      assets,
+      onSceneGeometryChanged:()=>engine?.syncSceneGeometry?.()
     });
-    if(item.texture&&!live.textures.has(item.texture)&&!disposedTextures.has(item.texture)){
-      item.texture.dispose();disposedTextures.add(item.texture);
-    }
-    if(item.url&&typeof globalThis.URL?.revokeObjectURL==="function")globalThis.URL.revokeObjectURL(item.url);
-    item.object=null;item.texture=null;item.url=null;
-    engine?.syncSceneGeometry?.();
   }
   function clearAssets(){
     for(const item of assets.slice())releaseAssetResources(item);
@@ -975,7 +916,7 @@ export function createEditor(root, { workspaceStore = createWorkspaceStore() } =
       else if(name==="demo")void toggleDemo();
       else if(name==="showcase")void openGraphicsShowcase();
       else if(name.startsWith("collapse:"))togglePanel(name.slice(9));
-      else if(name==="new"){if(demoGroup?.parent)toggleDemo();const fresh=createDefaultEditorScene({name:"Main Scene"});const id=globalThis.crypto?.randomUUID?.()||"main-"+Date.now().toString(36);const document={id,name:"Main Scene",scene:fresh.scene,camera:fresh.camera,controlsFactory:fresh.controlsFactory,dispose:fresh.dispose,locked:false};const oldPending=pendingProject;pendingProject=null;if(sceneWorkspace){sceneWorkspace.reset([document],id);for(const item of sceneWorkspace.consumeDisposeErrors())logConsole("Old scene cleanup failed ("+item.id+"): "+item.error.message,"warn");}else sceneWorkspace=new SceneWorkspace(fresh.scene,{id,name:"Main Scene",camera:fresh.camera,controlsFactory:fresh.controlsFactory,dispose:fresh.dispose});if(oldPending)oldPending.traverse?.(object=>{object.geometry?.dispose?.();const materials=Array.isArray(object.material)?object.material:[object.material];for(const material of materials)material?.dispose?.();});clearAssets();activateSceneDocument(sceneWorkspace.active);$("#project-name").textContent="Untitled Project";drawAssets();drawSceneSelector();drawTree();drawProjectTree();notify("New project created");}
+      else if(name==="new"){if(demoGroup?.parent)toggleDemo();const fresh=createDefaultEditorScene({name:"Main Scene"});const id=globalThis.crypto?.randomUUID?.()||"main-"+Date.now().toString(36);const document={id,name:"Main Scene",scene:fresh.scene,camera:fresh.camera,controlsFactory:fresh.controlsFactory,dispose:fresh.dispose,locked:false};const oldPending=pendingProject;pendingProject=null;if(sceneWorkspace){sceneWorkspace.reset([document],id);for(const item of sceneWorkspace.consumeDisposeErrors())logConsole("Old scene cleanup failed ("+item.id+"): "+item.error.message,"warn");}else sceneWorkspace=new SceneWorkspace(fresh.scene,{id,name:"Main Scene",camera:fresh.camera,controlsFactory:fresh.controlsFactory,dispose:fresh.dispose});if(oldPending)releaseAssetResourcesSafely({object:oldPending},{assets,sceneRoots:[],onSceneGeometryChanged:()=>{}});clearAssets();activateSceneDocument(sceneWorkspace.active);$("#project-name").textContent="Untitled Project";drawAssets();drawSceneSelector();drawTree();drawProjectTree();notify("New project created");}
       else if(name==="reset"){for(const property of ["--left-width","--right-width","--bottom-height","--project-width","--console-width"])root.style.removeProperty(property);root.querySelectorAll(".editor-panel").forEach(p=>p.classList.remove("collapsed"));syncPanelControls();try{localStorage.removeItem(LAYOUT_KEY);}catch{}}
       else if(name==="shortcuts")notify("Q / W / E / R: tools · Ctrl / Cmd + S: Save · Ctrl / Cmd + D: Duplicate · Long press: item actions");
       return;
