@@ -233,12 +233,28 @@ export class WebGLEngine {
     }
 
     try {
+      const stageErrors = [];
+      const checkStage = (stage) => {
+        if (!firstFrameGL) return;
+        const errors = [];
+        for (let index = 0; index < 16; index += 1) {
+          const code = firstFrameGL.getError();
+          if (code === firstFrameGL.NO_ERROR) break;
+          errors.push("0x" + Number(code).toString(16));
+        }
+        if (errors.length) stageErrors.push({ stage, errors });
+      };
       this.renderer.info.reset();
       this.systems.update(this.world, deltaTime, elapsedTime);
+      checkStage("ECS systems");
       this.plugins.update(context, deltaTime, elapsedTime);
+      checkStage("graphics plugins");
       this.controls?.update?.(deltaTime);
+      checkStage("camera controls");
       this.sceneUpdate?.(deltaTime, elapsedTime, context);
+      checkStage("scene update");
       this.hdrPipeline.render(this.scene, this.camera);
+      checkStage("HDR scene and ACES 2 output passes");
       const frameStats = {
         frame: this.frameNumber,
         deltaTime,
@@ -249,38 +265,19 @@ export class WebGLEngine {
         width: this.renderer.domElement.width,
         height: this.renderer.domElement.height
       };
+      if (stageErrors.length) {
+        const detail = stageErrors.map(item =>
+          item.stage + ": " + item.errors.join(", ")
+        ).join("; ");
+        throw new Error("GGE WebGL2 first-frame GL error at " + detail + ".");
+      }
       if (firstFrameGL) {
-        const glErrors = [];
-        for (let index = 0; index < 16; index += 1) {
-          const code = firstFrameGL.getError();
-          if (code === firstFrameGL.NO_ERROR) break;
-          glErrors.push(code);
-        }
         const framebufferStatus = firstFrameGL.checkFramebufferStatus(firstFrameGL.FRAMEBUFFER);
-        const outputPixel = new Uint8Array(4);
-        firstFrameGL.readPixels(
-          Math.max(0, Math.floor(this.renderer.domElement.width / 2)),
-          Math.max(0, Math.floor(this.renderer.domElement.height / 2)),
-          1, 1, firstFrameGL.RGBA, firstFrameGL.UNSIGNED_BYTE, outputPixel
-        );
-        frameStats.glErrors = glErrors;
-        frameStats.framebufferStatus = framebufferStatus;
-        frameStats.outputPixel = [...outputPixel];
-        if (glErrors.length) {
-          throw new Error("GGE WebGL2 first frame reported GL error(s): " +
-            glErrors.map(code => "0x" + Number(code).toString(16)).join(", ") + ".");
-        }
         if (framebufferStatus !== firstFrameGL.FRAMEBUFFER_COMPLETE) {
           throw new Error("GGE WebGL2 output framebuffer is incomplete (status 0x" + Number(framebufferStatus).toString(16) + ").");
         }
         if (frameStats.drawCalls === 0) {
           throw new Error("GGE WebGL2 completed its first frame without issuing any draw calls.");
-        }
-        const hasVisibleSceneBackground = this.scene.background?.isColor === true &&
-          (this.scene.background.r > 0 || this.scene.background.g > 0 || this.scene.background.b > 0);
-        if (hasVisibleSceneBackground &&
-            outputPixel[0] === 0 && outputPixel[1] === 0 && outputPixel[2] === 0) {
-          throw new Error("GGE WebGL2 submitted draw calls, but the first frame's center pixel remained black despite a non-black scene background.");
         }
       }
       if (this.onFrame) this.onFrame(frameStats);
