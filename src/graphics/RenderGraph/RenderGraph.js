@@ -248,9 +248,16 @@ export class RenderGraph {
   }
 
   releaseResources() {
-    for (const resource of this.ownedResources) resource.destroy?.();
+    const errors = [];
+    for (const resource of [...this.ownedResources].reverse()) {
+      try { resource.destroy?.(); }
+      catch (error) { errors.push(error); }
+    }
     this.ownedResources.clear();
     this.physicalResources.clear();
+    if (errors.length) {
+      throw new AggregateError(errors, "One or more RenderGraph GPU resources failed to release.");
+    }
   }
 
   execute(context = {}) {
@@ -265,11 +272,16 @@ export class RenderGraph {
 
   dispose() {
     if (this.disposed) return;
-    this.releaseResources();
-    this.resources.clear();
-    this.passes.length = 0;
-    this.compiled = null;
-    this.disposed = true;
+    let releaseError = null;
+    try { this.releaseResources(); }
+    catch (error) { releaseError = error; }
+    finally {
+      this.resources.clear();
+      this.passes.length = 0;
+      this.compiled = null;
+      this.disposed = true;
+    }
+    if (releaseError) throw releaseError;
   }
 
   #assertNewResource(name) {
