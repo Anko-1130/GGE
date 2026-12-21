@@ -73,5 +73,15 @@ export function createDefaultEditorScene({ name = "Main Scene" } = {}) {
     return controls;
   };
 
-  return { scene, camera, controlsFactory };
+  let disposed = false;
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    grid.geometry.dispose();
+    for (const material of gridMaterials) material.dispose();
+    axes.geometry.dispose();
+    axes.material.dispose();
+  };
+
+  return { scene, camera, controlsFactory, dispose };
 }
