@@ -189,7 +189,9 @@ export class RenderGraph {
     if (!device || typeof device.createTexture !== "function" || typeof device.createBuffer !== "function") {
       throw new TypeError("RenderGraph allocation requires a GPUDevice-like object.");
     }
-    this.releaseResources();
+    // Build the replacement allocation set before touching the current one.
+    // If a device allocation throws, the previously valid graph resources remain
+    // available and the caller can continue using the last committed frame.
     const plan = this.compiled || this.compile();
     const allocations = new Map();
     const resolved = new Map(Object.entries(externalResources));
@@ -214,12 +216,34 @@ export class RenderGraph {
         resolved.set(resource.name, physical);
       }
     } catch (error) {
-      for (const resource of new Set(allocations.values())) resource.destroy?.();
+      const replacementResources = new Set(allocations.values());
+      const cleanupErrors = [];
+      for (const resource of replacementResources) {
+        try { resource.destroy?.(); }
+        catch (cleanupError) { cleanupErrors.push(cleanupError); }
+      }
+      if (cleanupErrors.length) {
+        throw new AggregateError([error, ...cleanupErrors],
+          "RenderGraph replacement allocation failed and temporary GPU resources could not all be released.");
+      }
       throw error;
     }
 
+    // Commit only after all physical allocations have succeeded.
+    const previousOwned = this.ownedResources;
     this.physicalResources = resolved;
     this.ownedResources = new Set(allocations.values());
+    const replacementOwned = this.ownedResources;
+    const releaseErrors = [];
+    for (const resource of previousOwned) {
+      if (replacementOwned.has(resource)) continue;
+      try { resource.destroy?.(); }
+      catch (error) { releaseErrors.push(error); }
+    }
+    if (releaseErrors.length) {
+      throw new AggregateError(releaseErrors,
+        "RenderGraph replacement was committed, but previous GPU resources could not all be released.");
+    }
     return this.physicalResources;
   }
 
