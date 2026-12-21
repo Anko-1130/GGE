@@ -325,10 +325,21 @@ async function handleApi(request, response) {
     assertSameOrigin(request);
     if (!pool) return unavailable(response, "Durable background job processing");
     const input = await readJson(request);
-    const idempotencyKey = request.headers["idempotency-key"] ?? null;
-    if (idempotencyKey != null && (typeof idempotencyKey !== "string" || idempotencyKey.length > 160)) {
-      return sendJson(response, 400, { error: "Idempotency-Key must be no longer than 160 characters." });
+    if (!input || typeof input !== "object" || Array.isArray(input)) {
+      return sendJson(response, 400, { error: "A job request object is required." });
     }
+    if (input.payload != null &&
+        (typeof input.payload !== "object" || Array.isArray(input.payload))) {
+      return sendJson(response, 400, { error: "Job payload must be a JSON object." });
+    }
+    const headerIdempotencyKey = request.headers["idempotency-key"] ?? null;
+    if (headerIdempotencyKey != null &&
+        (typeof headerIdempotencyKey !== "string" ||
+         !headerIdempotencyKey.trim() ||
+         headerIdempotencyKey.length > 160)) {
+      return sendJson(response, 400, { error: "Idempotency-Key must contain 1–160 characters." });
+    }
+    const idempotencyKey = headerIdempotencyKey?.trim() ?? null;
     let queue;
     try { queue = queueForJob(input.kind); }
     catch (error) { return sendJson(response, error.status || 400, { error: error.message }); }
