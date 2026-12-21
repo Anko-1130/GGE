@@ -50,7 +50,10 @@ export function createGraphicsRuntime({
         return false;
       }
       candidate.setControls(initial.controlsFactory(candidate.renderer.domElement));
-      onAttachEngine(candidate, initial.scene, { controlsFactory: initial.controlsFactory });
+      onAttachEngine(candidate, initial.scene, {
+        controlsFactory: initial.controlsFactory,
+        dispose: initial.dispose
+      });
       onCapabilities(candidate.capabilities);
       activeEngine = candidate;
       candidate.start();
@@ -58,6 +61,7 @@ export function createGraphicsRuntime({
       return true;
     } catch (error) {
       await candidate.dispose().catch(disposeError => reportBootError(disposeError));
+      initial.dispose?.();
       throw error;
     }
   }
@@ -88,7 +92,10 @@ export function createGraphicsRuntime({
         return false;
       }
       candidate.setControls(initial.controlsFactory(candidate.renderer.domElement));
-      onAttachEngine(candidate, initial.scene, { controlsFactory: initial.controlsFactory });
+      onAttachEngine(candidate, initial.scene, {
+        controlsFactory: initial.controlsFactory,
+        dispose: initial.dispose
+      });
       onCapabilities(candidate.capabilities);
       activeEngine = candidate;
       candidate.start();
@@ -96,6 +103,7 @@ export function createGraphicsRuntime({
       return true;
     } catch (error) {
       await candidate.dispose().catch(disposeError => reportBootError(disposeError));
+      initial.dispose?.();
       throw error;
     }
   }
