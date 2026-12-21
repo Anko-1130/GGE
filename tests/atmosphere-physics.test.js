@@ -64,3 +64,41 @@ test("solar and lunar directions remain normalized and lunar phase controls geom
   assert.ok(sun.every((value, index) => Math.abs(value + fullMoon[index]) < 1e-10));
   assert.throws(() => calculateMoonDirection(sun, 1.1), /Moon phase/);
 });
+
+
+test("atmosphere disposal waits for queued LUT regeneration before releasing GPU resources", async () => {
+  const { AtmosphereValidationPlugin } = await import("../src/graphics/Environment/AtmosphereValidationPlugin.js");
+  const plugin = new AtmosphereValidationPlugin();
+  let finishUpdate;
+  let released = false;
+  const updateQueue = new Promise(resolve => { finishUpdate = resolve; });
+  const engine = {
+    setAtmosphereParameters: () => {},
+    setAtmosphereTimeOfDay: () => {},
+    updateAtmosphereLighting: () => {},
+    atmosphereParameters: {},
+    atmosphereSkyViewLUT: {},
+    atmosphereMultiScatteringLUT: {},
+    atmosphereBackgroundTexture: {},
+    atmosphereTransmittanceLUT: {},
+    atmosphereDiffuseSH9: {},
+    sampleAtmosphereRadiance: () => [1, 1, 1],
+    sampleAtmosphereIrradiance: () => [1, 1, 1],
+    atmosphereValidation: {}
+  };
+  const resource = { dispose() { released = true; } };
+  plugin.engine = engine;
+  plugin.updateQueue = updateQueue;
+  plugin.backgroundTexture = resource;
+
+  const disposing = plugin.dispose({ engine });
+  assert.equal(plugin.disposed, true);
+  assert.equal(released, false);
+  await assert.rejects(plugin.setAtmosphereParameters({ timeSeconds: 10 }), /disposed/);
+
+  finishUpdate();
+  await disposing;
+  assert.equal(released, true);
+  assert.equal(plugin.engine, null);
+  assert.equal(engine.atmosphereBackgroundTexture, null);
+});
