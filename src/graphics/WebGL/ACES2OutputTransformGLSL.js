@@ -102,7 +102,12 @@ export class ACES2OutputTransformGLSL {
     });
     this.geometry = new PlaneGeometry(2, 2);
     this.scene = new Scene();
-    this.camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    // Keep the fullscreen primitive strictly inside the camera frustum.
+    // A zero near plane with a camera coplanar to the quad is driver-sensitive
+    // on some mobile WebGL2 implementations.
+    this.camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 10);
+    this.camera.position.z = 1;
+    this.camera.updateMatrixWorld();
     this.mesh = new Mesh(this.geometry, this.material);
     this.mesh.frustumCulled = false;
     this.scene.add(this.mesh);
@@ -137,9 +142,32 @@ export class ACES2OutputTransformGLSL {
     this.uniforms.tBloom.value = bloomTexture;
     this.uniforms.uBloomStrength.value = bloomStrength;
     const previousTarget = renderer.getRenderTarget();
+    const gl = renderer.getContext();
+    const readErrors = () => {
+      const errors = [];
+      for (let index = 0; index < 16; index += 1) {
+        const code = gl.getError();
+        if (code === gl.NO_ERROR) break;
+        errors.push("0x" + Number(code).toString(16));
+      }
+      return errors;
+    };
+    const staleErrors = readErrors();
+    if (staleErrors.length) {
+      throw new Error("ACES 2 output received pre-existing WebGL errors: " + staleErrors.join(", "));
+    }
     renderer.setRenderTarget(target);
+    const bindErrors = readErrors();
+    if (bindErrors.length) {
+      renderer.setRenderTarget(previousTarget);
+      throw new Error("ACES 2 output framebuffer binding failed: " + bindErrors.join(", "));
+    }
     try {
       renderer.render(this.scene, this.camera);
+      const drawErrors = readErrors();
+      if (drawErrors.length) {
+        throw new Error("ACES 2 fullscreen draw failed: " + drawErrors.join(", "));
+      }
     } finally {
       renderer.setRenderTarget(previousTarget);
     }
