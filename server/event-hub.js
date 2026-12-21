@@ -4,11 +4,17 @@ export class EventHub {
   async connect(pool) {
     if (this.listener) return;
     const client = await pool.connect();
+    let released = false;
+    const releaseClient = destroy => {
+      if (released) return;
+      released = true;
+      client.release(destroy);
+    };
     try {
       await client.query("LISTEN gge_events");
     } catch (error) {
       // Do not publish a half-initialized listener; future calls may retry.
-      client.release(true);
+      releaseClient(true);
       throw error;
     }
     this.listener = client;
@@ -19,9 +25,15 @@ export class EventHub {
     });
     client.on("error", error => {
       if (this.listener === client) this.listener = null;
-      for (const subscriber of this.clients) subscriber.response.destroy(error);
+      // A broken checked-out pg client must be destroyed, not returned to the
+      // pool as reusable. The release guard prevents double-release on close.
+      releaseClient(true);
+      for (const subscriber of this.clients) {
+        try { subscriber.response.destroy(error); } catch {}
+      }
       this.clients.clear();
     });
+    client.__ggeRelease = releaseClient;
   }
 
   async publish(event, pool = null) {
@@ -47,8 +59,20 @@ export class EventHub {
         this.clients.delete(subscriber);
         continue;
       }
+      // Slow EventSource clients must not create an unbounded server-side
+      // response queue while jobs continue publishing progress updates.
+      if (Number(subscriber.response.writableLength) > 1024 * 1024) {
+        this.clients.delete(subscriber);
+        subscriber.response.destroy(new Error("GGE realtime subscriber exceeded the 1 MiB backpressure limit."));
+        continue;
+      }
       const type = String(event.type ?? "message").replace(/[^a-zA-Z0-9._-]/g, "");
-      subscriber.response.write("event: " + type + "\\ndata: " + JSON.stringify(event) + "\\n\\n");
+      try {
+        subscriber.response.write("event: " + type + "\\ndata: " + JSON.stringify(event) + "\\n\\n");
+      } catch (error) {
+        this.clients.delete(subscriber);
+        try { subscriber.response.destroy(error); } catch {}
+      }
     }
   }
 
@@ -60,7 +84,7 @@ export class EventHub {
       this.listener = null;
       try { await listener.query("UNLISTEN gge_events"); }
       catch { /* the connection may already be broken */ }
-      finally { listener.release(); }
+      finally { listener.__ggeRelease?.(false) ?? listener.release(); }
     }
   }
 }
