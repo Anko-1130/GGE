@@ -41,3 +41,26 @@ test("GPUResourceRegistry disposeAll attempts every resource even when one dispo
   assert.equal(registry.stats.count, 0);
   assert.throws(() => registry.track({}), /disposed/);
 });
+
+
+test("GPUResourceRegistry validates texture descriptors before allocating device textures", () => {
+  const registry = new GPUResourceRegistry();
+  let creates = 0;
+  registry.attachDevice({
+    createTexture() {
+      creates++;
+      return { destroy() {} };
+    }
+  });
+
+  assert.throws(
+    () => registry.createTexture({
+      size: [16, 16],
+      format: "rgba8unorm",
+      mipLevelCount: 999
+    }),
+    /mip level count exceeds/
+  );
+  assert.equal(creates, 0);
+  assert.equal(registry.stats.count, 0);
+});
