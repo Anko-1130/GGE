@@ -87,3 +87,74 @@ test("RenderGraph aliases resources by lifetime even when declaration order is r
   const late = plan.resources.find((resource) => resource.name === "late");
   assert.equal(early.aliasSlot, late.aliasSlot);
 });
+
+
+test("failed RenderGraph reallocation preserves the previously committed resources", () => {
+  const graph = new RenderGraph();
+  graph.createResource("color", {
+    kind: "texture",
+    gpuDescriptor: { size: [16, 16], format: "rgba8unorm", usage: 16 }
+  });
+  graph.addPass("write-color", { writes: ["color"] });
+
+  let created = 0;
+  let destroyed = 0;
+  let failNextAllocation = false;
+  const device = {
+    createTexture(descriptor) {
+      if (failNextAllocation) throw new Error("out of GPU memory");
+      created++;
+      return {
+        descriptor,
+        destroy() { destroyed++; }
+      };
+    },
+    createBuffer() { throw new Error("Unexpected buffer allocation."); }
+  };
+
+  const initial = graph.allocate(device);
+  const initialTexture = initial.get("color");
+  assert.equal(created, 1);
+  assert.equal(destroyed, 0);
+
+  failNextAllocation = true;
+  assert.throws(() => graph.allocate(device), /out of GPU memory/);
+  assert.equal(graph.physicalResources.get("color"), initialTexture);
+  assert.equal(destroyed, 0);
+
+  graph.dispose();
+  assert.equal(destroyed, 1);
+});
+
+test("successful RenderGraph reallocation commits new resources before releasing old resources", () => {
+  const graph = new RenderGraph();
+  graph.createResource("color", {
+    kind: "texture",
+    gpuDescriptor: { size: [16, 16], format: "rgba8unorm", usage: 16 }
+  });
+  graph.addPass("write-color", { writes: ["color"] });
+
+  const allocations = [];
+  const device = {
+    createTexture(descriptor) {
+      const resource = {
+        descriptor,
+        destroyed: false,
+        destroy() { this.destroyed = true; }
+      };
+      allocations.push(resource);
+      return resource;
+    },
+    createBuffer() { throw new Error("Unexpected buffer allocation."); }
+  };
+
+  const first = graph.allocate(device).get("color");
+  const second = graph.allocate(device).get("color");
+  assert.notEqual(first, second);
+  assert.equal(first.destroyed, true);
+  assert.equal(second.destroyed, false);
+  assert.equal(graph.physicalResources.get("color"), second);
+
+  graph.dispose();
+  assert.equal(second.destroyed, true);
+});
